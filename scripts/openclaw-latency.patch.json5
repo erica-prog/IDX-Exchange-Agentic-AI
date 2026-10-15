@@ -1,0 +1,36 @@
+// Apply with: openclaw config patch --file scripts/openclaw-latency.patch.json5
+// then restart the gateway. Revert by setting the values back (see README).
+{
+  plugins: {
+    entries: {
+      codex: {
+        config: {
+          // Each enabled Codex plugin is re-checked on every turn (plugin-config-recovery, 5-9 s).
+          codexPlugins: { enabled: false },
+        },
+      },
+    },
+  },
+  agents: {
+    defaults: {
+      blockStreamingDefault: "on",
+      blockStreamingBreak: "text_end",
+      blockStreamingChunk: { minChars: 300, maxChars: 1500, breakPreference: "paragraph" },
+      blockStreamingCoalesce: { idleMs: 800 },
+      typingMode: "instant",
+    },
+    entries: {
+      "ai-idxexchange": {
+        thinkingDefault: "low",
+      },
+    },
+  },
+  channels: {
+    whatsapp: {
+      streaming: {
+        chunkMode: "newline",
+        block: { enabled: true },
+      },
+    },
+  },
+}
