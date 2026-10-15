@@ -9,8 +9,13 @@
     "week2": "tsx src/week2/demo.ts",
     "week3": "tsx src/week3/demo.ts",
     "week4": "tsx src/week4/demo.ts",
+    "week5": "tsx src/week5/cli.ts --message",
+    "week6": "tsx src/week6/cli.ts --debug --message",
+    "index:embeddings": "venv/bin/python python/week6/index_listings.py",
     "idx": "tsx src/openclaw/cli.ts",
+    "latency": "python3 scripts/turn-timing.py",
     "test": "tsx --test test/**/*.test.ts",
+    "test:py": "venv/bin/python -m unittest discover -s python -p 'test_*.py'",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

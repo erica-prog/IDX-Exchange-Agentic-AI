@@ -3,13 +3,13 @@ import test from "node:test";
 
 import {
   parsePropertyQuery,
-  type PropertyFilters,
+  type ParsedPropertyQuery,
 } from "../src/week2/property-query-parser.js";
 
 const cases: Array<{
   name: string;
   query: string;
-  expected: Partial<PropertyFilters>;
+  expected: Partial<ParsedPropertyQuery>;
 }> = [
   {
     name: "clean condo request",
@@ -135,6 +135,41 @@ const cases: Array<{
     },
   },
   {
+    name: "spelled-out million is a million, not one dollar",
+    query: "homes in San Diego under $1 million",
+    expected: { city: "San Diego", maxPrice: 1_000_000, minPrice: null },
+  },
+  {
+    name: "minimum price with 'above' still finds the city",
+    query: "homes in San Diego above $1 million",
+    expected: { city: "San Diego", minPrice: 1_000_000, maxPrice: null },
+  },
+  {
+    name: "price range",
+    query: "condos in Irvine between $800k and $1.2m",
+    expected: { city: "Irvine", minPrice: 800_000, maxPrice: 1_200_000, type: "Condominium" },
+  },
+  {
+    name: "dash range borrows the unit",
+    query: "Pasadena, $800-900k",
+    expected: { city: "Pasadena", minPrice: 800_000, maxPrice: 900_000 },
+  },
+  {
+    name: "'at least 3 beds' is not a minimum price",
+    query: "at least 3 beds in Fresno",
+    expected: { city: "Fresno", beds: 3, minPrice: null },
+  },
+  {
+    name: "'no maximum price' declines a cap",
+    query: "no maximum price",
+    expected: { noMaxPrice: true, maxPrice: null, city: null },
+  },
+  {
+    name: "'remove the upper limit' is not a city",
+    query: "remove the upper limit",
+    expected: { noMaxPrice: true, city: null },
+  },
+  {
     name: "mixed ordering and sq ft punctuation",
     query:
       "3 bedrooms in Palm Springs under 1,250,000 with 2 baths and 2,000 sq. ft.",
@@ -153,7 +188,7 @@ for (const { name, query, expected } of cases) {
     const actual = await parsePropertyQuery(query);
 
     for (const [field, value] of Object.entries(expected)) {
-      assert.deepEqual(actual[field as keyof PropertyFilters], value, field);
+      assert.deepEqual(actual[field as keyof typeof actual], value, field);
     }
   });
 }

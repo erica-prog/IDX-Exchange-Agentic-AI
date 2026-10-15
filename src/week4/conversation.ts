@@ -32,6 +32,7 @@ export interface ConversationReply {
 
 const FILTER_FIELDS = [
   "city",
+  "minPrice",
   "maxPrice",
   "beds",
   "baths",
@@ -55,9 +56,28 @@ const TYPE_LABELS: Record<string, string> = {
 
 export const QUESTIONS = {
   city: "Which city are you looking in?",
-  maxPrice: "What is your budget?",
+  maxPrice: 'What is your budget? A max ("under $900k"), a range ("$800k-$1.2M"), a minimum ("over $1M"), or "no max" all work.',
   type: "Any preferences — condo, townhome, or single family?",
 } as const;
+
+// Sent when a reply didn't answer the question just asked, so the user (and
+// the OpenClaw model relaying it) sees why instead of an identical repeat.
+export const REPHRASED_QUESTIONS = {
+  city: 'Sorry, I didn\'t catch a city there. Which California city should I search, for example "San Diego"?',
+  maxPrice: 'Sorry, I didn\'t catch a price there. Reply with a max like "under $900k", a minimum like "over $1M", or "no max" to search every price.',
+  type: QUESTIONS.type,
+} as const;
+
+function money(value: number): string {
+  return `$${value.toLocaleString("en-US")}`;
+}
+
+function describePrice(filters: Partial<PropertyFilters>): string | null {
+  if (filters.minPrice && filters.maxPrice) return `${money(filters.minPrice)}-${money(filters.maxPrice)}`;
+  if (filters.minPrice) return `over ${money(filters.minPrice)}`;
+  if (filters.maxPrice) return `under ${money(filters.maxPrice)}`;
+  return null;
+}
 
 export function currentFilters(session: UserSession): Partial<PropertyFilters> {
   const filters: Partial<PropertyFilters> = {};
@@ -78,7 +98,7 @@ export function describeFilters(filters: Partial<PropertyFilters>): string {
     .join(" ");
   const parts = [
     subject,
-    filters.maxPrice ? `under $${filters.maxPrice.toLocaleString("en-US")}` : null,
+    describePrice(filters),
     filters.beds ? `${filters.beds}+ beds` : null,
     filters.baths ? `${filters.baths}+ baths` : null,
     filters.sqft ? `${filters.sqft.toLocaleString("en-US")}+ sqft` : null,
@@ -89,9 +109,18 @@ export function describeFilters(filters: Partial<PropertyFilters>): string {
   return parts.filter(Boolean).join(", ");
 }
 
+function zeroResultTip(filters: Partial<PropertyFilters>): string {
+  const priceTip = filters.minPrice
+    ? "a lower minimum price"
+    : filters.maxPrice
+      ? 'a higher budget (or say "no max")'
+      : "a nearby city";
+  return `Try ${priceTip} or fewer requirements, or say "reset" to start over.`;
+}
+
 function nextQuestion(session: UserSession): keyof typeof QUESTIONS | null {
   if (!session.city) return "city";
-  if (!session.maxPrice) return "maxPrice";
+  if (!session.maxPrice && !session.minPrice && !session.noMaxPrice) return "maxPrice";
   if (!session.type && !session.typeAsked) return "type";
   return null;
 }
@@ -111,8 +140,7 @@ async function runSearch(
     const reply =
       page > 1
         ? `That's everything I have for ${summary}. Say "reset" to start a new search.`
-        : `I couldn't find any active listings for ${summary}. ` +
-          `Try a higher budget or fewer requirements, or say "reset" to start over.`;
+        : `I couldn't find any active listings for ${summary}. ${zeroResultTip(filters)}`;
     return { reply, session: updated, results: listings };
   }
 
@@ -155,14 +183,30 @@ export async function handleConversationMessage(
       Object.assign(changes, { [field]: parsed[field] });
     }
   }
+  if (parsed.noMaxPrice) {
+    Object.assign(changes, { maxPrice: null, noMaxPrice: true });
+  } else if (parsed.maxPrice != null) {
+    changes.noMaxPrice = false;
+  }
+  // A new limit that contradicts the remembered one replaces it
+  // ("under $900k", later "actually over $1M").
+  if (parsed.minPrice != null && parsed.maxPrice == null && session.maxPrice != null && session.maxPrice <= parsed.minPrice) {
+    changes.maxPrice = null;
+  }
+  if (parsed.maxPrice != null && parsed.minPrice == null && session.minPrice != null && session.minPrice >= parsed.maxPrice) {
+    changes.minPrice = null;
+  }
 
   const missing = nextQuestion({ ...session, ...changes });
   if (missing) {
     if (missing === "type") changes.typeAsked = true;
-    const updated = updateSession(userId, changes);
-    return { reply: QUESTIONS[missing], session: updated };
+    const understoodNothing = !parsed.noMaxPrice && FILTER_FIELDS.every((field) => parsed[field] == null);
+    const reply =
+      understoodNothing && session.lastQuestion === missing ? REPHRASED_QUESTIONS[missing] : QUESTIONS[missing];
+    const updated = updateSession(userId, { ...changes, lastQuestion: missing });
+    return { reply, session: updated };
   }
 
-  const updated = updateSession(userId, changes);
+  const updated = updateSession(userId, { ...changes, lastQuestion: undefined });
   return runSearch(userId, updated, 1, search);
 }

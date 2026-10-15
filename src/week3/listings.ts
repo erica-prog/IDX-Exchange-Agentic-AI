@@ -81,6 +81,10 @@ export function buildActiveListingsQuery(
     sql += " AND L_City = ?";
     params.push(filters.city);
   }
+  if (filters.minPrice) {
+    sql += " AND L_SystemPrice >= ?";
+    params.push(filters.minPrice);
+  }
   if (filters.maxPrice) {
     sql += " AND L_SystemPrice <= ?";
     params.push(filters.maxPrice);
@@ -163,6 +167,25 @@ export async function searchActiveListings(
   const { sql, params, page, limit } = buildActiveListingsQuery(filters, options);
   const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
   return { listings: rows.map(toListing), page, limit };
+}
+
+export function buildActiveListingsByIdsQuery(listingIds: readonly string[]): BuiltQuery {
+  const ids = listingIds.slice(0, MAX_PAGE_SIZE);
+  const sql = `SELECT L_ListingID, L_DisplayId, L_Address, L_City, L_Zip, L_Type_,
+    L_SystemPrice, L_Keyword2, LM_Dec_3, LM_Int2_3, AssociationFee,
+    PoolPrivateYN, ViewYN, DaysOnMarket, L_Photos
+    FROM rets_property WHERE L_Status = 'Active'
+      AND L_ListingID IN (${ids.map(() => "?").join(", ") || "NULL"})`;
+  return { sql, params: [...ids] };
+}
+
+/** Active listings for the given IDs, in the order the IDs were given. */
+export async function getActiveListingsByIds(listingIds: readonly string[]): Promise<ActiveListing[]> {
+  if (listingIds.length === 0) return [];
+  const { sql, params } = buildActiveListingsByIdsQuery(listingIds);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  const byId = new Map(rows.map((row) => [String(row.L_ListingID), toListing(row)]));
+  return listingIds.flatMap((id) => byId.get(id) ?? []);
 }
 
 export function buildSoldCompsQuery(

@@ -29,10 +29,14 @@ IDX_MSG
 - If the message itself contains a line that is exactly `IDX_MSG`, drop that
   line before sending.
 
+Run it as your first action. Do not read other files, search memory, or ask a
+clarifying question first; the command asks its own follow-up questions.
+
 ## How to reply
 
-- Send the command's stdout back to the user exactly as printed. It is already
-  formatted for WhatsApp (`*bold*` addresses, at most 5 listings).
+- Your whole reply is the command's stdout, exactly as printed. No preamble,
+  no summary, no sign-off. It is already formatted for WhatsApp (`*bold*`
+  addresses, at most 5 listings).
 - Do not add listings, prices, or details that are not in the output, and do
   not run your own database queries.
 - If the command exits non-zero, send its stdout (a short apology) and do not

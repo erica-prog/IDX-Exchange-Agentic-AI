@@ -3,9 +3,12 @@ venv/
 /openclaw/
 node_modules/
 .sessions/
+data/embeddings/
 dist/
 coverage/
 __pycache__/
 *.pyc
+document/
+*-openclaw-backup.tar.gz
 document/
 *-openclaw-backup.tar.gz

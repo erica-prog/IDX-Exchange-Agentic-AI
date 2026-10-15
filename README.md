@@ -1,7 +1,7 @@
 # IDX Exchange Agentic AI
 
-Weeks 1–4 deliverables from the **AI Agentic Engineer Training Handbook**,
-wired into OpenClaw as a skill that WhatsApp users can talk to.
+Weeks 1–6 deliverables from the **AI Agentic Engineer Training Handbook**,
+wired into OpenClaw as skills that WhatsApp users can talk to.
 
 ## Completed work
 
@@ -15,10 +15,16 @@ wired into OpenClaw as a skill that WhatsApp users can talk to.
 - **Week 4:** A multi-turn conversational agent with per-user session memory
   that asks for whatever is still missing (city, then budget, then type) and
   searches once it has enough.
-- **OpenClaw + WhatsApp:** The `idx-property-search` skill in
-  `skills/`, which OpenClaw runs once per incoming WhatsApp message.
-- **Tests:** 41 automated tests, including live-database checks and a
-  three-message conversation run through the skill's real entry point.
+- **Week 5:** A market-statistics skill (`idx-market-stats`) that answers
+  "Is now a good time to buy in San Diego?" with median price, price per sq ft,
+  days on market, sale-to-list ratio, and a price trend from `california_sold`.
+- **Week 6:** OpenAI embeddings for every Active listing and a semantic search
+  skill (`idx-semantic-search`) that finds homes by description.
+- **OpenClaw + WhatsApp:** Three skills in `skills/`, which OpenClaw runs once
+  per incoming WhatsApp message, plus a latency tune-up (see
+  [WhatsApp response time](#whatsapp-response-time)).
+- **Tests:** 66 TypeScript tests (`npm test`) and 6 Python tests
+  (`npm run test:py`), including live-database checks.
 
 ## Setup
 
@@ -34,6 +40,14 @@ MYSQL_PORT=3306
 MYSQL_USER=idx_user
 MYSQL_PASSWORD=your_secure_password
 MYSQL_DATABASE=idx_exchange
+OPENAI_API_KEY=sk-...            # Week 6 embeddings
+```
+
+Weeks 5 and 6 also need the Python virtual environment:
+
+```bash
+python3 -m venv venv
+venv/bin/pip install -r requirements.txt
 ```
 
 Load the data (Week 0, step 5) if you haven't already:
@@ -59,6 +73,9 @@ npm run week1
 npm run week2
 npm run week3     # real queries against MySQL
 npm run week4     # the handbook conversation, printed as a WhatsApp-style chat
+npm run week5 -- "Is now a good time to buy in San Diego?"
+npm run index:embeddings                      # once, and after each MLS refresh
+npm run week6 -- "charming craftsman with mountain views"
 ```
 
 ## Week 1 — OpenClaw architecture fundamentals
@@ -322,6 +339,133 @@ and asserts the questions asked, the final filters
 (`{ city: "Irvine", maxPrice: 1200000, beds: 3, type: "SingleFamilyResidence" }`),
 and that cards include address, price, beds/baths, and photo count.
 
+## Week 5 — Market statistics agent
+
+The `idx-market-stats` skill answers a market question with a short plain-English
+summary instead of a table:
+
+```text
+*San Diego market snapshot*
+Based on 3,517 closed residential sales from Mar 31 to Aug 13, 2026.
+
+Homes sold for a median of $950,000 (average $1,181,767), or about $726 per sq ft.
+They took 27 days on average to go under contract. Sellers got 99.5% of list price,
+meaning homes are selling slightly below asking, so buyers have a little room to
+negotiate. Prices are up 2.8%: Jun-Jul sales averaged $1,200,428 versus Apr-May.
+
+*Bottom line:* San Diego looks like a fairly balanced market. ...
+```
+
+How it is built:
+
+- `src/week5/market-stats.ts` holds the handbook's top-25 city query
+  (`CITY_MARKET_SUMMARY_SQL`), the same aggregates for one city, and a median
+  computed with window functions (MySQL has no `MEDIAN()`).
+- `python/week5/price_trend.py` is the handbook's `get_price_trend`
+  (SQLAlchemy + `pd.read_sql` + `pct_change()`). Months with no sales are
+  filled in so low-volume cities don't crash. The skill calls it as a
+  subprocess that prints JSON.
+- `src/week5/summary.ts` turns the numbers into the reply. The trend compares
+  the latest complete months with the months before them, weighted by sales.
+
+Decisions made for reliability:
+
+- **The data window is honest.** Every query excludes future-dated sales
+  (4 rows go up to 2072), and the reply states the real date range. The sample
+  only has sales from Mar 31 to Aug 14, 2026, so "last 12 months" is really
+  about 4.5 months.
+- **Partial months are not trends.** The month the data ends in (Aug, 14 days)
+  and a thin first month (1 sale in March) are dropped before comparing. A
+  window needs at least 20 sales before the reply mentions a trend at all.
+- **Low volume gets a caution, not a verdict.** Cities with fewer than 10 sales
+  get "treat these numbers as a rough guide" and no "seller's market" call.
+- **City names come from the database.** The question is matched against the
+  906 real city names, so "Is now a good time to buy in San Diego?" never
+  becomes the city "Now". Misspellings get suggestions ("Did you mean
+  Pasadena?"), and `LA`, `SF`, `SD`, and `SJ` are expanded.
+- **The trend is optional.** If Python fails or takes over 8 s, the reply is
+  sent without the trend sentence instead of failing.
+- Active-inventory counts are computed but not shown: the sample has only 100
+  active listings statewide, so "months of supply" would mislead.
+
+Checks for deliverable items 24–27 are in `test/week5.test.ts`. They cover
+San Diego (3.5k sales), Winters (1 sale), and an unknown city.
+
+## Week 6 — Embeddings and vector search
+
+- `python/week6/embeddings.py` contains the handbook's `get_embedding`
+  (`text-embedding-3-small`, newlines collapsed, input capped at 8,000
+  characters) and `build_listing_embedding`, which combines type, city, beds,
+  baths, size, year, price, and the remarks.
+- `npm run index:embeddings` (`python/week6/index_listings.py`) embeds every
+  Active listing into `data/embeddings/listings.jsonl` (not committed). The
+  sample has 100, so that is the whole set; `--limit` caps it for development.
+  A re-run only re-embeds listings whose text changed and drops off-market
+  ones. The file is written atomically, so a crash never leaves a half-written
+  index.
+- `python/week6/search.py` holds the handbook's `find_similar_listings`
+  (scikit-learn `cosine_similarity`). The skill's path uses the same cosine math
+  as one NumPy matrix product, so it doesn't pay scikit-learn's 1.3 s import on
+  every message. A test checks that both rank identically. Vectors from a
+  different embedding model are ignored.
+- `src/week6/semantic-search.ts` loads the matches from `rets_property`,
+  re-checking `L_Status = 'Active'`, and formats them with the Week 3 cards.
+  Matches scoring below 0.3 are dropped: off-topic questions score 0.12–0.28
+  and real matches 0.32–0.54.
+
+Manual check (items 30–31), `venv/bin/python python/week6/sanity_check.py`:
+
+| Query | Top match | Shared words |
+| --- | --- | --- |
+| somewhere to unplug among tall evergreens, far from traffic | Topanga: "surrounded by mature oak trees ... a serene retreat with a true sense of seclusion" | none |
+| charming craftsman with mountain views and character | Lake Arrowhead A-frame: "wrapped in pines and rich with character ... iconic mountain design" | character, mountain |
+
+A full WhatsApp reply takes about 1.8 s: 0.4 s for the query embedding, plus
+Python start-up and the MySQL lookup.
+
+## WhatsApp response time
+
+Measure with `npm run latency`. It reads the gateway log and prints each turn's
+stage times. Before the changes below, the median time to the first reply text
+was **21.4 s** (max 26.9 s). Almost none of that was the model writing text:
+
+| Stage (sample turn) | Time |
+| --- | --- |
+| Codex plugin setup (`plugin-config-recovery`) | 9.4 s |
+| Other runtime start (tools, context) | 2.4 s |
+| Model planning the tool call | ~5 s |
+| Skill (`tsx` + MySQL) | 0.2–0.4 s |
+
+Token streaming would not help on WhatsApp. WhatsApp can't edit a sent message,
+so OpenClaw can only send finished paragraphs (block streaming), and the delay
+happens before the first token anyway. The changes,
+in `scripts/openclaw-latency.patch.json5`:
+
+1. `plugins.entries.codex.config.codexPlugins.enabled: false` turns off the
+   GitHub, Slack, Sites, and other Codex plugins this agent never uses. Each
+   one was re-checked on every turn, including heartbeats.
+2. `agents.entries.ai-idxexchange.thinkingDefault: "low"` cuts the planning time
+   before the tool call. The skills do the reasoning, so the model only has to
+   pick one and pass the message through.
+3. Block streaming on WhatsApp (`agents.defaults.blockStreamingDefault: "on"`,
+   `channels.whatsapp.streaming.block.enabled: true`, `chunkMode: "newline"`) and
+   `typingMode: "instant"`, so long replies arrive paragraph by paragraph after
+   an immediate typing indicator.
+4. Each `SKILL.md` tells the model to run the command first and reply with its
+   output verbatim, with no extra file reads or preamble.
+
+Apply or re-apply with:
+
+```bash
+openclaw config patch --file scripts/openclaw-latency.patch.json5 --dry-run
+openclaw config patch --file scripts/openclaw-latency.patch.json5
+# restart the gateway (Ctrl+C, then `openclaw gateway`) so the Codex plugin change takes effect
+npm run latency   # target: first output under 8 s
+```
+
+The previous config is saved at
+`~/.openclaw/openclaw.json.before-latency-2026-10-14`.
+
 ## How this runs in OpenClaw and WhatsApp
 
 ```mermaid
@@ -421,12 +565,28 @@ src/
   week4/session.ts                getSession, updateSession, clearSession
   week4/conversation.ts           multi-turn agent
   week4/demo.ts
-  openclaw/cli.ts                 entry point the skill runs
+  week5/market-stats.ts           market SQL, median, city resolution
+  week5/price-trend.ts            runs python/week5/price_trend.py
+  week5/summary.ts                trend reading + plain-English reply
+  week5/cli.ts                    entry point for idx-market-stats
+  week6/semantic-search.ts        runs python/week6/search.py, loads listings
+  week6/cli.ts                    entry point for idx-semantic-search
+  openclaw/cli.ts                 entry point for idx-property-search
+python/
+  idx_common.py                   .env loading + SQLAlchemy engine
+  week5/price_trend.py            get_price_trend
+  week6/embeddings.py             get_embedding, build_listing_embedding
+  week6/index_listings.py         builds data/embeddings/listings.jsonl
+  week6/search.py                 find_similar_listings
+  week6/sanity_check.py           manual check for items 30-31
+  week6/test_search.py
 skills/
-  idx-property-search/SKILL.md
-  idx-property-search/scripts/run.sh
+  idx-property-search/   idx-market-stats/   idx-semantic-search/
+scripts/
+  turn-timing.py                  WhatsApp latency report (npm run latency)
+  openclaw-latency.patch.json5    OpenClaw latency config
 test/
-  week1.test.ts  week2.test.ts  week3.test.ts  week4.test.ts
+  week1.test.ts ... week6.test.ts
 document/
   AI_Agentic_Engineer_Training.pdf
 db/

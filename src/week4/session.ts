@@ -11,6 +11,9 @@ export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 
 export interface UserSession extends Partial<PropertyFilters> {
   typeAsked?: boolean;
+  /** The user declined an upper price limit, so the budget question is answered. */
+  noMaxPrice?: boolean;
+  lastQuestion?: string;
   page?: number;
   lastResults?: ActiveListing[];
   conversationStep: number;

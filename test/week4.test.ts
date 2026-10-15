@@ -185,6 +185,44 @@ describe("conversation agent", () => {
     const { search } = recordingSearch(0);
     const reply = await handleConversationMessage("u", "condo in Irvine under 100k", search);
     assert.match(reply.reply, /couldn't find any active listings/);
+    assert.match(reply.reply, /higher budget/);
+  });
+
+  test("'no maximum price' answers the budget question and searches uncapped", async () => {
+    const { search, calls } = recordingSearch();
+    await handleConversationMessage("u", "homes in San Diego", search);
+    const reply = await handleConversationMessage("u", "no maximum price", search);
+    assert.equal(reply.reply, QUESTIONS.type);
+
+    await handleConversationMessage("u", "any", search);
+    assert.deepEqual(calls[0]?.filters, { city: "San Diego" });
+  });
+
+  test("a minimum price alone is enough to search", async () => {
+    const { search, calls } = recordingSearch();
+    await handleConversationMessage("u", "single family homes in San Diego above $1 million", search);
+    assert.deepEqual(calls[0]?.filters, { city: "San Diego", minPrice: 1_000_000, type: "SingleFamilyResidence" });
+  });
+
+  test("removing the upper limit drops the remembered cap instead of becoming a city", async () => {
+    const { search, calls } = recordingSearch();
+    await handleConversationMessage("u", "condo in Irvine under 1m", search);
+    await handleConversationMessage("u", "remove the upper limit", search);
+    assert.deepEqual(calls[1]?.filters, { city: "Irvine", type: "Condominium" });
+  });
+
+  test("a new minimum that contradicts the old cap replaces it", async () => {
+    const { search, calls } = recordingSearch();
+    await handleConversationMessage("u", "condo in Irvine under 900k", search);
+    await handleConversationMessage("u", "actually over $1.2M", search);
+    assert.deepEqual(calls[1]?.filters, { city: "Irvine", type: "Condominium", minPrice: 1_200_000 });
+  });
+
+  test("an unclear reply gets a rephrased question, not an identical repeat", async () => {
+    const { search } = recordingSearch();
+    await handleConversationMessage("u", "homes in San Diego", search);
+    const reply = await handleConversationMessage("u", "hmm not sure", search);
+    assert.match(reply.reply, /didn't catch a price/);
   });
 });
 
