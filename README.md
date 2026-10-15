@@ -1,8 +1,5 @@
 # IDX Exchange Agentic AI
 
-Weeks 1–6 deliverables from the **AI Agentic Engineer Training Handbook**,
-wired into OpenClaw as skills that WhatsApp users can talk to.
-
 ## Completed work
 
 - **Week 1:** OpenClaw architecture notes, workflow diagram, and a runnable
@@ -586,16 +583,14 @@ scripts/
   turn-timing.py                  WhatsApp latency report (npm run latency)
   openclaw-latency.patch.json5    OpenClaw latency config
 test/
-  week1.test.ts ... week6.test.ts
-document/
-  AI_Agentic_Engineer_Training.pdf
+  week1.test.ts  week2.test.ts  week3.test.ts  week4.test.ts
 db/
   rets_property.sql  california_sold.sql  rets_openhouse.sql
 ```
 
 ## Implementation notes
 
-1. The handbook requirements and database field mapping were extracted first.
+1. The database field mappings were extracted first.
 2. Week 1's example was kept deliberately small so the tool/selector boundary
    remains visible.
 3. Week 2 parsing was split into helpers for money, city, property type, and
