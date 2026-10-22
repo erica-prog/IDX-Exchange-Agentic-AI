@@ -1,0 +1,60 @@
+// Decides whether a message describes the feel of a home (worth embedding)
+// and extracts the descriptive part.
+
+const DESCRIPTIVE_WORDS = [
+  "cozy", "charming", "craftsman", "modern", "contemporary", "mid-century", "midcentury", "victorian", "spanish",
+  "mediterranean", "tudor", "colonial", "bungalow", "cottage", "cabin", "a-frame", "farmhouse", "ranch", "rustic",
+  "retreat", "getaway", "escape", "vacation", "airbnb", "quiet", "peaceful", "serene", "tranquil", "secluded",
+  "private", "privacy", "trees", "pines", "oaks", "evergreens", "forest", "woods", "mountain", "mountains", "hills",
+  "hillside", "canyon", "lake", "lakefront", "river", "creek", "ocean", "beach", "coastal", "sunset", "sunsets",
+  "sunrise", "views", "panoramic", "walkable", "downtown", "urban", "loft", "high-rise", "highrise", "skyline",
+  "horse", "horses", "equestrian", "acreage", "orchard", "vineyard", "garden", "gardens", "backyard", "yard",
+  "entertain", "entertaining", "entertainer", "chef", "kitchen", "open", "floor", "plan", "light", "bright", "airy",
+  "natural", "character", "vintage", "historic", "original", "details", "fixer", "potential", "turnkey", "renovated",
+  "remodeled", "updated", "upgraded", "move-in", "multigenerational", "in-law", "adu", "guest", "office",
+  "workshop", "studio", "rv", "boat", "spa", "hot", "tub", "fireplace", "hardwood", "ceilings", "vaulted", "beams",
+  "gated", "golf", "country", "club", "cul-de-sac", "corner", "quaint", "elegant", "luxury", "luxurious",
+  "glamorous", "mansion", "starter", "solar", "energy", "eco", "desert", "palm", "snow", "ski", "wine", "unplug",
+  "nature", "hiking", "trails", "wildlife", "stars", "dark", "sky", "resort", "pool-side", "poolside", "waterfront",
+  "dock", "marina", "sailing", "surf", "retire", "retirement", "senior", "55+", "low-maintenance", "feel", "feels",
+  "vibe", "style", "aesthetic",
+];
+
+const DESCRIPTIVE = new Set(DESCRIPTIVE_WORDS);
+
+const SEARCH_VERBS =
+  /\b(?:find|show|search|looking\s+for|look\s+for|need|want|any|browse|homes?|houses?|condos?|listings?|properties|property|place|for\s+sale|something|somewhere|anywhere)\b/i;
+
+const PREFIX =
+  /^\s*(?:(?:hi|hello|hey)[,!.\s]+)?(?:(?:i|we)(?:'m|'re| am| are| would| 'd)?\s+(?:looking|searching|hoping|trying)\s+(?:for|to\s+find)|(?:can|could)\s+you\s+(?:find|show)(?:\s+me)?|(?:please\s+)?(?:find|show|get|give)\s+(?:me|us)?|i\s+(?:want|need)(?:\s+to\s+(?:find|see))?|we\s+(?:want|need)|any)\s+/i;
+
+export function descriptiveWordCount(text: string): number {
+  const words = text.toLowerCase().match(/[a-z][a-z'+-]*/g) ?? [];
+  return words.filter((w) => DESCRIPTIVE.has(w)).length;
+}
+
+export function looksLikeSearch(text: string): boolean {
+  return SEARCH_VERBS.test(text);
+}
+
+/** Verbs only: "find", "show me", "looking for". Nouns such as "condos" do not count. */
+export const SEARCH_ACTION = /\b(?:find|show|search|looking\s+for|look\s+for|browse|for\s+sale|get\s+me|list|pull\s+up)\b/i;
+
+/**
+ * The part of the message worth embedding: the request minus the opener.
+ * Returns null when the message has no descriptive content.
+ */
+export function extractDescription(text: string, hasStructuredFilters: boolean): string | null {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  const descriptive = descriptiveWordCount(trimmed);
+  const words = trimmed.split(" ").length;
+  const quoted = /["“”']/.test(trimmed) && /\b(?:like|feels?|vibe)\b/i.test(trimmed);
+
+  if (descriptive === 0 && !quoted) {
+    // Long, filter-free requests ("a place where I can hear the ocean") still deserve a semantic try.
+    if (!hasStructuredFilters && words >= 5 && looksLikeSearch(trimmed)) return trimmed.replace(PREFIX, "");
+    return null;
+  }
+  if (descriptive === 1 && hasStructuredFilters && words <= 6) return null; // "3bd condo with open floor plan" is close enough to a filter search
+  return trimmed.replace(PREFIX, "");
+}

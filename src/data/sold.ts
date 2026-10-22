@@ -1,0 +1,499 @@
+// Typed, parameterized access to california_sold (closed transactions).
+
+import type { RowDataPacket } from "mysql2/promise";
+
+import { getPool } from "./db.js";
+import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, toNumberOrNull, type BuiltQuery } from "./listings.js";
+
+export const DEFAULT_WINDOW_MONTHS = 12;
+
+// CloseDate is a 'YYYY-MM-DD' VARCHAR, so it is compared as a formatted string.
+// The upper bound drops the handful of mistyped future-dated sales (up to 2072).
+const CLOSE_DATE_WINDOW = `CloseDate >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL ? MONTH), '%Y-%m-%d')
+    AND CloseDate <= DATE_FORMAT(CURDATE(), '%Y-%m-%d')`;
+
+export const CITY_MARKET_SUMMARY_SQL = `SELECT
+    City,
+    COUNT(*) AS sold_count,
+    ROUND(AVG(ClosePrice), 0) AS avg_close_price,
+    ROUND(AVG(ClosePrice / NULLIF(LivingArea,0)),0) AS avg_price_per_sqft,
+    ROUND(AVG(DaysOnMarket), 1) AS avg_dom,
+    ROUND(AVG(ClosePrice / NULLIF(ListPrice,0)) * 100, 1) AS list_to_close_pct
+  FROM california_sold
+  WHERE PropertyType = 'Residential'
+    AND CloseDate >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+    AND CloseDate <= CURDATE()
+    AND LivingArea > 0
+  GROUP BY City
+  ORDER BY sold_count DESC
+  LIMIT 25`;
+
+export interface CityMarketRow {
+  city: string;
+  soldCount: number;
+  avgClosePrice: number | null;
+  avgPricePerSqft: number | null;
+  avgDaysOnMarket: number | null;
+  listToClosePct: number | null;
+}
+
+export interface CityMarketStats extends CityMarketRow {
+  medianClosePrice: number | null;
+  firstCloseDate: string | null;
+  lastCloseDate: string | null;
+  monthsCovered: number;
+  activeListings: number;
+  windowMonths: number;
+}
+
+export interface SoldComp {
+  listingKey: number;
+  address: string | null;
+  city: string;
+  closeDate: string;
+  closePrice: number;
+  listPrice: number | null;
+  livingArea: number | null;
+  beds: number | null;
+  baths: number | null;
+  daysOnMarket: number | null;
+  pricePerSqft: number | null;
+}
+
+function safeMonths(months: number): number {
+  return Math.min(60, Math.max(1, Math.floor(months)));
+}
+
+function toMarketRow(row: RowDataPacket): CityMarketRow {
+  return {
+    city: String(row.City),
+    soldCount: Number(row.sold_count ?? 0),
+    avgClosePrice: toNumberOrNull(row.avg_close_price),
+    avgPricePerSqft: toNumberOrNull(row.avg_price_per_sqft),
+    avgDaysOnMarket: toNumberOrNull(row.avg_dom),
+    listToClosePct: toNumberOrNull(row.list_to_close_pct),
+  };
+}
+
+export function buildCityMarketSummaryQuery(city: string, months = DEFAULT_WINDOW_MONTHS): BuiltQuery {
+  const sql = `SELECT
+    ? AS City,
+    COUNT(*) AS sold_count,
+    ROUND(AVG(ClosePrice), 0) AS avg_close_price,
+    ROUND(AVG(ClosePrice / NULLIF(LivingArea,0)),0) AS avg_price_per_sqft,
+    ROUND(AVG(DaysOnMarket), 1) AS avg_dom,
+    ROUND(AVG(ClosePrice / NULLIF(ListPrice,0)) * 100, 1) AS list_to_close_pct,
+    MIN(CloseDate) AS first_close,
+    MAX(CloseDate) AS last_close,
+    COUNT(DISTINCT LEFT(CloseDate, 7)) AS months_covered
+  FROM california_sold
+  WHERE City = ?
+    AND PropertyType = 'Residential'
+    AND ${CLOSE_DATE_WINDOW}
+    AND LivingArea > 0`;
+  return { sql, params: [city, city, safeMonths(months)] };
+}
+
+export function buildMedianClosePriceQuery(city: string, months = DEFAULT_WINDOW_MONTHS): BuiltQuery {
+  const sql = `SELECT ROUND(AVG(ClosePrice), 0) AS median_close_price FROM (
+    SELECT ClosePrice,
+      ROW_NUMBER() OVER (ORDER BY ClosePrice) AS rn,
+      COUNT(*) OVER () AS cnt
+    FROM california_sold
+    WHERE City = ?
+      AND PropertyType = 'Residential'
+      AND ${CLOSE_DATE_WINDOW}
+      AND LivingArea > 0
+  ) ranked
+  WHERE rn IN (FLOOR((cnt + 1) / 2), CEIL((cnt + 1) / 2))`;
+  return { sql, params: [city, safeMonths(months)] };
+}
+
+export function buildActiveInventoryQuery(city: string): BuiltQuery {
+  return {
+    sql: "SELECT COUNT(*) AS active_count FROM rets_property WHERE L_Status = 'Active' AND L_City = ?",
+    params: [city],
+  };
+}
+
+export async function getTopCityMarketSummaries(): Promise<CityMarketRow[]> {
+  const [rows] = await getPool().query<RowDataPacket[]>(CITY_MARKET_SUMMARY_SQL);
+  return rows.map(toMarketRow);
+}
+
+export async function getCityMarketSummary(city: string, months = DEFAULT_WINDOW_MONTHS): Promise<CityMarketStats> {
+  const pool = getPool();
+  const summary = buildCityMarketSummaryQuery(city, months);
+  const median = buildMedianClosePriceQuery(city, months);
+  const inventory = buildActiveInventoryQuery(city);
+
+  const [[summaryRows], [medianRows], [inventoryRows]] = await Promise.all([
+    pool.query<RowDataPacket[]>(summary.sql, summary.params),
+    pool.query<RowDataPacket[]>(median.sql, median.params),
+    pool.query<RowDataPacket[]>(inventory.sql, inventory.params),
+  ]);
+
+  const row = summaryRows[0] ?? ({ City: city, sold_count: 0 } as RowDataPacket);
+  return {
+    ...toMarketRow(row),
+    medianClosePrice: toNumberOrNull(medianRows[0]?.median_close_price),
+    firstCloseDate: row.first_close ?? null,
+    lastCloseDate: row.last_close ?? null,
+    monthsCovered: Number(row.months_covered ?? 0),
+    activeListings: Number(inventoryRows[0]?.active_count ?? 0),
+    windowMonths: safeMonths(months),
+  };
+}
+
+let cachedCities: string[] | null = null;
+
+export async function listSoldCities(): Promise<string[]> {
+  if (cachedCities) return cachedCities;
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    "SELECT DISTINCT City FROM california_sold WHERE City IS NOT NULL AND City <> ''",
+  );
+  cachedCities = rows.map((row) => String(row.City));
+  return cachedCities;
+}
+
+export function buildSoldCompsQuery(city: string, months: number, limit = DEFAULT_PAGE_SIZE): BuiltQuery {
+  const safeMonthsValue = Math.max(1, Math.floor(months));
+  const safeLimit = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(limit)));
+
+  // CloseDate is a 'YYYY-MM-DD' VARCHAR, so string comparison orders correctly.
+  // The upper bound drops the handful of mistyped future-dated sales.
+  const sql = `SELECT ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
+    ListPrice, LivingArea, BedroomsTotal, BathroomsTotalInteger, DaysOnMarket,
+    ROUND(ClosePrice / NULLIF(LivingArea, 0), 0) AS PricePerSqft
+    FROM california_sold
+    WHERE City = ?
+      AND CloseDate >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL ? MONTH), '%Y-%m-%d')
+      AND CloseDate <= DATE_FORMAT(CURDATE(), '%Y-%m-%d')
+    ORDER BY CloseDate DESC, ListingKey ASC
+    LIMIT ?`;
+
+  return { sql, params: [city, safeMonthsValue, safeLimit] };
+}
+
+export function toSoldComp(row: RowDataPacket): SoldComp {
+  return {
+    listingKey: Number(row.ListingKey),
+    address: row.UnparsedAddress ?? null,
+    city: String(row.City),
+    closeDate: String(row.CloseDate),
+    closePrice: Number(row.ClosePrice),
+    listPrice: toNumberOrNull(row.ListPrice),
+    livingArea: toNumberOrNull(row.LivingArea),
+    beds: toNumberOrNull(row.BedroomsTotal),
+    baths: toNumberOrNull(row.BathroomsTotalInteger),
+    daysOnMarket: toNumberOrNull(row.DaysOnMarket),
+    pricePerSqft: toNumberOrNull(row.PricePerSqft),
+  };
+}
+
+export async function getSoldComps(city: string, months: number, limit = DEFAULT_PAGE_SIZE): Promise<SoldComp[]> {
+  const { sql, params } = buildSoldCompsQuery(city, months, limit);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map(toSoldComp);
+}
+
+// ---------------------------------------------------------------------------
+// Data-anchored market queries (segments, comparisons, rankings, price bands).
+// Windows are relative to the latest closed sale, never to today's date: the
+// dump ends 2026-08-14, so a CURDATE()-relative "last 3 months" would be empty.
+// ---------------------------------------------------------------------------
+
+export interface MarketWindow {
+  /** Inclusive YYYY-MM-DD bounds. */
+  start: string;
+  end: string;
+  months: number;
+}
+
+export interface MarketSegment {
+  beds?: number;
+  type?: string;
+  minPrice?: number;
+  maxPrice?: number;
+  /** Living-area band, inclusive. */
+  sqftRange?: [number, number];
+}
+
+export interface MarketScopeQuery {
+  cities?: readonly string[];
+  segment?: MarketSegment;
+}
+
+export interface MarketAggregateRow {
+  city: string | null;
+  group: string | null;
+  soldCount: number;
+  avgClosePrice: number | null;
+  avgPricePerSqft: number | null;
+  avgDaysOnMarket: number | null;
+  listToClosePct: number | null;
+  overAskingPct: number | null;
+  firstCloseDate: string | null;
+  lastCloseDate: string | null;
+  monthsCovered: number;
+}
+
+export interface PriceQuantiles {
+  min: number | null;
+  p25: number | null;
+  p50: number | null;
+  p75: number | null;
+  max: number | null;
+}
+
+export interface MarketStats extends MarketAggregateRow {
+  city: string;
+  quantiles: PriceQuantiles;
+  activeListings: number | null;
+  window: MarketWindow;
+}
+
+// PropertySubType in california_sold uses the same vocabulary as L_Type_ in
+// rets_property, so the parser's property types map straight across.
+const SOLD_TYPES: Record<string, string[]> = {
+  SingleFamilyResidence: ["SingleFamilyResidence"],
+  Condominium: ["Condominium"],
+  Townhouse: ["Townhouse"],
+  MultiFamily: ["Duplex", "Triplex", "Quadruplex"],
+  Cabin: ["Cabin"],
+  ManufacturedOnLand: ["ManufacturedOnLand", "ManufacturedHome", "MobileHome"],
+  Land: [],
+};
+
+const ORDERABLE: Record<string, string> = {
+  sold_count: "sold_count",
+  avg_close_price: "avg_close_price",
+  p50: "avg_close_price",
+  avg_price_per_sqft: "avg_price_per_sqft",
+  avg_dom: "avg_dom",
+  list_to_close_pct: "list_to_close_pct",
+  over_asking_pct: "over_asking_pct",
+};
+
+const GROUPS: Record<string, string> = {
+  city: "City",
+  month: "LEFT(CloseDate, 7)",
+  type: "PropertySubType",
+  beds: "LEAST(BedroomsTotal, 5)",
+};
+
+let cachedDataThrough: string | null = null;
+
+/** The latest real close date (future-dated typos excluded), cached per process. */
+export async function getSoldDataThrough(): Promise<string> {
+  if (cachedDataThrough) return cachedDataThrough;
+  const [rows] = await getPool().query<RowDataPacket[]>(
+    "SELECT MAX(CloseDate) AS data_through FROM california_sold WHERE CloseDate <= DATE_FORMAT(CURDATE(), '%Y-%m-%d')",
+  );
+  cachedDataThrough = rows[0]?.data_through ? String(rows[0].data_through) : new Date().toISOString().slice(0, 10);
+  return cachedDataThrough;
+}
+
+export function windowEndingAt(dataThrough: string, months: number): MarketWindow {
+  const safe = Math.min(60, Math.max(1, Math.floor(months)));
+  const end = new Date(`${dataThrough}T00:00:00Z`);
+  const start = new Date(end);
+  start.setUTCMonth(start.getUTCMonth() - safe);
+  return { start: start.toISOString().slice(0, 10), end: dataThrough, months: safe };
+}
+
+function scopeConditions(scope: MarketScopeQuery, window: MarketWindow): { where: string; params: Array<string | number> } {
+  const conditions = ["PropertyType = 'Residential'", "CloseDate >= ?", "CloseDate <= ?", "LivingArea > 0"];
+  const params: Array<string | number> = [window.start, window.end];
+  if (scope.cities?.length) {
+    conditions.push(`City IN (${scope.cities.map(() => "?").join(", ")})`);
+    params.push(...scope.cities);
+  }
+  const segment = scope.segment ?? {};
+  if (segment.beds != null) {
+    conditions.push("BedroomsTotal >= ?");
+    params.push(segment.beds);
+  }
+  if (segment.type) {
+    const types = SOLD_TYPES[segment.type] ?? [segment.type];
+    if (types.length) {
+      conditions.push(`PropertySubType IN (${types.map(() => "?").join(", ")})`);
+      params.push(...types);
+    } else {
+      conditions.push("1 = 0");
+    }
+  }
+  if (segment.minPrice != null) {
+    conditions.push("ClosePrice >= ?");
+    params.push(segment.minPrice);
+  }
+  if (segment.maxPrice != null) {
+    conditions.push("ClosePrice <= ?");
+    params.push(segment.maxPrice);
+  }
+  if (segment.sqftRange) {
+    conditions.push("LivingArea BETWEEN ? AND ?");
+    params.push(segment.sqftRange[0], segment.sqftRange[1]);
+  }
+  return { where: conditions.join("\n    AND "), params };
+}
+
+export interface AggregateOptions {
+  groupBy?: keyof typeof GROUPS;
+  orderBy?: string;
+  order?: "asc" | "desc";
+  limit?: number;
+  minSales?: number;
+}
+
+export function buildMarketAggregateQuery(scope: MarketScopeQuery, window: MarketWindow, options: AggregateOptions = {}): BuiltQuery {
+  const { where, params } = scopeConditions(scope, window);
+  const groupExpr = options.groupBy ? GROUPS[options.groupBy] : null;
+  const select = `SELECT
+    ${groupExpr ? `${groupExpr} AS grp,` : "NULL AS grp,"}
+    ${options.groupBy === "city" ? "City" : scope.cities?.length === 1 ? "?" : "NULL"} AS City,
+    COUNT(*) AS sold_count,
+    ROUND(AVG(ClosePrice), 0) AS avg_close_price,
+    ROUND(AVG(ClosePrice / NULLIF(LivingArea, 0)), 0) AS avg_price_per_sqft,
+    ROUND(AVG(DaysOnMarket), 1) AS avg_dom,
+    ROUND(AVG(ClosePrice / NULLIF(ListPrice, 0)) * 100, 1) AS list_to_close_pct,
+    ROUND(AVG(CASE WHEN ListPrice > 0 THEN ClosePrice > ListPrice END) * 100, 1) AS over_asking_pct,
+    MIN(CloseDate) AS first_close,
+    MAX(CloseDate) AS last_close,
+    COUNT(DISTINCT LEFT(CloseDate, 7)) AS months_covered
+  FROM california_sold
+  WHERE ${where}`;
+  const allParams: Array<string | number> = options.groupBy === "city" || scope.cities?.length !== 1 ? [...params] : [scope.cities[0]!, ...params];
+  let sql = select;
+  if (groupExpr) {
+    sql += `\n  GROUP BY ${groupExpr}`;
+    if (options.minSales) {
+      sql += "\n  HAVING COUNT(*) >= ?";
+      allParams.push(options.minSales);
+    }
+  }
+  const orderColumn = options.orderBy ? ORDERABLE[options.orderBy] : null;
+  if (orderColumn) {
+    sql += `\n  ORDER BY ${orderColumn} ${options.order === "asc" ? "ASC" : "DESC"}, sold_count DESC`;
+  } else if (options.groupBy === "month") {
+    sql += "\n  ORDER BY grp ASC";
+  }
+  if (options.limit) {
+    sql += "\n  LIMIT ?";
+    allParams.push(Math.min(50, Math.max(1, Math.floor(options.limit))));
+  }
+  return { sql, params: allParams };
+}
+
+export function buildPriceQuantilesQuery(scope: MarketScopeQuery, window: MarketWindow): BuiltQuery {
+  const { where, params } = scopeConditions(scope, window);
+  const sql = `SELECT
+    MIN(ClosePrice) AS min_price,
+    MAX(CASE WHEN rn = GREATEST(1, CEIL(cnt * 0.25)) THEN ClosePrice END) AS p25,
+    ROUND(AVG(CASE WHEN rn IN (FLOOR((cnt + 1) / 2), CEIL((cnt + 1) / 2)) THEN ClosePrice END), 0) AS p50,
+    MAX(CASE WHEN rn = GREATEST(1, CEIL(cnt * 0.75)) THEN ClosePrice END) AS p75,
+    MAX(ClosePrice) AS max_price
+  FROM (
+    SELECT ClosePrice,
+      ROW_NUMBER() OVER (ORDER BY ClosePrice) AS rn,
+      COUNT(*) OVER () AS cnt
+    FROM california_sold
+    WHERE ${where}
+  ) ranked`;
+  return { sql, params };
+}
+
+function toAggregateRow(row: RowDataPacket): MarketAggregateRow {
+  return {
+    city: row.City == null ? null : String(row.City),
+    group: row.grp == null ? null : String(row.grp),
+    soldCount: Number(row.sold_count ?? 0),
+    avgClosePrice: toNumberOrNull(row.avg_close_price),
+    avgPricePerSqft: toNumberOrNull(row.avg_price_per_sqft),
+    avgDaysOnMarket: toNumberOrNull(row.avg_dom),
+    listToClosePct: toNumberOrNull(row.list_to_close_pct),
+    overAskingPct: toNumberOrNull(row.over_asking_pct),
+    firstCloseDate: row.first_close ? String(row.first_close) : null,
+    lastCloseDate: row.last_close ? String(row.last_close) : null,
+    monthsCovered: Number(row.months_covered ?? 0),
+  };
+}
+
+export async function getMarketStats(city: string, window: MarketWindow, segment?: MarketSegment): Promise<MarketStats> {
+  const pool = getPool();
+  const scope: MarketScopeQuery = { cities: [city], ...(segment ? { segment } : {}) };
+  const aggregate = buildMarketAggregateQuery(scope, window);
+  const quantiles = buildPriceQuantilesQuery(scope, window);
+  const inventory = buildActiveInventoryQuery(city);
+  const [[aggRows], [qRows], [invRows]] = await Promise.all([
+    pool.query<RowDataPacket[]>(aggregate.sql, aggregate.params),
+    pool.query<RowDataPacket[]>(quantiles.sql, quantiles.params),
+    pool.query<RowDataPacket[]>(inventory.sql, inventory.params),
+  ]);
+  const row = aggRows[0] ? toAggregateRow(aggRows[0]) : toAggregateRow({ City: city, sold_count: 0 } as RowDataPacket);
+  const q: RowDataPacket = qRows[0] ?? ({} as RowDataPacket);
+  return {
+    ...row,
+    city,
+    quantiles: {
+      min: toNumberOrNull(q.min_price),
+      p25: toNumberOrNull(q.p25),
+      p50: toNumberOrNull(q.p50),
+      p75: toNumberOrNull(q.p75),
+      max: toNumberOrNull(q.max_price),
+    },
+    activeListings: segment ? null : Number(invRows[0]?.active_count ?? 0),
+    window,
+  };
+}
+
+export async function getMonthlySeries(city: string, window: MarketWindow, segment?: MarketSegment): Promise<MarketAggregateRow[]> {
+  const scope: MarketScopeQuery = { cities: [city], ...(segment ? { segment } : {}) };
+  const { sql, params } = buildMarketAggregateQuery(scope, window, { groupBy: "month" });
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map(toAggregateRow);
+}
+
+export interface RankingOptions {
+  by: string;
+  order: "asc" | "desc";
+  limit: number;
+  minSales: number;
+}
+
+export async function getCityRanking(window: MarketWindow, options: RankingOptions, segment?: MarketSegment): Promise<MarketAggregateRow[]> {
+  const scope: MarketScopeQuery = segment ? { segment } : {};
+  const { sql, params } = buildMarketAggregateQuery(scope, window, { groupBy: "city", orderBy: options.by, order: options.order, limit: options.limit, minSales: options.minSales });
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map(toAggregateRow);
+}
+
+export interface CompsOptions {
+  limit?: number;
+  beds?: number;
+  type?: string;
+  sqftRange?: [number, number];
+}
+
+export function buildCompsQuery(city: string, window: MarketWindow, options: CompsOptions = {}): BuiltQuery {
+  const segment: MarketSegment = {};
+  if (options.beds != null) segment.beds = options.beds;
+  if (options.type) segment.type = options.type;
+  if (options.sqftRange) segment.sqftRange = options.sqftRange;
+  const { where, params } = scopeConditions({ cities: [city], segment }, window);
+  const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(options.limit ?? DEFAULT_PAGE_SIZE)));
+  const sql = `SELECT ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
+    ListPrice, LivingArea, BedroomsTotal, BathroomsTotalInteger, DaysOnMarket,
+    ROUND(ClosePrice / NULLIF(LivingArea, 0), 0) AS PricePerSqft
+    FROM california_sold
+    WHERE ${where}
+    ORDER BY CloseDate DESC, ListingKey ASC
+    LIMIT ?`;
+  return { sql, params: [...params, limit] };
+}
+
+export async function getComps(city: string, window: MarketWindow, options: CompsOptions = {}): Promise<SoldComp[]> {
+  const { sql, params } = buildCompsQuery(city, window, options);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map(toSoldComp);
+}

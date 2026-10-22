@@ -1,0 +1,288 @@
+// Intent classification: rules first (zero cost, testable), an optional LLM
+// fallback for low-confidence turns (wired in src/llm, gated by IDX_LLM).
+
+import type { LlmProvider } from "../llm/provider.js";
+import { classifyWithLlm } from "../llm/intent.js";
+import type { UserSession } from "../memory/session.js";
+import {
+  CONTINUE_PATTERN,
+  EXPLAIN_PATTERN,
+  GREETING_PATTERN,
+  HELP_PATTERN,
+  isDecline,
+  NEGOTIATE_PATTERN,
+  NO_PATTERN,
+  parseEmbeddedReference,
+  parseReference,
+  parseRefinement,
+  parseUndo,
+  RECALL_PATTERN,
+  RESET_PATTERN,
+  RESUME_PATTERN,
+  YES_PATTERN,
+} from "../nlu/commands.js";
+import { extractDescription, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
+import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
+import { findCityMentions, suggestCities } from "../nlu/location.js";
+import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
+import { parsePropertyQuery, type PropertyFilters } from "../nlu/property-filters.js";
+
+export interface RouterContext {
+  session: UserSession;
+  knownCities: readonly string[];
+  llm?: LlmProvider;
+  /** Below this confidence the LLM fallback runs when one is configured. */
+  llmThreshold?: number;
+}
+
+export const LLM_FALLBACK_THRESHOLD = 0.6;
+
+const HARD_FILTERS = ["city", "minPrice", "maxPrice", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+
+const NOT_A_PLACE = /\b(?:what|who|when|where|why|how|tell|joke|weather|time|thanks|please|can|could|would|should|do|does|is|are|hmm|umm|uh|well)\b/i;
+
+function normalize(text: string): string {
+  return text
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Replaces "there" / "here" / "that city" with the remembered city. */
+export function resolveDeixis(text: string, city: string | undefined): { text: string; resolved: boolean } {
+  if (!city) return { text, resolved: false };
+  let resolved = false;
+  const replaced = text.replace(
+    /\b(?:over there|around there|around here|there|here|in that (?:city|area|town|place|market)|that (?:city|area|town|market)|in this (?:city|area|town|market)|this (?:city|area|town|market)|the same (?:city|area|town|place))\b(?!\s*(?:is|are|'s|was|were|any|anything|a |an |no |some|isn't|aren't|you go))/gi,
+    () => {
+      resolved = true;
+      return `in ${city}`;
+    },
+  );
+  return { text: resolved ? replaced.replace(/\bin in\b/gi, "in") : text, resolved };
+}
+
+function canonicalCity(raw: string | null, text: string, knownCities: readonly string[]): { city: string | null; unknown?: string } {
+  const mention = findCityMentions(text, knownCities)[0]?.city ?? null;
+  if (mention) return { city: mention };
+  if (!raw) return { city: null };
+  const exact = knownCities.find((c) => c.toLowerCase() === raw.toLowerCase());
+  if (exact) return { city: exact };
+  // A bare phrase only counts as a place name when it looks like one.
+  if (raw.split(" ").length > 3 || NOT_A_PLACE.test(raw)) return { city: null };
+  return { city: null, unknown: raw };
+}
+
+function pendingSlot(session: UserSession): QuestionSlot | undefined {
+  return session.discourse.pendingQuestion?.slot;
+}
+
+function answers(slot: QuestionSlot | undefined, filters: Partial<PropertyFilters>, noMax: boolean, monthly: number | null): QuestionSlot | undefined {
+  if (!slot) return undefined;
+  if (slot === "city" && filters.city) return "city";
+  if (slot === "budget" && (filters.maxPrice != null || filters.minPrice != null || noMax || monthly != null)) return "budget";
+  if (slot === "type" && filters.type) return "type";
+  return undefined;
+}
+
+export async function classifyByRules(message: string, ctx: RouterContext): Promise<Interpretation> {
+  const text = normalize(message);
+  const { session, knownCities } = ctx;
+  const focus = session.discourse.focus;
+  const base = emptyInterpretation(text);
+
+  if (!text) return { ...base, intent: "unknown", confidence: 1, reasoning: "empty message" };
+  if (RESET_PATTERN.test(text)) return { ...base, intent: "reset", confidence: 1, reasoning: "reset command" };
+  if (HELP_PATTERN.test(text)) return { ...base, intent: "help", confidence: 1, reasoning: "help request" };
+
+  // "Do you mean Pasadena?" / "Would you like to see those sales?" answered with yes or no.
+  const pendingConfirmation = session.discourse.pendingConfirmation;
+  if (pendingConfirmation && YES_PATTERN.test(text)) {
+    return { ...pendingConfirmation.interpretation, needsConfirmation: undefined, confirmation: "yes", confidence: 0.95, source: "rules", reasoning: "confirmed the pending question" };
+  }
+  if (pendingConfirmation && NO_PATTERN.test(text)) {
+    if (pendingConfirmation.kind === "city") {
+      const market = pendingConfirmation.interpretation.market;
+      const named = findCityMentions(text, knownCities)[0]?.city;
+      const cities = named ? [named] : [];
+      return {
+        ...(named ? pendingConfirmation.interpretation : base),
+        intent: pendingConfirmation.interpretation.intent === "comps" ? "comps" : pendingConfirmation.interpretation.intent === "price_check" ? "price_check" : "market",
+        needsConfirmation: undefined,
+        confirmation: "no",
+        confidence: 0.95,
+        source: "rules",
+        reasoning: named ? `declined the suggested city and named ${named}` : "declined the suggested city",
+        market: market ? { ...market, scope: { ...market.scope, cities } } : undefined,
+        filters: named ? { ...pendingConfirmation.interpretation.filters, city: named } : {},
+      };
+    }
+    return { ...base, intent: "smalltalk", confirmation: "no", confidence: 0.95, reasoning: "declined the offer" };
+  }
+
+  if (CONTINUE_PATTERN.test(text)) return { ...base, intent: "continue", confidence: 0.95, reasoning: "continuation word" };
+  if (EXPLAIN_PATTERN.test(text)) return { ...base, intent: "explain", confidence: 0.95, reasoning: "asked for the basis" };
+  if (RECALL_PATTERN.test(text)) return { ...base, intent: "recall", confidence: 0.95, reasoning: "asked for a recap" };
+  if (RESUME_PATTERN.test(text)) return { ...base, intent: "resume", confidence: 0.95, reasoning: "asked to resume an earlier search" };
+
+  const undo = parseUndo(text);
+  if (undo) {
+    const refinement = { remove: undo.field ? [undo.field] : [], unsupported: [] };
+    return { ...base, intent: "undo", confidence: 0.9, refinement, reasoning: undo.field ? `drop ${undo.field}` : "undo last change" };
+  }
+
+  const reference = parseReference(text);
+  if (reference && !NEGOTIATE_PATTERN.test(text)) {
+    return {
+      ...base,
+      intent: "reference",
+      confidence: focus?.kind === "listings" ? 0.9 : 0.7,
+      reference,
+      reasoning: reference.wantsSimilar ? "similar-to reference" : "reference to a shown item",
+    };
+  }
+
+  if (GREETING_PATTERN.test(text)) return { ...base, intent: "smalltalk", confidence: 0.95, reasoning: "greeting or acknowledgement" };
+
+  const slot = pendingSlot(session);
+  if (slot && slot !== "listing" && slot !== "comps_offer" && slot !== "confirm_city" && isDecline(text)) {
+    return { ...base, intent: "search", confidence: 0.9, answersQuestion: slot, declinedQuestion: true, reasoning: `declined the ${slot} question` };
+  }
+
+  const rememberedCity = focus?.city ?? session.city ?? undefined;
+  const deixis = resolveDeixis(text, rememberedCity);
+  const resolvedText = deixis.text;
+  const parsed = await parsePropertyQuery(resolvedText);
+  const cityInfo = canonicalCity(parsed.city, resolvedText, knownCities);
+  const filters: Partial<PropertyFilters> = {};
+  for (const field of HARD_FILTERS) {
+    if (field === "city") continue;
+    if (parsed[field] != null) Object.assign(filters, { [field]: parsed[field] });
+  }
+  if (cityInfo.city) filters.city = cityInfo.city;
+  const unsupported = parseRefinement(resolvedText)?.unsupported ?? [];
+  const interp: Interpretation = {
+    ...base,
+    filters,
+    noMaxPrice: parsed.noMaxPrice,
+    monthlyBudget: parsed.monthlyBudget,
+    resolvedText,
+    pivot: deixis.resolved || undefined,
+    ...(unsupported.length ? { unsupported } : {}),
+  };
+  if (cityInfo.unknown) interp.unknownCity = { raw: cityInfo.unknown, suggestions: suggestCities(cityInfo.unknown, knownCities) };
+
+  if (NEGOTIATE_PATTERN.test(resolvedText)) {
+    const target = reference ?? parseEmbeddedReference(resolvedText);
+    return { ...interp, intent: "negotiate", confidence: 0.9, ...(target ? { reference: target } : {}), reasoning: "asks about offering below asking" };
+  }
+
+  const marketish = MARKET_PATTERN.test(resolvedText);
+  const compsish = COMPS_PATTERN.test(resolvedText);
+  const priceCheck = PRICE_CHECK_PATTERN.test(resolvedText);
+  const description = extractDescription(resolvedText, hasFilters(filters));
+  const searchVerb = looksLikeSearch(resolvedText);
+  const conjunction = /\b(?:and|also|plus|as well as)\b|[;,]\s*(?:and\s+)?(?:tell|is|are|how|what)/i.test(resolvedText);
+  // "Are houses getting cheaper here?" while the focus is a listing search: confirm the city first.
+  const confirmCity = deixis.resolved && focus?.kind === "listings" && rememberedCity ? { city: rememberedCity } : undefined;
+
+  const answered = answers(slot, filters, parsed.noMaxPrice, parsed.monthlyBudget);
+  if (answered) interp.answersQuestion = answered;
+
+  // A city-only reply to a market question stays a market question.
+  const onlyCity = filters.city && Object.keys(filters).length === 1 && !parsed.noMaxPrice;
+  if (onlyCity && !searchVerb && !description && session.discourse.lastIntent === "market" && (slot === "city" || slot === "confirm_city" || focus?.kind === "market")) {
+    interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
+    return { ...interp, intent: "market", confidence: 0.85, reasoning: "city reply to a market question" };
+  }
+  if (answered && !marketish && !compsish && !description) {
+    return { ...interp, intent: "search", confidence: 0.9, reasoning: "answers the pending question" };
+  }
+
+  if (priceCheck && (filters.city || rememberedCity)) {
+    interp.market = await parseMarketQuestion(resolvedText, knownCities, rememberedCity);
+    return { ...interp, intent: "price_check", confidence: 0.85, ...(confirmCity && !filters.city ? { needsConfirmation: confirmCity } : {}), reasoning: "asks whether a price is fair" };
+  }
+
+  if (marketish || compsish) {
+    const market = await parseMarketQuestion(resolvedText, knownCities, rememberedCity);
+    interp.market = market;
+    const marketIntent = compsish && !/\b(?:median|average|avg|trend|per\s+sq|days on market|market\b)/i.test(resolvedText) ? "comps" : "market";
+    const wantsListings = (searchVerb || hasFilters(filters) || description) && /\b(?:find|show|search|looking\s+for|for\s+sale|listings?|available|homes?|houses?|condos?|townhomes?|properties)\b/i.test(resolvedText);
+    if (wantsListings && conjunction && (filters.city || market.scope.cities.length) && market.comparison !== "types") {
+      const parts = resolvedText.split(/\b(?:and|also|plus|as well as)\b|[;,]\s*(?=(?:tell|is|are|how|what)\b)/i);
+      const listingPart = parts[0] ?? resolvedText;
+      const marketPart = parts.slice(1).join(" ").trim();
+      const listingDescription = extractDescription(listingPart, hasFilters(filters));
+      if (listingDescription) interp.description = listingDescription;
+      if (!filters.city && market.scope.cities[0]) filters.city = market.scope.cities[0];
+      // The market half is read on its own, so "under $1M" stays a listing filter, not a sales segment.
+      if (marketPart) interp.market = await parseMarketQuestion(marketPart, knownCities, filters.city ?? market.scope.cities[0]);
+      return { ...interp, intent: "mixed", secondary: marketIntent, confidence: 0.8, reasoning: "listing request plus a market question" };
+    }
+    return {
+      ...interp,
+      intent: marketIntent,
+      confidence: 0.85,
+      ...(confirmCity ? { needsConfirmation: confirmCity } : {}),
+      reasoning: compsish ? "asks about recent sales" : "asks about market statistics",
+    };
+  }
+
+  const refinement = focus?.kind === "listings" ? parseRefinement(resolvedText) : null;
+  if (refinement && !description) {
+    interp.refinement = refinement;
+    return { ...interp, intent: "refine", confidence: 0.85, reasoning: "relative change to the shown results" };
+  }
+  if (refinement && description && focus?.kind === "listings") {
+    interp.refinement = refinement;
+    interp.description = description;
+    interp.filters = { ...(focus.filters ?? {}), ...filters };
+    return { ...interp, intent: "hybrid", confidence: 0.75, reasoning: "descriptive refinement of the shown results" };
+  }
+
+  if (description) {
+    interp.description = description;
+    const hard = HARD_FILTERS.some((f) => f !== "view" && filters[f] != null);
+    return {
+      ...interp,
+      intent: hard ? "hybrid" : "describe",
+      confidence: hard ? 0.8 : 0.7,
+      reasoning: hard ? "description plus hard filters" : "descriptive request",
+    };
+  }
+
+  if (hasFilters(filters) || parsed.noMaxPrice || parsed.monthlyBudget != null) {
+    const action = SEARCH_ACTION.test(resolvedText);
+    if (focus?.kind === "listings" && !action && !answered) {
+      return { ...interp, intent: "refine", confidence: 0.8, reasoning: "new constraint for the shown results" };
+    }
+    if (focus?.kind === "market" && onlyCity && !action) {
+      interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
+      return { ...interp, intent: "market", confidence: 0.75, reasoning: "new city for the market snapshot" };
+    }
+    return { ...interp, intent: "search", confidence: answered ? 0.9 : 0.8, reasoning: answered ? "answers the pending question" : "structured constraints" };
+  }
+
+  if (interp.unknownCity) {
+    // Low enough that a configured model gets a say ("hmm" is not a city); the search agent still asks for one.
+    return { ...interp, intent: "search", confidence: 0.5, reasoning: "names a place I do not know" };
+  }
+  if (searchVerb) {
+    return { ...interp, intent: "search", confidence: 0.5, reasoning: "search verb without constraints" };
+  }
+  return { ...interp, intent: "unknown", confidence: 0.3, reasoning: "no rule matched" };
+}
+
+export async function classify(message: string, ctx: RouterContext): Promise<Interpretation> {
+  const byRules = await classifyByRules(message, ctx);
+  const threshold = ctx.llmThreshold ?? LLM_FALLBACK_THRESHOLD;
+  if (!ctx.llm || byRules.confidence >= threshold) return byRules;
+  try {
+    return await classifyWithLlm(message, byRules, ctx);
+  } catch (error) {
+    console.error("router: LLM fallback failed, keeping the rule result:", error);
+    return byRules;
+  }
+}

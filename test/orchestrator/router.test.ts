@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+
+import { freshSession, type Focus, type UserSession } from "../../src/memory/session.js";
+import type { Intent, Interpretation, QuestionSlot } from "../../src/nlu/interpretation.js";
+import { classifyByRules, resolveDeixis } from "../../src/orchestrator/router.js";
+
+export const KNOWN_CITIES = [
+  "Irvine", "Pasadena", "Glendale", "San Diego", "Los Angeles", "Topanga", "Lake Arrowhead", "La Jolla",
+  "Long Beach", "Joshua Tree", "Winters", "Orange", "Orange Cove", "Hemet", "Chico",
+];
+
+interface Ctx {
+  focus?: Partial<Focus> & { kind: Focus["kind"] };
+  pending?: QuestionSlot;
+  lastIntent?: Intent;
+  city?: string;
+}
+
+export function sessionWith(ctx: Ctx = {}): UserSession {
+  const session = freshSession(1_000);
+  if (ctx.city) session.city = ctx.city;
+  if (ctx.focus) {
+    session.discourse.focus = { query: "", itemIds: ["a", "b", "c"], page: 1, ...ctx.focus };
+  }
+  if (ctx.pending) session.discourse.pendingQuestion = { slot: ctx.pending, askedTurn: 1 };
+  if (ctx.lastIntent) session.discourse.lastIntent = ctx.lastIntent;
+  return session;
+}
+
+const LISTINGS: Ctx = { focus: { kind: "listings", mode: "search", city: "Pasadena", filters: { city: "Pasadena" } }, lastIntent: "search" };
+const SEMANTIC: Ctx = { focus: { kind: "listings", mode: "describe", description: "quiet cabin" }, lastIntent: "describe" };
+const MARKET: Ctx = { focus: { kind: "market", city: "Pasadena" }, lastIntent: "market" };
+
+interface Fixture {
+  id: string;
+  text: string;
+  ctx?: Ctx;
+  intent: Intent;
+  check?: (interp: Interpretation) => void;
+}
+
+const fixtures: Fixture[] = [
+  // reset / help / smalltalk
+  { id: "IDX-RTR-001", text: "reset", intent: "reset" },
+  { id: "IDX-RTR-002", text: "start over", intent: "reset" },
+  { id: "IDX-RTR-003", text: "new search please", intent: "reset" },
+  { id: "IDX-RTR-004", text: "help", intent: "help" },
+  { id: "IDX-RTR-005", text: "what can you do?", intent: "help" },
+  { id: "IDX-RTR-006", text: "hi", intent: "smalltalk" },
+  { id: "IDX-RTR-007", text: "thanks!", intent: "smalltalk" },
+  { id: "IDX-RTR-008", text: "ok cool", intent: "smalltalk" },
+  // continue
+  { id: "IDX-RTR-010", text: "more", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-011", text: "show me more", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-012", text: "next page", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-013", text: "what else?", ctx: SEMANTIC, intent: "continue" },
+  { id: "IDX-RTR-014", text: "any others", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-015", text: "keep going", ctx: MARKET, intent: "continue" },
+  { id: "IDX-RTR-016", text: "more listings", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-017", text: "the rest", ctx: LISTINGS, intent: "continue" },
+  { id: "IDX-RTR-018", text: "more bedrooms", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.refinement?.beds, "more") },
+  // explain
+  { id: "IDX-RTR-020", text: "why?", ctx: MARKET, intent: "explain" },
+  { id: "IDX-RTR-021", text: "what's that based on?", ctx: MARKET, intent: "explain" },
+  { id: "IDX-RTR-022", text: "where do those numbers come from", ctx: MARKET, intent: "explain" },
+  { id: "IDX-RTR-023", text: "show me the data", ctx: MARKET, intent: "explain" },
+  { id: "IDX-RTR-024", text: "how did you get that", ctx: MARKET, intent: "explain" },
+  { id: "IDX-RTR-025", text: "explain", ctx: MARKET, intent: "explain" },
+  // undo
+  { id: "IDX-RTR-030", text: "never mind the pool", ctx: LISTINGS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, ["pool"]) },
+  { id: "IDX-RTR-031", text: "go back", ctx: LISTINGS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, []) },
+  { id: "IDX-RTR-032", text: "undo", ctx: LISTINGS, intent: "undo" },
+  { id: "IDX-RTR-033", text: "forget the budget", ctx: LISTINGS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, ["maxPrice"]) },
+  { id: "IDX-RTR-034", text: "drop the HOA limit", ctx: LISTINGS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, ["maxHoa"]) },
+  // reference
+  { id: "IDX-RTR-040", text: "#2", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-041", text: "the second one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-042", text: "tell me about the Topanga one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "topanga") },
+  { id: "IDX-RTR-043", text: "details on number 3", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 3) },
+  { id: "IDX-RTR-044", text: "that cabin", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "cabin") },
+  { id: "IDX-RTR-045", text: "more like that", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.wantsSimilar, true) },
+  { id: "IDX-RTR-046", text: "more like #2", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-047", text: "something like the first one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 1) },
+  { id: "IDX-RTR-048", text: "the cheapest one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "cheapest") },
+  { id: "IDX-RTR-049", text: "the last one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, -1) },
+  // search
+  { id: "IDX-RTR-050", text: "homes in Pasadena under $1M", intent: "search", check: (i) => assert.deepEqual(i.filters, { city: "Pasadena", maxPrice: 1_000_000 }) },
+  { id: "IDX-RTR-051", text: "3 bed condo in Irvine under 900k", intent: "search", check: (i) => assert.equal(i.filters.type, "Condominium") },
+  { id: "IDX-RTR-052", text: "Find homes in Irvine", intent: "search", check: (i) => assert.equal(i.filters.city, "Irvine") },
+  { id: "IDX-RTR-053", text: "Pasadena", intent: "search", check: (i) => assert.equal(i.filters.city, "Pasadena") },
+  { id: "IDX-RTR-054", text: "under $1.2M", ctx: { ...LISTINGS, pending: "budget" }, intent: "search", check: (i) => assert.equal(i.answersQuestion, "budget") },
+  { id: "IDX-RTR-055", text: "no preference", ctx: { ...LISTINGS, pending: "type" }, intent: "search", check: (i) => assert.equal(i.declinedQuestion, true) },
+  { id: "IDX-RTR-056", text: "single family with at least 3 beds", ctx: { ...LISTINGS, pending: "type" }, intent: "search", check: (i) => assert.equal(i.answersQuestion, "type") },
+  { id: "IDX-RTR-057", text: "show me what's for sale in Glendale", intent: "search", check: (i) => assert.equal(i.filters.city, "Glendale") },
+  { id: "IDX-RTR-058", text: "homes in Pasedena", intent: "search", check: (i) => assert.deepEqual(i.unknownCity?.suggestions, ["Pasadena"]) },
+  { id: "IDX-RTR-059", text: "no max", ctx: { ...LISTINGS, pending: "budget" }, intent: "search", check: (i) => assert.equal(i.noMaxPrice, true) },
+  { id: "IDX-RTR-05A", text: "3 bed house in Pasadena with no HOA under 900k", intent: "search", check: (i) => assert.equal(i.filters.maxHoa, 0) },
+  // describe
+  { id: "IDX-RTR-060", text: "somewhere quiet among tall trees, far from traffic", intent: "describe" },
+  { id: "IDX-RTR-061", text: "a charming craftsman with character", intent: "describe" },
+  { id: "IDX-RTR-062", text: "glamorous estate for entertaining poolside", intent: "describe" },
+  { id: "IDX-RTR-063", text: "a place where I can hear the ocean", intent: "describe" },
+  { id: "IDX-RTR-064", text: "cozy cabin vibes", intent: "describe" },
+  { id: "IDX-RTR-065", text: "modern loft downtown, walkable", intent: "describe" },
+  { id: "IDX-RTR-066", text: "I'm looking for a peaceful retreat in the mountains", intent: "describe", check: (i) => assert.match(i.description ?? "", /^a peaceful retreat/) },
+  // hybrid
+  { id: "IDX-RTR-070", text: "cozy craftsman in Pasadena under $1.5M", intent: "hybrid", check: (i) => assert.deepEqual(i.filters, { city: "Pasadena", maxPrice: 1_500_000 }) },
+  { id: "IDX-RTR-071", text: "3 bed in Irvine with a big backyard for entertaining", intent: "hybrid", check: (i) => assert.equal(i.filters.beds, 3) },
+  { id: "IDX-RTR-072", text: "quiet retreat in Lake Arrowhead under 700k", intent: "hybrid", check: (i) => assert.equal(i.filters.city, "Lake Arrowhead") },
+  { id: "IDX-RTR-073", text: "a modern condo in Long Beach with ocean views", intent: "hybrid", check: (i) => assert.equal(i.filters.type, "Condominium") },
+  { id: "IDX-RTR-074", text: "single family home in Pasadena with a pool under 900k", intent: "search" },
+  { id: "IDX-RTR-075", text: "something closer to the beach", ctx: LISTINGS, intent: "hybrid", check: (i) => assert.equal(i.filters.city, "Pasadena") },
+  // market
+  { id: "IDX-RTR-080", text: "how's the market in Pasadena?", intent: "market", check: (i) => assert.deepEqual(i.market?.scope.cities, ["Pasadena"]) },
+  { id: "IDX-RTR-081", text: "Is now a good time to buy in San Diego?", intent: "market" },
+  { id: "IDX-RTR-082", text: "price per square foot in Pasadena", intent: "market", check: (i) => assert.deepEqual(i.market?.metrics, ["ppsf"]) },
+  { id: "IDX-RTR-083", text: "are prices rising in Glendale", intent: "market", check: (i) => assert.ok(i.market?.metrics.includes("trend")) },
+  { id: "IDX-RTR-084", text: "Pasadena vs Glendale", intent: "market", check: (i) => assert.equal(i.market?.comparison, "cities") },
+  { id: "IDX-RTR-085", text: "which cities are selling fastest?", intent: "market", check: (i) => assert.equal(i.market?.ranking?.by, "dom") },
+  { id: "IDX-RTR-086", text: "how fast do homes sell in Irvine", intent: "market", check: (i) => assert.ok(i.market?.metrics.includes("dom")) },
+  { id: "IDX-RTR-087", text: "what do homes go for in La Jolla", intent: "market" },
+  { id: "IDX-RTR-088", text: "market analysis for San Diego, full breakdown", intent: "market", check: (i) => assert.equal(i.market?.depth, "analysis") },
+  { id: "IDX-RTR-089", text: "how's the market there?", ctx: LISTINGS, intent: "market", check: (i) => { assert.equal(i.pivot, true); assert.deepEqual(i.market?.scope.cities, ["Pasadena"]); } },
+  { id: "IDX-RTR-08A", text: "Glendale", ctx: { ...MARKET, pending: "city" }, intent: "market", check: (i) => assert.deepEqual(i.market?.scope.cities, ["Glendale"]) },
+  { id: "IDX-RTR-08B", text: "what about Glendale", ctx: MARKET, intent: "market", check: (i) => assert.deepEqual(i.market?.scope.cities, ["Glendale"]) },
+  { id: "IDX-RTR-08C", text: "median price for 3 bedroom condos in San Diego over the last 3 months", intent: "market", check: (i) => { assert.equal(i.market?.scope.segment?.beds, 3); assert.equal(i.market?.scope.windowMonths, 3); } },
+  // comps and price checks
+  { id: "IDX-RTR-090", text: "what sold recently in La Jolla?", intent: "comps" },
+  { id: "IDX-RTR-091", text: "recent sales in Pasadena", intent: "comps" },
+  { id: "IDX-RTR-092", text: "show me comps in Irvine", intent: "comps" },
+  { id: "IDX-RTR-093", text: "what have homes sold for in Glendale lately", intent: "comps" },
+  { id: "IDX-RTR-094", text: "is $950k fair for a 3 bed in Pasadena?", intent: "price_check", check: (i) => assert.equal(i.market?.targetPrice, 950_000) },
+  { id: "IDX-RTR-095", text: "is 1.2 million reasonable in Irvine", intent: "price_check", check: (i) => assert.equal(i.market?.targetPrice, 1_200_000) },
+  { id: "IDX-RTR-096", text: "would $800k be overpriced for a condo in Long Beach", intent: "price_check" },
+  // refine
+  { id: "IDX-RTR-100", text: "cheaper", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.refinement?.price, "lower") },
+  { id: "IDX-RTR-101", text: "with a pool", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.filters.pool, "True") },
+  { id: "IDX-RTR-102", text: "what about Glendale", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.filters.city, "Glendale") },
+  { id: "IDX-RTR-103", text: "how about condos", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.filters.type, "Condominium") },
+  { id: "IDX-RTR-104", text: "bigger", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.refinement?.size, "bigger") },
+  { id: "IDX-RTR-105", text: "under 900k", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.filters.maxPrice, 900_000) },
+  { id: "IDX-RTR-106", text: "no HOA limit", ctx: LISTINGS, intent: "refine", check: (i) => assert.deepEqual(i.refinement?.remove, ["maxHoa"]) },
+  { id: "IDX-RTR-107", text: "good schools nearby", ctx: LISTINGS, intent: "refine", check: (i) => assert.deepEqual(i.refinement?.unsupported, ["school quality"]) },
+  { id: "IDX-RTR-108", text: "actually over $1M", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.filters.minPrice, 1_000_000) },
+  // mixed
+  { id: "IDX-RTR-110", text: "Find affordable homes in Pasadena and tell me whether prices are rising", intent: "mixed", check: (i) => { assert.equal(i.secondary, "market"); assert.equal(i.filters.city, "Pasadena"); } },
+  { id: "IDX-RTR-111", text: "show me condos in Irvine under $1M and how's the market there", intent: "mixed" },
+  { id: "IDX-RTR-112", text: "homes in Glendale under 800k, also is it a buyer's market?", intent: "mixed" },
+  // unknown
+  { id: "IDX-RTR-120", text: "what's the weather tomorrow", intent: "unknown" },
+  { id: "IDX-RTR-121", text: "tell me a joke", intent: "unknown" },
+  { id: "IDX-RTR-122", text: "", intent: "unknown" },
+];
+
+describe("router rules", () => {
+  const ids = new Set<string>();
+  for (const fixture of fixtures) {
+    assert.ok(!ids.has(fixture.id), `duplicate fixture id ${fixture.id}`);
+    ids.add(fixture.id);
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
+
+  test("rule confidence is high for anchored commands and low for guesses", async () => {
+    const command = await classifyByRules("reset", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    const guess = await classifyByRules("what's the weather tomorrow", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.ok(command.confidence >= 0.9);
+    assert.ok(guess.confidence < 0.6);
+  });
+});
+
+describe("deixis", () => {
+  test("'there' becomes the remembered city, except in existential phrases", () => {
+    assert.deepEqual(resolveDeixis("how's the market there?", "Pasadena"), { text: "how's the market in Pasadena?", resolved: true });
+    assert.deepEqual(resolveDeixis("show me homes in that city", "Glendale"), { text: "show me homes in Glendale", resolved: true });
+    assert.equal(resolveDeixis("is there anything cheaper", "Pasadena").resolved, false);
+    assert.equal(resolveDeixis("how's the market there?", undefined).resolved, false);
+  });
+});
+
+const extra: Fixture[] = [
+  { id: "IDX-RTR-130", text: "Can I offer less than asking?", ctx: LISTINGS, intent: "negotiate" },
+  { id: "IDX-RTR-131", text: "is there wiggle room on #2", ctx: LISTINGS, intent: "negotiate", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-132", text: "would they take less?", ctx: LISTINGS, intent: "negotiate" },
+  { id: "IDX-RTR-133", text: "what did we talk about?", intent: "recall" },
+  { id: "IDX-RTR-134", text: "summarize our conversation", intent: "recall" },
+  { id: "IDX-RTR-135", text: "where were we?", intent: "recall" },
+  { id: "IDX-RTR-136", text: "pick up where we left off", intent: "resume" },
+  { id: "IDX-RTR-137", text: "continue from last time", intent: "resume" },
+  { id: "IDX-RTR-138", text: "Need a house in Pasadena.", intent: "search", check: (i) => assert.deepEqual(i.filters, { city: "Pasadena" }) },
+  { id: "IDX-RTR-139", text: "$3,000 a month", ctx: { ...LISTINGS, pending: "budget" }, intent: "search", check: (i) => { assert.equal(i.monthlyBudget, 3000); assert.equal(i.answersQuestion, "budget"); } },
+  { id: "IDX-RTR-13A", text: "show me", ctx: { ...LISTINGS, pending: "budget" }, intent: "search", check: (i) => assert.equal(i.declinedQuestion, true) },
+  { id: "IDX-RTR-13B", text: "Are houses getting cheaper here?", ctx: LISTINGS, intent: "market", check: (i) => { assert.deepEqual(i.needsConfirmation, { city: "Pasadena" }); assert.ok(i.market?.metrics.includes("trend")); } },
+  { id: "IDX-RTR-13C", text: "Too much info. Is it good for buyers or sellers?", ctx: MARKET, intent: "market", check: (i) => assert.equal(i.market?.depth, "brief") },
+  { id: "IDX-RTR-13D", text: "Compare condos and detached houses over the last year. Is the overall trend hiding anything?", ctx: MARKET, intent: "market", check: (i) => { assert.equal(i.market?.comparison, "types"); assert.deepEqual(i.market?.types, ["Condominium", "SingleFamilyResidence"]); assert.equal(i.market?.scope.windowMonths, 12); } },
+  { id: "IDX-RTR-13E", text: "three-bedroom homes under $450,000 in Glendale with a garage, no HOA, listed within the last two weeks", intent: "search", check: (i) => assert.deepEqual(i.filters, { city: "Glendale", maxPrice: 450_000, beds: 3, maxHoa: 0, garage: "True", maxDaysOnMarket: 14 }) },
+  { id: "IDX-RTR-13F", text: "single story with a 2-car garage in Irvine", intent: "search", check: (i) => { assert.equal(i.filters.stories, 1); assert.equal(i.filters.garage, "True"); } },
+  { id: "IDX-RTR-140", text: "yes", ctx: { ...LISTINGS, pending: "confirm_city" }, intent: "unknown" },
+];
+
+describe("router rules: standards additions", () => {
+  for (const fixture of extra) {
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
+
+  test("IDX-RTR-141 yes/no resolve a pending confirmation into the stored interpretation", async () => {
+    const session = sessionWith(LISTINGS);
+    session.discourse.pendingConfirmation = { kind: "city", city: "Pasadena", interpretation: { ...(await classifyByRules("how's the market in Pasadena?", { session: sessionWith(), knownCities: KNOWN_CITIES })) } };
+    const yes = await classifyByRules("yes", { session, knownCities: KNOWN_CITIES });
+    assert.equal(yes.intent, "market");
+    assert.equal(yes.confirmation, "yes");
+    assert.deepEqual(yes.market?.scope.cities, ["Pasadena"]);
+    const no = await classifyByRules("no, a different city", { session, knownCities: KNOWN_CITIES });
+    assert.equal(no.intent, "market");
+    assert.equal(no.confirmation, "no");
+    assert.deepEqual(no.market?.scope.cities, []);
+  });
+});

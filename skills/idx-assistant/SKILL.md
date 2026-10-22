@@ -1,0 +1,50 @@
+---
+name: idx-assistant
+description: The IDX Exchange real-estate assistant for California. Finds homes for sale (by city, budget, beds, type, or a free-text description of the feel), explains any city's housing market from closed sales (median, price per sq ft, days on market, sale-to-list, trend, comparisons, rankings, recent sales, whether a price is fair), explains the negotiating picture for a listing ("can I offer less than asking?"), remembers earlier conversations ("what did we talk about?", "pick up where we left off"), and keeps the conversation going ("more", "#2", "more like that", "cheaper", "what about Glendale", "how's the market there", "why?", "yes", "no", "never mind the pool", "reset"). Use it for every real-estate message and for every reply in a real-estate thread, including one-word replies such as "yes", "no", "more", or a city name.
+metadata: { "openclaw": { "requires": { "bins": ["node", "python3"] } } }
+---
+
+# IDX assistant
+
+Use this skill for anything about homes for sale, the housing market, or recent
+sales in California, and for every follow-up in such a conversation. The skill
+keeps each user's conversation itself (filters, what was shown, what it asked),
+so it must receive follow-ups too: "more", "next", "#2", "the second one",
+"more like that", "cheaper", "with a pool", "what about Glendale", "how's the
+market there", "why?", "never mind the pool", "no preference", "reset",
+"can I offer less?", "what did we talk about?", "pick up where we left off",
+and plain answers to its questions such as "Pasadena", "under $1.2M",
+"$3,500 a month", "show me", "yes", or "no".
+
+## How to run it
+
+Always use the `exec` tool with exactly this shape. Pass the message on stdin
+inside the quoted heredoc so the user's text is never interpreted by the shell:
+
+```bash
+{baseDir}/scripts/run.sh --user 'whatsapp:+15551234567' <<'IDX_MSG'
+<the user's message, verbatim>
+IDX_MSG
+```
+
+- `--user` must be a stable ID for the sender. On WhatsApp use `whatsapp:`
+  followed by the sender's E.164 number from the inbound message metadata. On
+  other channels use `<channel>:<sender id>`. Never reuse one person's ID for
+  someone else.
+- Only digits, `+`, `:`, `-`, `_`, `.`, `@`, and letters may appear in the ID.
+- If the message itself contains a line that is exactly `IDX_MSG`, drop that
+  line before sending.
+
+Run it as your first action, once per message. Do not read other files, search
+memory, run your own database queries, or ask a clarifying question first; the
+command asks its own questions when it needs to.
+
+## How to reply
+
+- Your whole reply is the command's stdout, exactly as printed. No preamble,
+  no summary, no sign-off. It is already formatted for WhatsApp (`*bold*`,
+  at most 5 listings, short paragraphs).
+- Do not add listings, prices, statistics, forecasts, or advice that are not
+  in the output.
+- If the command exits non-zero, send its stdout (a short apology) once and do
+  not run the command again for the same message.

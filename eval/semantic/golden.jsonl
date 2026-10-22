@@ -1,0 +1,40 @@
+# Golden queries for semantic search over the 100-listing sample. "expected" are listing IDs whose
+# remarks the query paraphrases; no_shared_words marks queries written to share no content words.
+{"id": "SEM-001", "query": "A-frame wrapped in pines with iconic mountain design", "expected": ["1118353294"], "note": "Lake Arrowhead A-frame"}
+{"id": "SEM-002", "query": "somewhere to unplug among tall evergreens, far from traffic", "expected": ["1117480304", "1118353294", "1118491590", "1118426337", "1117766637"], "no_shared_words": true}
+{"id": "SEM-003", "query": "zen architectural retreat built from redwood post and beam", "expected": ["1117609221"]}
+{"id": "SEM-004", "query": "1920s Spanish colonial revival villa with a celebrity past", "expected": ["1117429936"]}
+{"id": "SEM-005", "query": "lake view custom home with owned solar on a small cul de sac", "expected": ["1117430789"]}
+{"id": "SEM-006", "query": "two airbnb units on desert acreage with land to build more", "expected": ["1117447246"]}
+{"id": "SEM-007", "query": "mid century flat roof homestead cabin on five acres", "expected": ["1117708583"]}
+{"id": "SEM-008", "query": "restored Victorian on a double lot with historic charm", "expected": ["1117718860"]}
+{"id": "SEM-009", "query": "ocean front cul de sac with unobstructed water views", "expected": ["1117753222"]}
+{"id": "SEM-010", "query": "modern Mediterranean estate perched on a private knoll", "expected": ["1117755971"]}
+{"id": "SEM-011", "query": "home in a gated 55 plus active adult community", "expected": ["1117758806", "1118289886"]}
+{"id": "SEM-012", "query": "country property on twenty acres with mountain and vineyard views", "expected": ["1117764755"]}
+{"id": "SEM-013", "query": "hotel condo in the Gaslamp district downtown", "expected": ["1118263213"]}
+{"id": "SEM-014", "query": "desert retreat condo in Desert Princess", "expected": ["1118269438"]}
+{"id": "SEM-015", "query": "hillside modern retreat with panoramic downtown skyline views", "expected": ["1118282711"]}
+{"id": "SEM-016", "query": "ranch retreat on acreage with equestrian potential", "expected": ["1118334056", "1118413039", "1118353931"]}
+{"id": "SEM-017", "query": "luxury desert compound near Coachella, turnkey short-term rental", "expected": ["1118348894", "1118349692"]}
+{"id": "SEM-018", "query": "cozy two-story cabin steps from the water in a gated lake community", "expected": ["1118361910"]}
+{"id": "SEM-019", "query": "new construction plan made for entertaining with an open-concept kitchen", "expected": ["1118371172", "1118372790", "1118381441"]}
+{"id": "SEM-020", "query": "historic Cooper Arms corner unit in downtown Long Beach", "expected": ["1118391088"]}
+{"id": "SEM-021", "query": "midcentury modern glass house in Montecito", "expected": ["1118391819"]}
+{"id": "SEM-022", "query": "estate with guest house on acreage, solar powered and organic certified", "expected": ["1118398676"]}
+{"id": "SEM-023", "query": "mountain retreat minutes from Yosemite's south gate", "expected": ["1118426337"]}
+{"id": "SEM-024", "query": "charming log-style cabin in Big Bear", "expected": ["1118491590"]}
+{"id": "SEM-025", "query": "sanctuary in the countryside where golden meadows meet rolling mountains", "expected": ["1118498224"]}
+{"id": "SEM-026", "query": "island-inspired sanctuary minutes from the coast", "expected": ["1118569482"]}
+{"id": "SEM-027", "query": "resort backyard with a beach-entry pool, koi pond, and sport court", "expected": ["1119996383"]}
+{"id": "SEM-028", "query": "French palatial manor with timeless European elegance", "expected": ["1128160382"]}
+{"id": "SEM-029", "query": "two homes on one lot with a remodeled ADU in North Hollywood", "expected": ["1137643640"]}
+{"id": "SEM-030", "query": "brand new construction vineyard estate on eleven acres in Malibu", "expected": ["1112278862"]}
+{"id": "SEM-031", "query": "a quiet getaway where the only neighbors are wildlife", "expected": ["1118498224", "1117766637", "1117480304", "1117708583", "1118417283"], "no_shared_words": true}
+{"id": "SEM-032", "query": "somewhere glamorous to host big parties", "expected": ["1119996383", "1117454484", "1118389973", "1117451463", "1128160382"], "no_shared_words": true}
+{"id": "SEM-033", "query": "I want to wake up to the sound of waves", "expected": ["1117753222", "1118569482", "1118391088", "1118299381"], "no_shared_words": true}
+{"id": "SEM-034", "query": "a home that feels like a treehouse in the woods", "expected": ["1117480304", "1118353294", "1118361910", "1117609221", "1118491590"], "no_shared_words": true}
+{"id": "SEM-035", "query": "grow my own food and live off the land", "expected": ["1118398676", "1117430000", "1118334056", "1117764755", "1119909544"], "no_shared_words": true}
+{"id": "SEM-036", "query": "a place my elderly parents could manage on one level", "expected": ["1118319581", "1118289886", "1117758806", "1118404445"], "no_shared_words": true}
+{"id": "SEM-037", "query": "something I could rent to vacationers near the national park", "expected": ["1117447246", "1118426337", "1118348894", "1118349692", "1117457289"], "no_shared_words": true}
+{"id": "SEM-038", "query": "a fixer with land where I could add a second unit", "expected": ["1117704886", "1118417283", "1118274241", "1117447246"], "no_shared_words": true}
