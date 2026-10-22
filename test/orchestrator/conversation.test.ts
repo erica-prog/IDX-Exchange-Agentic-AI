@@ -33,6 +33,7 @@ function comp(n: number): SoldComp {
 
 interface Harness extends OrchestratorDeps {
   now?: () => number;
+  recommendations: Array<{ seedId?: string; exclude?: readonly string[] }>;
   searches: Array<{ filters: Partial<PropertyFilters>; options: SearchOptions }>;
   semantics: Array<{ query: string; options: Parameters<SemanticFn>[1] }>;
   markets: string[];
@@ -43,6 +44,7 @@ const CITY_BY_ID: Record<string, string> = { "101": "Topanga", "102": "Lake Arro
 function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, page: number) => ActiveListing[]; perPage?: number } = {}): Harness {
   const perPage = options.perPage ?? 5;
   const searches: Harness["searches"] = [];
+  const recommendations: Harness["recommendations"] = [];
   const semantics: Harness["semantics"] = [];
   const markets: string[] = [];
   const search: SearchFn = async (filters, opts) => {
@@ -62,12 +64,19 @@ function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, pag
   };
   return {
     searches,
+    recommendations,
     semantics,
     markets,
     search,
     semantic,
     knownCities: async () => KNOWN_CITIES,
     asOf: async () => "2026-04-28",
+    recommendation: {
+      engine: async (request) => {
+        recommendations.push(request);
+        return { seedKind: request.seedId ? "listing" : "criteria", ...(request.seedId ? { seedId: request.seedId } : {}), profile: "handbook", candidates: 99, dataThrough: "2026-08-14", items: ["102", "103"].filter((id) => id !== request.seedId).map((id, i) => ({ listingId: id, score: 70 - i * 10, notes: ["price within $50k", "reads alike (0.7)"], why: null, comps: { verdict: "in line with comps", compCount: 10, compPrice: 1_000_000, deltaPct: 1.0 } })) };
+      },
+    },
     details: async (id): Promise<ListingDetails | null> => ({ ...listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" }), remarks: "Wrapped in pines with iconic mountain design.", yearBuilt: 1978 }),
     byIds: async (ids) => ids.map((id) => listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" })),
     market: {
@@ -251,14 +260,16 @@ describe("follow-up language", () => {
     assert.match(none.reply, /only showed 5 listings/);
   });
 
-  test("IDX-CNV-015 'more like #1' seeds a similarity search with that listing", async () => {
+  test("IDX-CNV-015 'more like #1' becomes a comp-validated recommendation seeded by that listing", async () => {
     const h = harness();
     await orchestrate("u", "a quiet cabin among pines", h);
     const similar = await orchestrate("u", "more like #1", h);
-    assert.equal(h.semantics[1]?.options?.seedId, "101");
-    assert.deepEqual(h.semantics[1]?.options?.exclude, ["101"]);
-    assert.match(similar.reply, /Homes that read like that one/);
-    assert.equal(similar.session.discourse.focus?.mode, "similar");
+    assert.equal(similar.interpretation.intent, "recommend");
+    assert.equal(h.recommendations[0]?.seedId, "101");
+    assert.equal(h.semantics.length, 1);
+    assert.match(similar.reply, /^Homes like 101 Test Ave, Topanga, ranked by how closely they match and checked against recent sales/);
+    assert.match(similar.reply, /Comps: 10 similar sales suggest about \$1,000,000 \(estimate\)/);
+    assert.equal(similar.session.discourse.focus?.mode, "recommend");
   });
 
   test("IDX-CNV-016 'cheaper' on a cheapest-first search is answered honestly, not re-run", async () => {

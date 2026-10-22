@@ -35,7 +35,7 @@ export function formatPropertyCard(listing: ActiveListing): string {
   ].filter(Boolean);
 
   return [
-    `*${listing.address}, ${listing.city}*`,
+    `*${listing.address || "Address not provided"}, ${listing.city}*`,
     `${money(listing.price)} | ${beds}bd/${baths}ba | ${sqft}`,
     `${type} | ${plural(listing.photoCount, "photo")}` +
       (listing.daysOnMarket != null ? ` | ${listing.daysOnMarket} days on market` : ""),

@@ -11,6 +11,8 @@ code is folded by role instead of by week (ADR-0001).
 | 4 | Multi-turn conversation with session memory | `src/memory/session.ts`, `src/agents/property-search/agent.ts`, `src/orchestrator/` | `npm run demo -- conversation`; `test/orchestrator/conversation.test.ts` |
 | 5 | Market statistics skill: SQL aggregates, Python trend, plain-English summary | `src/data/sold.ts`, `python/idx/analytics/trend.py`, `src/agents/market-analytics/` | `npm run chat -- "Is now a good time to buy in San Diego?"`; `test/agents/market-analytics.test.ts` |
 | 6 | Embeddings and semantic search | `python/idx/embeddings/`, `src/agents/semantic-search/` | `npm run index:embeddings`; `npm run chat -- "charming craftsman with mountain views"`; `npm run eval:semantic` |
+| 7 | Recommendation engine: hybrid score, comp validation, top 5 by seed | `python/idx/recommend/`, `src/agents/recommendation/`, `src/agents/registry.ts` | `npm run chat -- "more like #2"` after a search; `npm run eval:recommend`; `python/tests/test_recommend.py` (items 32-35), `test/agents/recommendation.test.ts` |
+| 9 (early) | Agent registry: propertySearchAgent, marketStatsAgent, recommendationAgent | `src/agents/registry.ts` | `test/agents/recommendation.test.ts` IDX-REC-010 |
 | OpenClaw | WhatsApp skill, latency tuning | `skills/idx-assistant/`, `scripts/openclaw/`, `scripts/latency/` | `docs/operations.md` |
 
 Two behaviors changed on purpose:

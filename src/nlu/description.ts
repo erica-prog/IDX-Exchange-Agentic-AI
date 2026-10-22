@@ -48,7 +48,7 @@ export function extractDescription(text: string, hasStructuredFilters: boolean):
   const trimmed = text.replace(/\s+/g, " ").trim();
   const descriptive = descriptiveWordCount(trimmed);
   const words = trimmed.split(" ").length;
-  const quoted = /["“”']/.test(trimmed) && /\b(?:like|feels?|vibe)\b/i.test(trimmed);
+  const quoted = /["“”]/.test(trimmed) && /\b(?:like|feels?|vibe)\b/i.test(trimmed);
 
   if (descriptive === 0 && !quoted) {
     // Long, filter-free requests ("a place where I can hear the ocean") still deserve a semantic try.

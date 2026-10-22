@@ -13,10 +13,12 @@ import {
   NEGOTIATE_PATTERN,
   NO_PATTERN,
   parseEmbeddedReference,
+  parseFeedback,
   parseReference,
   parseRefinement,
   parseUndo,
   RECALL_PATTERN,
+  RECOMMEND_PATTERN,
   RESET_PATTERN,
   RESUME_PATTERN,
   YES_PATTERN,
@@ -133,14 +135,22 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   }
 
   const reference = parseReference(text);
-  if (reference && !NEGOTIATE_PATTERN.test(text)) {
+  if (reference && !NEGOTIATE_PATTERN.test(text) && !reference.wantsSimilar) {
     return {
       ...base,
       intent: "reference",
       confidence: focus?.kind === "listings" ? 0.9 : 0.7,
       reference,
-      reasoning: reference.wantsSimilar ? "similar-to reference" : "reference to a shown item",
+      reasoning: "reference to a shown item",
     };
+  }
+
+  // Feedback on a recommendation list: "not #3", "more like #1, less like #2", "why #2?", "same city only".
+  const recommending = focus?.kind === "listings" && focus.mode === "recommend";
+  const feedback = recommending ? parseFeedback(text) : null;
+  if (feedback) {
+    if (feedback.explain) return { ...base, intent: "explain", confidence: 0.9, feedback, reasoning: "asked why a recommendation was made" };
+    return { ...base, intent: "recommend", confidence: 0.9, feedback, reasoning: "feedback on the recommendations" };
   }
 
   if (GREETING_PATTERN.test(text)) return { ...base, intent: "smalltalk", confidence: 0.95, reasoning: "greeting or acknowledgement" };
@@ -150,7 +160,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...base, intent: "search", confidence: 0.9, answersQuestion: slot, declinedQuestion: true, reasoning: `declined the ${slot} question` };
   }
 
-  const rememberedCity = focus?.city ?? session.city ?? undefined;
+  const rememberedCity = session.discourse.lastReferencedCity ?? focus?.city ?? session.city ?? undefined;
   const deixis = resolveDeixis(text, rememberedCity);
   const resolvedText = deixis.text;
   const parsed = await parsePropertyQuery(resolvedText);
@@ -172,6 +182,21 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     ...(unsupported.length ? { unsupported } : {}),
   };
   if (cityInfo.unknown) interp.unknownCity = { raw: cityInfo.unknown, suggestions: suggestCities(cityInfo.unknown, knownCities) };
+
+  if ((reference?.wantsSimilar || RECOMMEND_PATTERN.test(resolvedText)) && !NEGOTIATE_PATTERN.test(resolvedText)) {
+    const target = reference?.wantsSimilar ? reference : parseEmbeddedReference(resolvedText);
+    const refinement = parseRefinement(resolvedText);
+    const description = extractDescription(resolvedText, hasFilters(filters));
+    return {
+      ...interp,
+      intent: "recommend",
+      confidence: 0.85,
+      ...(target ? { reference: target } : {}),
+      ...(refinement ? { refinement } : {}),
+      ...(description ? { description } : {}),
+      reasoning: target ? "recommend from a referenced listing" : "asked for recommendations",
+    };
+  }
 
   if (NEGOTIATE_PATTERN.test(resolvedText)) {
     const target = reference ?? parseEmbeddedReference(resolvedText);

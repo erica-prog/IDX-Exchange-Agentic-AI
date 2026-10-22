@@ -1,0 +1,21 @@
+# Pairwise judgments: for seed S, listing A should rank above listing B. Written by hand from the remarks.
+{"id": "REC-P01", "seed": "1117615767", "better": "1118319581", "worse": "1117454484", "note": "Hemet 2bd starter: the other Hemet starter beats a Beverly Hills estate"}
+{"id": "REC-P02", "seed": "1117615767", "better": "1117733522", "worse": "1128160382", "note": "Hemet beats a Newport Coast manor"}
+{"id": "REC-P03", "seed": "1118353294", "better": "1117759779", "worse": "1118263213", "note": "Lake Arrowhead A-frame: the Lake Arrowhead cabin beats a Gaslamp hotel condo"}
+{"id": "REC-P04", "seed": "1118353294", "better": "1118491590", "worse": "1118391819", "note": "A-frame: Sugarloaf log cabin beats a $15M Montecito glass house"}
+{"id": "REC-P05", "seed": "1118491590", "better": "1118361910", "worse": "1117753222", "note": "Sugarloaf cabin: Berry Creek cabin beats an $12M ocean-front estate"}
+{"id": "REC-P06", "seed": "1118263213", "better": "1118391088", "worse": "1118413039", "note": "Gaslamp hotel condo: downtown Long Beach condo beats a Phelan horse property"}
+{"id": "REC-P07", "seed": "1118299381", "better": "1118263213", "worse": "1117704886", "note": "Ritz-Carlton condo: another high-rise condo beats a Barstow lot"}
+{"id": "REC-P08", "seed": "1118371172", "better": "1118372790", "worse": "1117708583", "note": "Mountain House plan 4: plan 2 beats a Landers homestead cabin"}
+{"id": "REC-P09", "seed": "1118371172", "better": "1118381441", "worse": "1118389973", "note": "Mountain House: plan 3 beats a $79M Beverly Hills villa"}
+{"id": "REC-P10", "seed": "1117447246", "better": "1117457289", "worse": "1118368685", "note": "Joshua Tree airbnb: 29 Palms desert estate beats a Milpitas tract home"}
+{"id": "REC-P11", "seed": "1118348894", "better": "1118349692", "worse": "1117718860", "note": "Bermuda Dunes desert compound: the Indio twin beats an Oakland Victorian"}
+{"id": "REC-P12", "seed": "1118413039", "better": "1118334056", "worse": "1118299381", "note": "Phelan horse property: Bakersfield equestrian ranch beats a Ritz-Carlton condo"}
+{"id": "REC-P13", "seed": "1117758806", "better": "1118289886", "worse": "1117454484", "note": "55+ condo in Newhall: the Murrieta 55+ home beats a Beverly Hills estate"}
+{"id": "REC-P14", "seed": "1118282711", "better": "1118534515", "worse": "1117704886", "note": "LA hills modern: Westchester renovated beats a Barstow lot"}
+{"id": "REC-P15", "seed": "1117755971", "better": "1136866728", "worse": "1117711226", "note": "Ojai estate: the other Ojai estate beats a Mariposa 2bd"}
+{"id": "REC-P16", "seed": "1118398676", "better": "1119909544", "worse": "1117717310", "note": "Temecula acreage estate: Boulevard 20-acre ranch beats an LA condo"}
+{"id": "REC-P17", "seed": "1118352640", "better": "1118353171", "worse": "1118438171", "note": "Walnut new build: the sibling plan beats a Leggett lot"}
+{"id": "REC-P18", "seed": "1117764755", "better": "1118405579", "worse": "1118391088", "note": "Carmel Valley 20 acres: the other Carmel Valley retreat beats a Long Beach condo"}
+{"id": "REC-P19", "seed": "1118426337", "better": "1118353294", "worse": "1118263213", "note": "Fish Camp mountain retreat: Lake Arrowhead A-frame beats a Gaslamp hotel condo"}
+{"id": "REC-P20", "seed": "1117429936", "better": "1117454484", "worse": "1117615767", "note": "Spanish Colonial villa: Beverly Hills estate beats a Hemet starter"}

@@ -27,6 +27,7 @@ export interface AgentReply {
   facts?: unknown;
   /** The listing this reply was about ("#2"), remembered for "can I offer less?". */
   referencedId?: string;
+  referencedCity?: string;
   /** A yes/no the reply asks for, with what to run on "yes". */
   confirm?: PendingConfirmation;
 }

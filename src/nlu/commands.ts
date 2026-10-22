@@ -29,7 +29,7 @@ export const NO_PATTERN = /^\s*(?:no|nope|nah|not\s+that\s+one|wrong\s+(?:one|ci
 
 /** "#2" or "the second one" mentioned inside a longer sentence ("is there wiggle room on #2"). */
 export function parseEmbeddedReference(message: string): Reference | null {
-  const match = message.match(/#\s?(?<hash>[1-9]|10)\b|\bnumber\s+(?<num>[1-9]|10)\b|\bthe\s+(?<ord>first|second|third|fourth|fifth|last)\s+(?:one|listing|home|house|property)\b/i);
+  const match = message.match(/#\s?(?<hash>[1-9]|10)\b|\bnumber\s+(?<num>[1-9]|10)\b|\bthe\s+(?<ord>first|second|third|fourth|fifth|last)\s+(?:one|listing|home|house|property)\b|\bthe\s+(?<word>[a-z][a-z'.-]*(?:\s+[a-z][a-z'.-]*)?)\s+(?:one|listing|home|house)\b/i);
   if (!match?.groups) return null;
   return referenceFromGroups(match.groups, false, true);
 }
@@ -39,6 +39,39 @@ export const RECALL_PATTERN =
 
 export const RESUME_PATTERN =
   /\b(?:pick\s+up\s+where\s+(?:we|i)\s+left\s+off|continue\s+(?:from\s+)?(?:last\s+time|where\s+we\s+(?:left\s+off|were))|resume|same\s+(?:search\s+)?as\s+last\s+time|what\s+i\s+was\s+looking\s+at\s+last\s+time|(?:go\s+)?back\s+to\s+my\s+(?:last|previous|earlier)\s+search|my\s+(?:last|previous)\s+search)\b/i;
+
+export const RECOMMEND_PATTERN =
+  /\b(?:recommend(?:ation)?s?|suggest(?:ion)?s?|what\s+(?:else\s+)?(?:would|might|do\s+you\s+think)\s+i(?:'d)?\s+like|what\s+should\s+i\s+(?:look\s+at|see|consider|check\s+out)|(?:good|best|top)\s+(?:options|picks|fits|matches|choices)|(?:your\s+)?picks?\s+for\s+me|anything\s+(?:else\s+)?(?:i(?:'d)?|you(?:'d)?)\s+(?:like|think\s+i(?:'d)?\s+like)|more\s+recommendations|other\s+(?:options|suggestions|recommendations)|similar\s+(?:homes?|places?|options?|listings?)\s+(?:to|but|with|under|in)|similar\s+to\s+(?:this|that|#\s?\d|the\s+\w+\s+one|number\s+\d)|(?:homes?|places?|something|anything|options?)\s+like\s+(?:this|that|#\s?\d|the\s+\w+\s+one)\b|like\s+(?:this|that|#\s?\d|the\s+\w+\s+one)\s+but\b)/i;
+
+const ORDINAL_REF = "(?:#\\s?(?<hash>[1-9]|10)|number\\s+(?<num>[1-9]|10)|(?:the\\s+)?(?<ord>first|second|third|fourth|fifth|last)(?:\\s+one)?|(?<that>this|that)\\s+one|the\\s+(?<word>[a-z][a-z\\s'.-]*?)\\s+one)";
+const DISLIKE_PATTERN = new RegExp(`^\\s*(?:not|no\\s+to|skip|drop|dislike|i\\s+don'?t\\s+like|remove|less\\s+like|fewer\\s+like)\\s+${ORDINAL_REF}`, "i");
+const LIKE_PATTERN = new RegExp(`\\b(?:more\\s+like|i\\s+like|love|prefer)\\s+${ORDINAL_REF}`, "i");
+const EXPLAIN_REF_PATTERN = new RegExp(`^\\s*why\\s+(?:did\\s+you\\s+(?:pick|choose|recommend|suggest)\\s+|is\\s+|was\\s+)?${ORDINAL_REF}\\s*(?:there|here|on\\s+the\\s+list|recommended)?\\s*[?!.]*$`, "i");
+export const SAME_CITY_PATTERN = /\b(?:same\s+city\s+only|only\s+(?:in\s+)?(?:the\s+)?same\s+city|stay\s+in\s+(?:the\s+same\s+city|town)|nothing\s+outside\s+(?:the\s+)?(?:city|town))\b/i;
+
+function refFrom(match: RegExpMatchArray | null): Reference | null {
+  if (!match?.groups) return null;
+  const g = match.groups;
+  if (g.that) return { word: "this one", wantsSimilar: false, wantsDetails: false };
+  return referenceFromGroups(g, false, false);
+}
+
+/** "more like #1, less like #3", "not this one", "why #3?", "same city only". */
+export function parseFeedback(message: string): { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference } | null {
+  const like: Reference[] = [];
+  const dislike: Reference[] = [];
+  const explain = refFrom(message.match(EXPLAIN_REF_PATTERN));
+  // Split on "and" / "," so "more like #1 and less like #3" yields both.
+  for (const part of message.split(/,|\band\b|\bbut\b/i)) {
+    const d = refFrom(part.match(DISLIKE_PATTERN));
+    if (d) dislike.push(d);
+    const l = refFrom(part.match(LIKE_PATTERN));
+    if (l) like.push(l);
+  }
+  const sameCityOnly = SAME_CITY_PATTERN.test(message) || undefined;
+  if (!like.length && !dislike.length && !sameCityOnly && !explain) return null;
+  return { like, dislike, ...(sameCityOnly ? { sameCityOnly } : {}), ...(explain ? { explain } : {}) };
+}
 
 export const NEGOTIATE_PATTERN =
   /\b(?:offer\s+(?:less|below|under|lower)|(?:less|lower)\s+than\s+(?:the\s+)?asking|below\s+asking|under\s+asking|negotiat|low\s*ball|wiggle\s+room|room\s+to\s+(?:negotiate|bargain|haggle)|haggle|(?:make\s+)?a\s+lower\s+offer|is\s+the\s+price\s+firm|would\s+they\s+(?:take|accept)\s+less|(?:can|could|should)\s+i\s+offer|what\s+should\s+i\s+offer|how\s+much\s+(?:should|could)\s+i\s+offer|overpaying|good\s+deal\s+on\s+(?:this|that|#)|is\s+(?:this|that|it)\s+overpriced)\b/i;
@@ -95,7 +128,7 @@ const ORDINALS: Record<string, number> = {
 const ORDINAL_WORDS = "first|1st|second|2nd|third|3rd|fourth|4th|fifth|5th|sixth|6th|seventh|7th|eighth|8th|ninth|9th|tenth|10th|last";
 const ITEM_NOUN = "(?:\\s+(?:one|listing|home|house|property|place|option|result|match))?";
 // "#2", "number 2", "the second one", "the Topanga one", "that cabin", "the cheapest"
-const TARGET = `(?:#\\s?(?<hash>[1-9]|10)|(?:number|no\\.?|option|listing|result)\\s+(?<num>[1-9]|10)|(?:the\\s+)?(?<ord>${ORDINAL_WORDS})${ITEM_NOUN}|the\\s+(?<word>[a-z][a-z\\s'.-]*?)\\s+(?:one|listing|home|house|property|place)|(?:that|this)\\s+(?<that>[a-z][a-z\\s'.-]*?)(?:\\s+one)?|the\\s+(?<superl>cheapest|priciest|most\\s+expensive|biggest|largest|smallest|newest)${ITEM_NOUN})`;
+const TARGET = `(?:#\\s?(?<hash>[1-9]|10)|(?:number|no\\.?|option|listing|result)\\s+(?<num>[1-9]|10)|(?:the\\s+)?(?<ord>${ORDINAL_WORDS})${ITEM_NOUN}|the\\s+(?<word>[a-z][a-z\\s'.-]*?)\\s+(?:one|listing|home|house|property|place)|(?:that|this)\\s+(?!(?:but|with|without|under|over|in|and|or|near)\\b)(?<that>[a-z][a-z'.-]*(?:\\s+(?!(?:but|with|without|under|over|in|and|or|near)\\b)[a-z][a-z'.-]*)?)(?:\\s+one)?|the\\s+(?<superl>cheapest|priciest|most\\s+expensive|biggest|largest|smallest|newest)${ITEM_NOUN})`;
 
 const SIMILAR_PATTERN = new RegExp(
   `^\\s*(?:(?:show|find|get|give)\\s+(?:me\\s+)?)?(?:more|something|anything|homes?|houses?|listings?|places?|options?|others?|similar(?:\\s+ones)?)\\s+(?:like|similar\\s+to|along\\s+the\\s+lines\\s+of)\\s+(?:that|this|those|these|it|${TARGET})\\s*[.!?]*$`,

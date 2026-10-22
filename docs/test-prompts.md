@@ -101,6 +101,23 @@ Run these in order; each one shows a standard the handbook does not cover.
 | E14 | `pick up where we left off` | "Picking up where we left off" and the earlier search re-run. |
 | E15 | `why?` after any of the above | The sources, geography, period, data-through date, and definitions behind the last reply. |
 
+## F. Recommendation agent (Week 7 and beyond)
+
+| # | Script | Expect |
+| --- | --- | --- |
+| F1 | `homes in Hemet under 500k` → `more like #2` | "Homes like 621 Brian Street, Hemet within under $500,000, ranked by how closely they match and checked against recent sales"; each card has `Match N/100: price within $…, same bed count, same city, reads alike`, a `Why:` sentence, and `Comps: N similar sales suggest about $X (estimate); asking $Y is in line / below / well above comps (±Z%)` or "not enough comparable sales". Budget filter carried; a different-city top pick adds "say 'same city only'". |
+| F2 | `why #1?` | The itemized score, the matching sentence, and the comp verdict, with no engine call. |
+| F3 | `not #1` | "less like <address>. Homes like … (re-ranked)" without #1. |
+| F4 | `more like #2 and less like #3` | Both noted; the seed vector shifts; no new embedding call. |
+| F5 | `same city only` | Only the seed's city; heading says "within homes in Hemet". |
+| F6 | `more` | The next five, nothing repeated. |
+| F7 | `recommend me something` (fresh session) | "Tell me a city and either a budget or what you like …". |
+| F8 | `recommend something quiet with a big yard in Chico under 600k` | A criteria seed: "Homes like what you described in Chico within under $600,000 …". |
+| F9 | `how's the market in Hemet?` → `recommend something there under 450k` | Criteria from the market pivot: "Homes like what you asked for (homes in Hemet, under $450,000)". |
+| F10 | `can I offer less on #1?` | The negotiating picture for that recommendation; `yes` shows its comps. |
+| F11 | `cheaper` (on a recommendation list) | "Capped the price at $X" and a re-recommendation within it. |
+| F12 | `npm run eval:recommend` | Agreement for both profiles against the 20 pairwise judgments (0.95 / 0.95 on the sample). |
+
 ## D. Safety and operations
 
 | # | Check | Expect |

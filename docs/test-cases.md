@@ -13,6 +13,8 @@ appears in two files. IDs are never reused; a retired case is listed here.
 | `MKT` | market builders, facts, renderers, live checks | `test/agents/market-analytics.test.ts` |
 | `LLM` | grounding, router fallback, narration | `test/llm/*.test.ts` |
 | `LIVE` | the skill script across processes against MySQL | `test/live/assistant-cli.test.ts` |
+| `REC` | recommendation engine (Python, handbook items 32-35), registry, agent conversations | `python/tests/test_recommend.py`, `test/agents/recommendation.test.ts` |
+| `NLU` | parser additions for the conversation standards | `test/nlu/property-filters.test.ts` |
 
 Older suites (parser fixtures, listing builders, semantic plumbing) predate
 the scheme and are identified by name; they gain IDs when touched.

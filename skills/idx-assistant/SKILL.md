@@ -1,6 +1,6 @@
 ---
 name: idx-assistant
-description: The IDX Exchange real-estate assistant for California. Finds homes for sale (by city, budget, beds, type, or a free-text description of the feel), explains any city's housing market from closed sales (median, price per sq ft, days on market, sale-to-list, trend, comparisons, rankings, recent sales, whether a price is fair), explains the negotiating picture for a listing ("can I offer less than asking?"), remembers earlier conversations ("what did we talk about?", "pick up where we left off"), and keeps the conversation going ("more", "#2", "more like that", "cheaper", "what about Glendale", "how's the market there", "why?", "yes", "no", "never mind the pool", "reset"). Use it for every real-estate message and for every reply in a real-estate thread, including one-word replies such as "yes", "no", "more", or a city name.
+description: The IDX Exchange real-estate assistant for California. Finds homes for sale (by city, budget, beds, type, or a free-text description of the feel), explains any city's housing market from closed sales (median, price per sq ft, days on market, sale-to-list, trend, comparisons, rankings, recent sales, whether a price is fair), recommends similar homes with a comp-checked price assessment ("more like #2", "recommend something quiet in Hemet under 500k", "not #3", "why #2?"), explains the negotiating picture for a listing ("can I offer less than asking?"), remembers earlier conversations ("what did we talk about?", "pick up where we left off"), and keeps the conversation going ("more", "#2", "more like that", "cheaper", "what about Glendale", "how's the market there", "why?", "yes", "no", "never mind the pool", "reset"). Use it for every real-estate message and for every reply in a real-estate thread, including one-word replies such as "yes", "no", "more", or a city name.
 metadata: { "openclaw": { "requires": { "bins": ["node", "python3"] } } }
 ---
 
@@ -12,7 +12,7 @@ keeps each user's conversation itself (filters, what was shown, what it asked),
 so it must receive follow-ups too: "more", "next", "#2", "the second one",
 "more like that", "cheaper", "with a pool", "what about Glendale", "how's the
 market there", "why?", "never mind the pool", "no preference", "reset",
-"can I offer less?", "what did we talk about?", "pick up where we left off",
+"can I offer less?", "more like #2", "not #3", "why #2?", "same city only", "what did we talk about?", "pick up where we left off",
 and plain answers to its questions such as "Pasadena", "under $1.2M",
 "$3,500 a month", "show me", "yes", or "no".
 

@@ -1,0 +1,244 @@
+// recommendationAgent: similar active listings ranked by the hybrid score
+// (handbook Week 7) and checked against recent sales. Seeds are a listing the
+// user pointed at, the last one they opened, or their own criteria.
+
+import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
+import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
+import type { Focus, RecommendationState, UserSession } from "../../memory/session.js";
+import type { Interpretation, Reference } from "../../nlu/interpretation.js";
+import type { PropertyFilters } from "../../nlu/property-filters.js";
+import { resolveReference } from "../../orchestrator/discourse.js";
+import { formatDateLabel, formatPropertyCard, listingsSourceLine } from "../../presentation/property-cards.js";
+import { currentFilters, describeFilters, money, type AgentReply } from "../property-search/agent.js";
+import { runRecommend, type RecommendFn, type RecommendItem } from "./python-bridge.js";
+
+export interface RecommendationDeps {
+  engine?: RecommendFn;
+  byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
+  asOf?: () => Promise<string | null>;
+  /** Listings currently shown, for resolving "#2" without a database call. */
+  shown?: ActiveListing[];
+  page?: number;
+}
+
+const CRITERIA_FIELDS = ["city", "minPrice", "maxPrice", "beds", "sqft", "type"] as const;
+const HARD_FILTER_FIELDS: Array<keyof PropertyFilters> = ["city", "minPrice", "maxPrice", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"];
+
+export const RECOMMEND_QUESTION =
+  'Tell me a city and either a budget or what you like ("quiet, with a yard, under $600k in Hemet"), or open a listing and say "more like that".';
+
+function compLine(item: RecommendItem, price: number): string {
+  const c = item.comps;
+  if (c.deltaPct == null || c.compPrice == null) {
+    return `Comps: ${c.compCount ? `only ${c.compCount} comparable ${c.compCount === 1 ? "sale" : "sales"}` : "no comparable sales"} in the last 6 months, so no price check.`;
+  }
+  const sign = c.deltaPct > 0 ? "+" : "";
+  return `Comps: ${c.compCount} similar sales suggest about ${money(c.compPrice)} (estimate); asking ${money(price)} is ${c.verdict} (${sign}${c.deltaPct}%).`;
+}
+
+function matchLine(item: RecommendItem): string {
+  const notes = item.notes.filter((n) => !n.startsWith("reads alike") && !n.includes("no price"));
+  const alike = item.notes.find((n) => n.startsWith("reads alike"));
+  const parts = [...notes, ...(alike ? [alike.replace(/\s*\(.*\)/, "")] : [])];
+  return `Match ${Math.round(item.score)}/100: ${parts.length ? parts.join(", ") : "mostly how it reads"}.`;
+}
+
+export function formatRecommendation(listing: ActiveListing, item: RecommendItem, position: number): string {
+  const lines = [`#${position} ${formatPropertyCard(listing)}`, matchLine(item)];
+  if (item.why) lines.push(`Why: "${item.why}"`);
+  lines.push(compLine(item, listing.price));
+  return lines.join("\n");
+}
+
+async function resolveSeed(
+  session: UserSession,
+  interp: Interpretation,
+  deps: RecommendationDeps,
+): Promise<{ seedId: string; label: string } | { criteria: Record<string, unknown>; label: string } | { ask: string } | { ambiguous: string }> {
+  const focus = session.discourse.focus;
+  const listingsFocus = focus?.kind === "listings" ? focus : session.discourse.lastListings;
+  const shown = deps.shown ?? (listingsFocus ? await (deps.byIds ?? getActiveListingsByIds)(listingsFocus.itemIds) : []);
+
+  const pointAt = async (reference: Reference) => {
+    if (reference.word === "this one") {
+      const last = session.discourse.lastReferencedId;
+      const l = shown.find((x) => x.listingId === last) ?? shown[0];
+      return l ? { seedId: l.listingId, label: `${l.address}, ${l.city}` } : { ask: RECOMMEND_QUESTION };
+    }
+    const r = resolveReference(reference, listingsFocus, shown);
+    if (r.kind === "one") return { seedId: r.listing.listingId, label: `${r.listing.address}, ${r.listing.city}` };
+    if (r.kind === "ambiguous") return { ambiguous: `Which one did you mean?\n${r.candidates.map((c) => `#${c.position} ${c.listing.address}, ${c.listing.city}`).join("\n")}` };
+    return null;
+  };
+
+  if (interp.reference) {
+    const hit = await pointAt(interp.reference);
+    if (hit) return hit;
+  }
+  // Feedback or paging on an existing recommendation list keeps its seed.
+  if (focus?.mode === "recommend" && focus.recommendation && (interp.feedback || (deps.page ?? 1) > 1 || !hasCriteriaIn(interp))) {
+    const r = focus.recommendation;
+    if (r.seedId) return { seedId: r.seedId, label: r.seedLabel };
+    if (r.criteria) return { criteria: r.criteria, label: r.seedLabel };
+  }
+  if (session.discourse.lastReferencedId && !hasCriteriaIn(interp)) {
+    const l = shown.find((x) => x.listingId === session.discourse.lastReferencedId);
+    if (l) return { seedId: l.listingId, label: `${l.address}, ${l.city}` };
+  }
+  // The user's own criteria (D7-B): remembered filters plus any description.
+  const criteria: Record<string, unknown> = {};
+  const filters = { ...(listingsFocus?.filters ?? {}), ...currentFilters(session), ...interp.filters };
+  for (const key of CRITERIA_FIELDS) if (filters[key] != null) criteria[key] = filters[key];
+  const description = interp.description ?? (focus?.description ?? session.discourse.lastListings?.description);
+  if (description) criteria.description = description;
+  if (!criteria.city && !criteria.description) return { ask: RECOMMEND_QUESTION };
+  const asked = describeFilters({ ...filters, ...(criteria.city ? { city: criteria.city as string } : {}) });
+  const label = description ? `what you described${asked && asked !== "homes" ? ` (${asked})` : ""}` : `what you asked for (${asked})`;
+  return { criteria, label };
+}
+
+function hasCriteriaIn(interp: Interpretation): boolean {
+  return Boolean(interp.description) || Object.values(interp.filters).some((v) => v != null);
+}
+
+function hardFilters(session: UserSession, interp: Interpretation, seedCity: string | undefined, sameCityOnly: boolean): Partial<PropertyFilters> {
+  const listingsFocus = session.discourse.focus?.kind === "listings" ? session.discourse.focus : session.discourse.lastListings;
+  const focusFilters = { ...(listingsFocus?.filters ?? {}) };
+  delete focusFilters.city;
+  // Session filters win over the focus's older ones (a "cheaper" cap must beat the budget the list was built with).
+  const merged: Partial<PropertyFilters> = { ...focusFilters, ...currentFilters(session), ...interp.filters };
+  const out: Partial<PropertyFilters> = {};
+  for (const key of HARD_FILTER_FIELDS) {
+    if (key === "city") continue; // city is a bonus in the score unless the user said "same city only"
+    if (merged[key] != null) Object.assign(out, { [key]: merged[key] });
+  }
+  if (sameCityOnly && seedCity) out.city = seedCity;
+  if (interp.filters.city && !sameCityOnly) out.city = interp.filters.city; // "homes like this in Glendale"
+  return out;
+}
+
+export async function recommendationAgent(session: UserSession, interp: Interpretation, deps: RecommendationDeps = {}): Promise<AgentReply> {
+  const engine = deps.engine ?? runRecommend;
+  const page = deps.page ?? 1;
+  const focus = session.discourse.focus;
+  const previous = focus?.mode === "recommend" ? focus.recommendation : undefined;
+
+  const seed = await resolveSeed(session, interp, deps);
+  if ("ask" in seed) return { reply: seed.ask, summary: "asked what to recommend from", provenance: [], pendingQuestion: "city" };
+  if ("ambiguous" in seed) return { reply: seed.ambiguous, summary: "ambiguous seed", provenance: [] };
+
+  // Feedback: liked and disliked listings resolved against what was shown.
+  const shownNow = deps.shown ?? (focus?.kind === "listings" ? await (deps.byIds ?? getActiveListingsByIds)(focus.itemIds) : []);
+  const like = new Set(previous?.like ?? []);
+  const dislike = new Set(previous?.dislike ?? []);
+  const feedbackNotes: string[] = [];
+  for (const [refs, bucket, verb] of [[interp.feedback?.like ?? [], like, "more like"], [interp.feedback?.dislike ?? [], dislike, "less like"]] as const) {
+    for (const ref of refs) {
+      const r = ref.word === "this one" ? { kind: "one" as const, listing: shownNow.find((l) => l.listingId === session.discourse.lastReferencedId) ?? shownNow[0]!, position: 0 } : resolveReference(ref, focus, shownNow);
+      if (r.kind === "one" && r.listing) {
+        bucket.add(r.listing.listingId);
+        feedbackNotes.push(`${verb} ${r.listing.address || `MLS# ${r.listing.displayId}`}`);
+      }
+    }
+  }
+  const sameCityOnly = Boolean(interp.feedback?.sameCityOnly || previous?.criteria?.sameCityOnly);
+  const seedCity = "seedId" in seed ? shownNow.find((l) => l.listingId === seed.seedId)?.city ?? session.discourse.lastListings?.city : (seed.criteria.city as string | undefined);
+  const filters = hardFilters(session, interp, seedCity, sameCityOnly);
+  const exclude = page > 1 ? session.discourse.shownIds : [];
+
+  const result = await engine({
+    ...("seedId" in seed ? { seedId: seed.seedId } : { criteria: seed.criteria }),
+    filters,
+    exclude,
+    like: [...like],
+    dislike: [...dislike],
+    topK: WHATSAPP_MAX_CARDS,
+  });
+  if (result.error) return { reply: `I couldn't build recommendations from that: ${result.error}.`, summary: "recommendation error", provenance: [] };
+
+  const listings = await (deps.byIds ?? getActiveListingsByIds)(result.items.map((i) => i.listingId));
+  const byId = new Map(listings.map((l) => [l.listingId, l]));
+  const ordered = result.items.filter((i) => byId.has(i.listingId)).slice(0, WHATSAPP_MAX_CARDS);
+  const asOf = await (deps.asOf ?? getListingsAsOf)();
+  // A criteria seed's label already states the filters; a listing seed shows the scope it was kept within.
+  const scopeText = "seedId" in seed ? describeFilters(filters).replace(/^homes(?:,\s*|$)/, "") : "";
+  const scope = scopeText ? ` within ${scopeText}` : "";
+
+  if (ordered.length === 0) {
+    return {
+      reply: page > 1 ? `That's every recommendation I have${scope}.` : `I couldn't find active listings to recommend${scope}. Loosen a filter or say "reset".`,
+      summary: "no recommendations",
+      provenance: [],
+      focus: focus && focus.mode === "recommend" ? focus : undefined,
+    };
+  }
+
+  const cards = ordered.map((item, i) => formatRecommendation(byId.get(item.listingId)!, item, (page - 1) * WHATSAPP_MAX_CARDS + i + 1)).join("\n\n");
+  const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : feedbackNotes.length ? " (re-ranked)" : ""}:`;
+  const prefix = feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : "";
+  const window = ordered[0]?.comps.window;
+  const topOther = ordered[0] && seedCity && byId.get(ordered[0].listingId)?.city !== seedCity ? `The closest match is in ${byId.get(ordered[0].listingId)!.city}; say "same city only" to stay in ${seedCity}.` : null;
+  const footer = [
+    topOther,
+    `Match scores blend price, beds, city and how the description reads (${result.profile} profile). Comps are sales within 20% of each home's size${window ? `, ${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : ""} (sale prices); asking prices are shown on the cards.`,
+    'Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".',
+    listingsSourceLine(asOf),
+  ].filter(Boolean).join("\n\n");
+
+  const state: RecommendationState = {
+    ...("seedId" in seed ? { seedId: seed.seedId } : { criteria: { ...seed.criteria, ...(sameCityOnly ? { sameCityOnly: true } : {}) } }),
+    seedLabel: seed.label,
+    like: [...like],
+    dislike: [...dislike],
+    profile: result.profile,
+    items: Object.fromEntries(ordered.map((i) => [i.listingId, { score: i.score, notes: i.notes, why: i.why, comps: { verdict: i.comps.verdict, compCount: i.comps.compCount, compPrice: i.comps.compPrice, deltaPct: i.comps.deltaPct } }])),
+  };
+  const nextFocus: Focus = {
+    kind: "listings",
+    mode: "recommend",
+    query: interp.resolvedText,
+    filters,
+    ...(seedCity ? { city: seedCity } : {}),
+    ...("seedId" in seed ? { seedId: seed.seedId } : {}),
+    itemIds: ordered.map((i) => i.listingId),
+    page,
+    recommendation: state,
+  };
+  return {
+    reply: `${prefix}${heading}\n\n${cards}\n\n${footer}`,
+    summary: `recommended ${ordered.length} homes like ${seed.label} (page ${page})`,
+    results: ordered.map((i) => byId.get(i.listingId)!),
+    focus: nextFocus,
+    provenance: [
+      `Seed: ${seed.label}${"seedId" in seed ? ` (listing ${seed.seedId})` : " (your criteria, embedded as text)"}; ${result.candidates} active listings scored.`,
+      `Hybrid score (${result.profile} profile): price tier (20/12/5 for within $50k/$150k/$300k), same bed count (15), same city (15), embedding similarity x40; the tuned profile moves city points to region and size and docks homes well above comps.`,
+      `Comp check: average price per sq ft of residential sales in the same city within 20% of the home's size over the 6 months before ${result.dataThrough ?? "the latest sale"}, times the size; fewer than 3 comps gives no verdict.`,
+      "Results are diversified so near-identical listings do not fill the page.",
+    ],
+    pendingQuestion: null,
+    sessionChanges: { lastResults: ordered.map((i) => byId.get(i.listingId)!), page },
+  };
+}
+
+/** "Why #2?" from the stored breakdown; no engine call. */
+export function explainRecommendation(session: UserSession, reference: Reference, shown: ActiveListing[]): string {
+  const focus = session.discourse.focus;
+  const state = focus?.mode === "recommend" ? focus.recommendation : undefined;
+  if (!focus || !state) return 'Nothing recommended yet. Say "more like #2" after I show listings, or "recommend something in Hemet".';
+  const r = resolveReference(reference, focus, shown);
+  if (r.kind !== "one") return `I couldn't tell which recommendation you meant. Say "why #2?".`;
+  const item = state.items[r.listing.listingId];
+  if (!item) return `#${r.position} wasn't one of my recommendations.`;
+  const c = item.comps;
+  const compText =
+    c.deltaPct == null || c.compPrice == null
+      ? `Comps: ${c.compCount ? `only ${c.compCount}` : "no"} comparable sales, so no price check.`
+      : `Comps: ${c.compCount} similar sales suggest about ${money(c.compPrice)}; the asking price is ${c.verdict} (${c.deltaPct > 0 ? "+" : ""}${c.deltaPct}%).`;
+  return [
+    `*Why #${r.position}, ${r.listing.address}, ${r.listing.city}* (match ${Math.round(item.score)}/100, compared with ${state.seedLabel})`,
+    `• ${item.notes.join("\n• ")}`,
+    ...(item.why ? [`• The description that matched best: "${item.why}"`] : []),
+    `• ${compText}`,
+    `Scoring: ${state.profile} profile. Say "why?" for the full method.`,
+  ].join("\n");
+}

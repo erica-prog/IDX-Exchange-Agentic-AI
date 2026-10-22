@@ -16,6 +16,7 @@ export type Intent =
   | "explain" // "why?", "what is that based on?"
   | "undo" // "never mind the pool", "go back"
   | "negotiate" // "can I offer less than asking?"
+  | "recommend" // "recommend something like #2", "what else would I like?"
   | "recall" // "what did we talk about?", "where were we?"
   | "resume" // "pick up where we left off"
   | "reset"
@@ -98,6 +99,8 @@ export interface Interpretation {
   confirmation?: "yes" | "no";
   /** A pronoun was resolved to a city from a different agent's context; confirm before answering. */
   needsConfirmation?: { city: string };
+  /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
+  feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
   reasoning: string;
 }
 

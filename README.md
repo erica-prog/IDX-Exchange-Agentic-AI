@@ -53,6 +53,7 @@ WhatsApp -> OpenClaw gateway -> skills/idx-assistant/scripts/run.sh -> src/app/c
      -> property-search   rets_property, answer first, relax on zero results
      -> market-analytics  california_sold, metric registry, data-anchored windows, facts -> text
      -> semantic-search   python: SQL pre-filter, cosine rank, best-sentence "why", MMR, seeds
+     -> recommendation    python: hybrid score (price, beds, city, embedding) + comp validation; feedback re-ranking
   -> optional narration from the facts, every number checked against them
 ```
 
@@ -60,6 +61,7 @@ WhatsApp -> OpenClaw gateway -> skills/idx-assistant/scripts/run.sh -> src/app/c
 - [docs/conversation-design.md](docs/conversation-design.md): intents, discourse state, how "more", "#2", "cheaper", and "there" resolve.
 - [docs/market-analytics.md](docs/market-analytics.md): the metric registry, question model, windows, facts record, caveats.
 - [docs/semantic-search.md](docs/semantic-search.md): the index, hybrid ranking, relevance floors, the golden evaluation.
+- [docs/recommendation.md](docs/recommendation.md): the hybrid score, comp validation, seeds, feedback, the pairwise evaluation.
 - [docs/prompting.md](docs/prompting.md): the three prompts and how to ask the assistant.
 - [docs/data-schema.md](docs/data-schema.md): field map and the data quirks the code accounts for.
 - [docs/test-prompts.md](docs/test-prompts.md): prompts to test market analysis, embeddings, and conversation beyond the handbook.
@@ -74,7 +76,7 @@ src/
   channels/       WhatsApp formatting
   orchestrator/   router.ts, orchestrate.ts, discourse.ts
   nlu/            filters, market questions, descriptions, commands, locations
-  agents/         property-search/, market-analytics/, semantic-search/
+  agents/         registry.ts; property-search/, market-analytics/, semantic-search/, recommendation/
   data/           db.ts, listings.ts, sold.ts (parameterized queries only)
   memory/         session.ts (filters + discourse, hashed file per user)
   llm/            provider, OpenAI client, stub, intent fallback, narrator, grounding
@@ -99,6 +101,7 @@ examples/         the handbook's time-tool sample
 | `npm test` | 494 TypeScript tests (200 with stable IDs), including live MySQL and skill-process checks |
 | `npm run test:py` | 12 Python tests |
 | `npm run eval:semantic` | hit@5 1.00, MRR 0.96, no-shared-words hit@5 1.00 (38 queries) |
+| `npm run eval:recommend` | pairwise agreement 0.95 for both weight profiles (20 pairs) |
 | Live narration (`IDX_LLM=on`) | grounded summary sent; an invented number was caught and the template sent instead |
 
 Safety rules kept from the handbook: parameterized SQL only, at most 50 rows

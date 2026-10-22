@@ -79,9 +79,9 @@ const fixtures: Fixture[] = [
   { id: "IDX-RTR-042", text: "tell me about the Topanga one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "topanga") },
   { id: "IDX-RTR-043", text: "details on number 3", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 3) },
   { id: "IDX-RTR-044", text: "that cabin", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "cabin") },
-  { id: "IDX-RTR-045", text: "more like that", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.wantsSimilar, true) },
-  { id: "IDX-RTR-046", text: "more like #2", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 2) },
-  { id: "IDX-RTR-047", text: "something like the first one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, 1) },
+  { id: "IDX-RTR-045", text: "more like that", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.wantsSimilar, true) },
+  { id: "IDX-RTR-046", text: "more like #2", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-047", text: "something like the first one", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.index, 1) },
   { id: "IDX-RTR-048", text: "the cheapest one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.word, "cheapest") },
   { id: "IDX-RTR-049", text: "the last one", ctx: LISTINGS, intent: "reference", check: (i) => assert.equal(i.reference?.index, -1) },
   // search
@@ -223,4 +223,35 @@ describe("router rules: standards additions", () => {
     assert.equal(no.confirmation, "no");
     assert.deepEqual(no.market?.scope.cities, []);
   });
+});
+
+const RECOMMENDING: Ctx = { focus: { kind: "listings", mode: "recommend", city: "Hemet", itemIds: ["1", "2", "3"], recommendation: { seedId: "9", seedLabel: "x", like: [], dislike: [], profile: "handbook", items: {} } }, lastIntent: "recommend" };
+
+const recommendFixtures: Fixture[] = [
+  { id: "IDX-RTR-150", text: "more like that", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.wantsSimilar, true) },
+  { id: "IDX-RTR-151", text: "recommend something like #2", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-152", text: "what else would I like?", ctx: LISTINGS, intent: "recommend" },
+  { id: "IDX-RTR-153", text: "recommend me something in Hemet under 500k", intent: "recommend", check: (i) => assert.deepEqual(i.filters, { city: "Hemet", maxPrice: 500_000 }) },
+  { id: "IDX-RTR-154", text: "similar to the Topanga one but cheaper", ctx: LISTINGS, intent: "recommend", check: (i) => { assert.equal(i.reference?.word, "topanga"); assert.equal(i.refinement?.price, "lower"); } },
+  { id: "IDX-RTR-155", text: "homes like this but with a pool", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.filters.pool, "True") },
+  { id: "IDX-RTR-156", text: "more recommendations", ctx: RECOMMENDING, intent: "recommend" },
+  { id: "IDX-RTR-157", text: "not #3", ctx: RECOMMENDING, intent: "recommend", check: (i) => assert.equal(i.feedback?.dislike[0]?.index, 3) },
+  { id: "IDX-RTR-158", text: "more like #1 and less like #3", ctx: RECOMMENDING, intent: "recommend", check: (i) => { assert.equal(i.feedback?.like[0]?.index, 1); assert.equal(i.feedback?.dislike[0]?.index, 3); } },
+  { id: "IDX-RTR-159", text: "why #2?", ctx: RECOMMENDING, intent: "explain", check: (i) => assert.equal(i.feedback?.explain?.index, 2) },
+  { id: "IDX-RTR-15A", text: "why did you pick the second one", ctx: RECOMMENDING, intent: "explain", check: (i) => assert.equal(i.feedback?.explain?.index, 2) },
+  { id: "IDX-RTR-15B", text: "same city only", ctx: RECOMMENDING, intent: "recommend", check: (i) => assert.equal(i.feedback?.sameCityOnly, true) },
+  { id: "IDX-RTR-15C", text: "I'd like 3 beds in Irvine", intent: "search", check: (i) => assert.equal(i.filters.beds, 3) },
+  { id: "IDX-RTR-15D", text: "why?", ctx: RECOMMENDING, intent: "explain", check: (i) => assert.equal(i.feedback, undefined) },
+  { id: "IDX-RTR-15E", text: "can I offer less on #1?", ctx: RECOMMENDING, intent: "negotiate", check: (i) => assert.equal(i.reference?.index, 1) },
+  { id: "IDX-RTR-15F", text: "suggest a few good options for a young family", intent: "recommend" },
+];
+
+describe("router rules: recommendations", () => {
+  for (const fixture of recommendFixtures) {
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
 });

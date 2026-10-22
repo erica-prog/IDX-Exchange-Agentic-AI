@@ -23,6 +23,8 @@ import { hasFilters } from "../nlu/interpretation.js";
 import { hashUser, logTurn } from "../observability/turn-log.js";
 import { formatDateLabel, formatListingDetails, formatSoldComp } from "../presentation/property-cards.js";
 import { marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
+import { explainRecommendation, recommendationAgent, type RecommendationDeps } from "../agents/recommendation/agent.js";
+import { agentFor } from "../agents/registry.js";
 import {
   applyRefinement,
   currentFilters,
@@ -43,6 +45,7 @@ export interface OrchestratorDeps {
   search?: SearchFn;
   semantic?: SemanticFn;
   market?: MarketDeps;
+  recommendation?: RecommendationDeps;
   details?: (listingId: string) => Promise<ListingDetails | null>;
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
   knownCities?: () => Promise<string[]>;
@@ -90,6 +93,11 @@ async function shownListings(session: UserSession, deps: OrchestratorDeps): Prom
 
 async function rerun(session: UserSession, interp: Interpretation, deps: OrchestratorDeps, notes: string[]): Promise<AgentReply> {
   const focus = session.discourse.focus;
+  if (focus?.kind === "listings" && focus.mode === "recommend") {
+    const shown = await shownListings(session, deps);
+    const reply = await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
+    return notes.length ? { ...reply, reply: `${notes.join(". ")}.\n\n${reply.reply}` } : reply;
+  }
   if (focus?.kind === "listings" && focus.mode && focus.mode !== "search") {
     const again: Interpretation = { ...blank(interp), intent: "hybrid", description: focus.description ?? focus.query, filters: currentFilters(session) };
     const reply = await semanticAgent(session, again, { semantic: deps.semantic, ...(focus.seedId ? { seedId: focus.seedId } : {}) });
@@ -107,6 +115,10 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
   if (!focus) return { reply: plain(nothingToContinue(session.discourse), "nothing to continue"), agent: "orchestrator" };
   if (focus.kind === "listings") {
     const page = focus.page + 1;
+    if (focus.mode === "recommend") {
+      const shown = await shownListings(session, deps);
+      return { reply: await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown, page }), agent: "recommendation" };
+    }
     if (focus.mode && focus.mode !== "search") {
       const again: Interpretation = { ...blank(interp), intent: focus.mode === "hybrid" ? "hybrid" : "describe", description: focus.description ?? focus.query, filters: focus.filters ?? {} };
       return { reply: await semanticAgent(session, again, { semantic: deps.semantic, page, ...(focus.seedId ? { seedId: focus.seedId, seedLabel: focus.query } : {}) }), agent: "semantic-search" };
@@ -173,6 +185,7 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
       summary: `details for #${position} ${listing.listingId}`,
       provenance: [`Listing ${listing.listingId} from rets_property, including the agent's remarks; price history from PreviousListPrice and PriceChangeTimestamp.`],
       referencedId: listing.listingId,
+      referencedCity: details.city,
     },
     agent: "property-search",
   };
@@ -257,6 +270,7 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
         `Sale-to-list ratio: city-wide average of close price over list price.`,
       ],
       referencedId: details.listingId,
+      referencedCity: details.city,
       pendingQuestion: confirm ? "comps_offer" : null,
       ...(confirm ? { confirm } : {}),
     },
@@ -278,6 +292,12 @@ async function handleRefine(session: UserSession, interp: Interpretation, deps: 
   }
   const notes = applied.notes;
   const focus = session.discourse.focus;
+  if (focus?.mode === "recommend") {
+    const shown = await shownListings(session, deps);
+    const reply = await recommendationAgent(merged, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
+    const prefix = notes.length ? `${notes.map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(". ")}.\n\n` : "";
+    return { reply: { ...reply, reply: `${prefix}${reply.reply}`, sessionChanges: { ...applied.changes, ...mergeFilters(session, interp), ...reply.sessionChanges } }, agent: "recommendation" };
+  }
   if (focus?.mode && focus.mode !== "search") {
     const again: Interpretation = { ...blank(interp), intent: "hybrid", description: focus.description ?? focus.query, filters: currentFilters(merged) };
     const reply = await semanticAgent(merged, again, { semantic: deps.semantic });
@@ -423,6 +443,10 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return handleResume(session, interp, deps);
     case "negotiate":
       return handleNegotiate(session, interp, deps);
+    case "recommend": {
+      const shown = await shownListings(session, deps);
+      return { reply: await recommendationAgent(session, interp, { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown }), agent: "recommendation" };
+    }
     case "search": {
       if (interp.declinedQuestion && !hasFilters(interp.filters) && !interp.noMaxPrice) {
         const slot = interp.answersQuestion;
@@ -437,15 +461,15 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
         const pending = slot === "budget" && !session.typeAsked && !session.type ? "type" : focus ? null : "city";
         return { reply: plain(`No problem. ${next}`, `declined ${slot}`, { pendingQuestion: pending, sessionChanges: { ...changes, ...(pending === "type" ? { typeAsked: true } : {}) } }), agent: "property-search" };
       }
-      return { reply: await propertySearchAgent(session, interp, searchOptions(deps)), agent: "property-search" };
+      return { reply: await agentFor("search")!.run(session, interp, deps), agent: "propertySearchAgent" };
     }
     case "describe":
     case "hybrid":
-      return { reply: await semanticAgent(session, interp, { semantic: deps.semantic }), agent: "semantic-search" };
+      return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "semanticSearchAgent" };
     case "market":
     case "comps":
     case "price_check":
-      return { reply: await marketAgent(session, interp, deps.market), agent: "market-analytics" };
+      return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "marketStatsAgent" };
     case "mixed": {
       const listingIntent: Interpretation = { ...interp, intent: interp.description ? (hasFilters(interp.filters) ? "hybrid" : "describe") : "search" };
       const marketIntent: Interpretation = { ...interp, intent: interp.secondary === "comps" ? "comps" : "market" };
@@ -473,6 +497,10 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
     case "refine":
       return handleRefine(session, interp, deps);
     case "explain": {
+      if (interp.feedback?.explain) {
+        const shown = await shownListings(session, deps);
+        return { reply: plain(explainRecommendation(session, interp.feedback.explain, shown), "explained a recommendation"), agent: "recommendation" };
+      }
       const lines = session.discourse.provenance ?? [];
       const text = lines.length ? `*Where that came from*\n${lines.map((l) => `• ${l}`).join("\n")}` : "Nothing to explain yet. Ask me about a market or for homes first.";
       return { reply: plain(text, "explained provenance", { provenance: lines }), agent: "orchestrator" };
@@ -536,7 +564,8 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
           ? { slot: reply.pendingQuestion, askedTurn: step }
           : undefined,
     pendingConfirmation: keepsConfirmation ? reply.confirm : undefined,
-    lastReferencedId: reply.referencedId ?? discourseFromReply.lastReferencedId,
+    lastReferencedId: reply.referencedId ?? (reply.focus?.kind === "listings" ? undefined : discourseFromReply.lastReferencedId),
+    lastReferencedCity: reply.referencedId ? reply.referencedCity ?? discourseFromReply.lastReferencedCity : reply.focus?.kind === "listings" ? undefined : discourseFromReply.lastReferencedCity,
     lastListings: reply.focus?.kind === "listings" ? reply.focus : discourseFromReply.lastListings,
     provenance: reply.provenance.length ? reply.provenance : discourseFromReply.provenance,
     history: changesFocus && previousFocus && !reply.sessionChanges?.discourse ? pushHistory(session.discourse, currentFilters(session)) : discourseFromReply.history,

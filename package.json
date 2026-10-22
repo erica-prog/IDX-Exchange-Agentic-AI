@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "eval:semantic": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_semantic",
     "chat": "tsx src/app/cli.ts --debug --user local:dev --message",
-    "test:ids": "tsx scripts/test-ids.ts"
+    "test:ids": "tsx scripts/test-ids.ts",
+    "eval:recommend": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_recommend"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

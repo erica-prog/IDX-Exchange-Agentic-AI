@@ -17,10 +17,23 @@ export const SESSION_TTL_MS = 2 * 60 * 60 * 1000;
 
 export type FocusKind = "listings" | "market" | "comps";
 
+/** What a recommendation list was built from, so feedback and "why #3?" can work. */
+export interface RecommendationState {
+  seedId?: string;
+  seedLabel: string;
+  criteria?: Record<string, unknown>;
+  like: string[];
+  dislike: string[];
+  profile: string;
+  /** Per listing: the score notes and the comp verdict, for explanations. */
+  items: Record<string, { score: number; notes: string[]; why: string | null; comps: { verdict: string; compCount: number; compPrice: number | null; deltaPct: number | null } }>;
+}
+
 export interface Focus {
   kind: FocusKind;
   /** How the listings were produced. */
-  mode?: "search" | "describe" | "hybrid" | "similar";
+  mode?: "search" | "describe" | "hybrid" | "similar" | "recommend";
+  recommendation?: RecommendationState;
   /** The text that produced this focus. */
   query: string;
   filters?: Partial<PropertyFilters>;
@@ -65,6 +78,7 @@ export interface Discourse {
   focus?: Focus;
   /** The listing the user last opened ("#2"), for "can I offer less?". */
   lastReferencedId?: string;
+  lastReferencedCity?: string;
   /** The last listings focus, kept when the focus moves to a market snapshot, so "#2" still resolves. */
   lastListings?: Focus;
   pendingConfirmation?: PendingConfirmation;
