@@ -55,6 +55,23 @@ function priceMove(m: CityFacts["momentum"]): string {
   return `${change >= 0 ? "up" : "down"} ${Math.abs(change).toFixed(1)}% (${m.recentLabel} vs ${m.priorLabel})`;
 }
 
+/**
+ * When the verdict (sale-to-list and days on market) and the price trend point
+ * opposite ways, say so instead of leaving two confident sentences to disagree.
+ */
+export function mixedSignals(c: CityFacts): string {
+  const t = c.trend;
+  if (!t || t.direction === "flat" || !c.verdict) return "";
+  const pctText = `${Math.abs(t.changePct).toFixed(1)}%`;
+  if (c.verdict === "seller" && t.direction === "down") {
+    return ` One caution: sellers are still getting close to asking, but average sale prices fell ${pctText} from ${t.priorLabel} to ${t.recentLabel}. That can mean smaller or cheaper homes made up more of the sales, or that asking prices came down first; it is not proof that homes lost value.`;
+  }
+  if (c.verdict === "buyer" && t.direction === "up") {
+    return ` One caution: buyers have room to negotiate, yet average sale prices rose ${pctText} from ${t.priorLabel} to ${t.recentLabel}. Pricier homes may simply have made up more of the sales; it is not proof that homes gained value.`;
+  }
+  return "";
+}
+
 /** One verdict in plain words, framed as negotiating room rather than "good" or "bad". */
 export function renderBrief(facts: MarketFacts): string {
   const c = facts.cities[0]!;
@@ -80,6 +97,12 @@ export function renderBrief(facts: MarketFacts): string {
       `${m.sales[1] > m.sales[0] ? "more" : m.sales[1] < m.sales[0] ? "fewer" : "as many"} homes sold (${m.sales[1].toLocaleString("en-US")} vs ${m.sales[0].toLocaleString("en-US")})`,
     ];
     lines.push(`*${headline}:* ${evidence.join(", ")}.`);
+    if (m.avgPrice[0] && m.avgPrice[1]) {
+      const change = ((m.avgPrice[1] - m.avgPrice[0]) / m.avgPrice[0]) * 100;
+      if (Math.abs(change) >= 1.5 && ((buyerSignals > sellerSignals) !== change < 0)) {
+        lines.push(`Note the mixed signal: average sale prices ${change < 0 ? "fell" : "rose"} ${Math.abs(change).toFixed(1)}% over the same months, which can reflect which homes sold rather than value.`);
+      }
+    }
   } else if (c.verdict) {
     const read =
       c.verdict === "buyer"
@@ -87,7 +110,7 @@ export function renderBrief(facts: MarketFacts): string {
         : c.verdict === "seller"
           ? `Sellers have the upper hand in ${c.city}`
           : `${c.city} is fairly balanced`;
-    lines.push(`*${read}:* sellers get ${pct(c.metrics.sale_to_list ?? null)} of asking and homes go under contract in ${days(c.metrics.dom ?? null)}.`);
+    lines.push(`*${read}:* sellers get ${pct(c.metrics.sale_to_list ?? null)} of asking and homes go under contract in ${days(c.metrics.dom ?? null)}.${mixedSignals(c)}`);
   } else {
     lines.push(`*Not enough sales in ${c.city} to call it either way* (${c.n} ${salesWord(c.n)}).`);
   }
@@ -246,7 +269,7 @@ export function renderSnapshot(facts: MarketFacts): string {
   if (c.n < LOW_VOLUME_SALES) {
     lines.push("", `With only ${c.n} ${salesWord(c.n)}, treat these numbers as a rough guide rather than a market read.`);
   } else if (c.verdict && (!targeted.length || facts.depth === "analysis")) {
-    lines.push("", `*Bottom line:* ${c.city} looks like ${VERDICTS[c.verdict]}`);
+    lines.push("", `*Bottom line:* ${c.city} looks like ${VERDICTS[c.verdict]}${mixedSignals(c)}`);
   }
   if (facts.depth === "analysis" || targeted.length) lines.push("", nextQuestion(facts, c));
   return lines.join("\n");

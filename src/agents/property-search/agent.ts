@@ -37,6 +37,7 @@ export const FILTER_FIELDS = [
   "minPrice",
   "maxPrice",
   "beds",
+  "maxBeds",
   "baths",
   "sqft",
   "type",
@@ -81,6 +82,7 @@ const FILTER_LABELS: Record<keyof PropertyFilters, string> = {
   minPrice: "minimum price",
   maxPrice: "budget cap",
   beds: "bedroom minimum",
+  maxBeds: "bedroom maximum",
   baths: "bathroom minimum",
   sqft: "size minimum",
   type: "property type",
@@ -131,7 +133,7 @@ export function describeFilters(filters: Partial<PropertyFilters>): string {
   const parts = [
     subject,
     describePrice(filters),
-    filters.beds ? `${filters.beds}+ beds` : null,
+    filters.beds && filters.maxBeds ? `${filters.beds}-${filters.maxBeds} beds` : filters.beds ? `${filters.beds}+ beds` : filters.maxBeds ? `up to ${filters.maxBeds} beds` : null,
     filters.baths ? `${filters.baths}+ baths` : null,
     filters.sqft ? `${filters.sqft.toLocaleString("en-US")}+ sqft` : null,
     filters.pool ? "with a pool" : null,
@@ -268,6 +270,7 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
   drop("baths", "without the bathroom minimum");
   drop("view", "without requiring a view");
   drop("pool", "without requiring a pool");
+  drop("maxBeds", "without the bedroom maximum");
   if (current.beds && current.beds > 1) {
     current = { ...current, beds: current.beds - 1 };
     steps.push({ filters: current, note: `with ${current.beds}+ beds` });
@@ -332,9 +335,12 @@ export interface PropertySearchOptions {
 }
 
 function unsupportedNote(interp: Interpretation): string | null {
-  const items = interp.unsupported ?? [];
-  if (!items.length) return null;
-  return `I can't verify ${items.join(" or ")} from the listing data, so check that with the listing agent`;
+  const items = (interp.unsupported ?? []).filter((i) => i !== "rentals");
+  const rental = interp.transaction === "rent";
+  const parts: string[] = [];
+  if (rental) parts.push("I only cover homes for sale in California, so I can't search rentals; I'll show homes to buy and leave any monthly rent figure aside");
+  if (items.length) parts.push(`I can't verify ${items.join(" or ")} from the listing data, so check that with the listing agent`);
+  return parts.length ? parts.join(". ") : null;
 }
 
 function capitalize(text: string): string {
@@ -360,6 +366,7 @@ export async function propertySearchAgent(
   }
   const unsupported = unsupportedNote(interp);
   if (unsupported) notes.push(unsupported);
+  if (interp.transaction === "buy" && !unsupported) notes.push("got it, you're buying");
 
   if (interp.unknownCity && !filters.city) {
     const { raw, suggestions } = interp.unknownCity;

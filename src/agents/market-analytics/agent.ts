@@ -48,7 +48,7 @@ const TYPE_LABELS: Record<string, string> = {
   ManufacturedOnLand: "manufactured-home",
 };
 
-async function defaultTrend(city: string, months: number): Promise<PriceTrend | null> {
+export async function defaultTrend(city: string, months: number): Promise<PriceTrend | null> {
   try {
     return await getPriceTrend(city, months);
   } catch (error) {

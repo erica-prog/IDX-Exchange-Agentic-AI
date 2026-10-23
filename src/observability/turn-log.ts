@@ -16,6 +16,52 @@ export interface TurnRecord {
   ms: number;
   ok: boolean;
   llm?: { calls: number; inputTokens: number; outputTokens: number };
+  /** Resolved state around the turn: cities, structured filters, and open questions. Never free text. */
+  context?: TurnContext;
+  /** Every data tool the turn called, with its arguments (cities, windows, filters, ids). */
+  tools?: ToolCall[];
+}
+
+export interface TurnContext {
+  cityBefore: string | null;
+  cityAfter: string | null;
+  filtersBefore: Record<string, unknown>;
+  filtersAfter: Record<string, unknown>;
+  pendingBefore: string | null;
+  pendingAfter: string | null;
+  focusAfter: string | null;
+}
+
+export interface ToolCall {
+  name: string;
+  args: Record<string, unknown>;
+  ms: number;
+  ok: boolean;
+}
+
+/** Wraps a data function so each call is appended to `calls` with sanitized arguments. */
+export function traced<A extends unknown[], R>(
+  name: string,
+  fn: (...args: A) => Promise<R>,
+  pick: (...args: A) => Record<string, unknown>,
+  calls: ToolCall[],
+): (...args: A) => Promise<R> {
+  return async (...args: A) => {
+    const started = Date.now();
+    try {
+      const result = await fn(...args);
+      calls.push({ name, args: pick(...args), ms: Date.now() - started, ok: true });
+      return result;
+    } catch (error) {
+      calls.push({ name, args: pick(...args), ms: Date.now() - started, ok: false });
+      throw error;
+    }
+  };
+}
+
+/** Drops null/undefined values so the record stays short. */
+export function compact(obj: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null && v !== undefined));
 }
 
 const DEFAULT_PATH = fileURLToPath(new URL("../../data/logs/turns.jsonl", import.meta.url));

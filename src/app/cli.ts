@@ -49,9 +49,11 @@ useSessionStore(new FileSessionStore(process.env.IDX_SESSION_DIR ?? fileURLToPat
 if (llmMode() === "on") installMarketNarrator();
 
 try {
-  const { reply, welcome, interpretation, agent } = await orchestrate(userId, message, { llm: createLlmFromEnv() });
+  const { reply, welcome, interpretation, agent, trace } = await orchestrate(userId, message, { llm: createLlmFromEnv() });
   if (values.debug) {
     console.error(`[idx-assistant] intent=${interpretation.intent} confidence=${interpretation.confidence} source=${interpretation.source} agent=${agent} (${interpretation.reasoning})`);
+    // The same sanitized record that goes to the turn log: context before/after and every tool call.
+    console.error(`[idx-assistant] trace=${JSON.stringify({ context: trace.context, tools: trace.tools })}`);
   }
   console.log(welcome ? `${welcome}\n\n${reply}` : reply);
 } catch (error) {

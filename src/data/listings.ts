@@ -50,6 +50,8 @@ export interface ActiveListing {
 export interface ListingDetails extends ActiveListing {
   remarks: string | null;
   yearBuilt: number | null;
+  /** The first photo URL from the feed, when it is an https link; feed links can expire. */
+  photoUrl?: string | null;
 }
 
 export interface SearchResult {
@@ -95,6 +97,10 @@ export function buildActiveListingsQuery(
     sql += " AND L_Keyword2 >= ?";
     params.push(filters.beds);
   }
+  if (filters.maxBeds) {
+    sql += " AND L_Keyword2 <= ?";
+    params.push(filters.maxBeds);
+  }
   if (filters.baths) {
     sql += " AND LM_Dec_3 >= ?";
     params.push(filters.baths);
@@ -139,14 +145,24 @@ export function buildActiveListingsQuery(
   return { sql, params, page, limit };
 }
 
-function countPhotos(raw: unknown): number {
-  if (typeof raw !== "string" || raw.trim() === "") return 0;
+function parsePhotos(raw: unknown): string[] {
+  if (typeof raw !== "string" || raw.trim() === "") return [];
   try {
     const photos: unknown = JSON.parse(raw);
-    return Array.isArray(photos) ? photos.length : 0;
+    return Array.isArray(photos) ? photos.filter((p): p is string => typeof p === "string") : [];
   } catch {
-    return 0;
+    return [];
   }
+}
+
+function countPhotos(raw: unknown): number {
+  return parsePhotos(raw).length;
+}
+
+/** The first https photo URL, or null; other schemes are never passed through. */
+export function firstPhotoUrl(raw: unknown): string | null {
+  const first = parsePhotos(raw).find((p) => /^https:\/\/[^\s"'<>]+$/i.test(p));
+  return first ?? null;
 }
 
 export function toNumberOrNull(value: unknown): number | null {
@@ -253,6 +269,7 @@ export async function getListingDetails(listingId: string): Promise<ListingDetai
     ...toListing(row),
     remarks: typeof row.L_Remarks === "string" && row.L_Remarks.trim() ? row.L_Remarks.trim() : null,
     yearBuilt: toNumberOrNull(row.YearBuilt),
+    photoUrl: firstPhotoUrl(row.L_Photos),
   };
 }
 

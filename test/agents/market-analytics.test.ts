@@ -246,7 +246,7 @@ import {
   windowEndingAt,
   type MarketStats,
 } from "../../src/data/sold.js";
-import { renderComparison, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
+import { renderBrief, renderComparison, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
 
 const WINDOW = windowEndingAt("2026-08-14", 12);
 
@@ -332,6 +332,28 @@ describe("facts and renderers", () => {
     assert.match(text, /Average sale prices were up/);
     assert.match(text, /\*Bottom line:\* Pasadena looks like a seller's market/);
     assert.ok(factNumbers(facts).includes(831));
+  });
+
+  test("IDX-MKT-021 a seller's verdict with falling average prices names the mixed signal in the snapshot and the brief", () => {
+    const stats = fakeStats("Glendale");
+    const falling = { dataThrough: "2026-08-14", months: [month("2026-04", 100, 1_700_000), month("2026-05", 100, 1_650_000), month("2026-06", 100, 1_600_000), month("2026-07", 100, 1_550_000), month("2026-08", 30, 1_500_000)] };
+    const city = cityFactsFrom(stats, falling);
+    assert.equal(city.verdict, "seller");
+    assert.equal(city.trend?.direction, "down");
+    const facts: MarketFacts = {
+      kind: "snapshot", requestedMetrics: [], depth: "analysis",
+      window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false },
+      segmentLabel: null, cities: [city], flags: [],
+    };
+    const snapshot = renderSnapshot(facts);
+    assert.match(snapshot, /\*Bottom line:\* Glendale looks like a seller's market/);
+    assert.match(snapshot, /One caution: sellers are still getting close to asking, but average sale prices fell \d+\.\d% from/);
+    assert.match(snapshot, /not proof that homes lost value/);
+    const brief = renderBrief({ ...facts, depth: "brief" });
+    assert.match(brief, /Sellers have the upper hand in Glendale/);
+    assert.match(brief, /One caution: .*average sale prices fell/);
+    const rising = cityFactsFrom(stats, { dataThrough: "2026-08-14", months: falling.months.map((m, i) => ({ ...m, avgPrice: 1_500_000 + i * 50_000 })) });
+    assert.ok(!renderSnapshot({ ...facts, cities: [rising] }).includes("One caution"), "agreeing signals get no caution");
   });
 
   test("IDX-MKT-013 comparisons show each metric side by side with the difference", () => {

@@ -17,7 +17,7 @@ The dumps are in `db/`; load them with the commands in `docs/operations.md`.
 | `L_SystemPrice` | asking price | price filters, ordering |
 | `L_Status` | always filtered to `Active` | every query |
 | `L_Remarks` | the agent's description | embeddings, details card, "why" sentences |
-| `L_Photos` | JSON array of URLs; the card shows the count | cards |
+| `L_Photos` | JSON array of feed URLs (`api.cotality.com`, `api-trestle.corelogic.com`); list cards show the count, the details card shows the first https URL (links expire; `scripts/check-photo-hosts.ts` probes them) | cards |
 | `PoolPrivateYN`, `ViewYN` | stored as `"1"` or `""` in this dump, not `"True"`/`"False"` | amenity filters accept both |
 | `AssociationFee` | monthly HOA; missing counts as $0 | HOA cap |
 | `YearBuilt`, `DaysOnMarket` | details card | |

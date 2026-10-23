@@ -93,6 +93,8 @@ export interface Interpretation {
   unknownCity?: { raw: string; suggestions: string[] };
   /** "$3,000 a month": converted to an estimated purchase price by the search agent. */
   monthlyBudget?: number | null;
+  /** "I'm buying" / "I'm renting". */
+  transaction?: "buy" | "rent" | null;
   /** Requirements the data cannot filter on, named so the reply can say so. */
   unsupported?: string[];
   /** "yes" / "no" to the question the assistant asked last. */

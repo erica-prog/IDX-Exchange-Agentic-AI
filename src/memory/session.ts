@@ -115,7 +115,7 @@ export const MAX_SHOWN_IDS = 200;
 export const MAX_HISTORY = 10;
 export const MAX_PRIOR_CONVERSATIONS = 3;
 
-const FILTER_KEYS = ["city", "minPrice", "maxPrice", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+const FILTER_KEYS = ["city", "minPrice", "maxPrice", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
 
 export function freshSession(now = Date.now(), prior: PriorConversation[] = []): UserSession {
   return {

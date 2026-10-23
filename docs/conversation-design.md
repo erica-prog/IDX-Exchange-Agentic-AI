@@ -176,3 +176,20 @@ cheaper                                               -> capped at the median sh
 more like #1                                          -> similar to that listing
 what sold recently there?                             -> comps for that listing's city
 ```
+
+## Bedroom ranges and rentals (debug brief, 2026-10-23)
+
+- "1-3 bedrooms", "1–3 beds", "one to three bedrooms", "between 2 and 4
+  beds", "2 or 3 bedroom" parse to a minimum (`beds`) and an inclusive
+  maximum (`maxBeds`), compiled to `L_Keyword2 >= ? AND L_Keyword2 <= ?`
+  and described as "1-3 beds". A range needs a bedroom word, so "between
+  $1M and $2M" stays a price range. When a range returns nothing, the
+  maximum is dropped before the minimum is lowered.
+- "I am buying" is acknowledged in one clause ("Got it, you're buying") and
+  changes nothing else. "I am renting" or a rent figure gets "I only cover
+  homes for sale in California, so I can't search rentals"; the monthly
+  amount is never converted to a purchase-price estimate, and the usual
+  budget question follows so the conversation keeps moving.
+- A market verdict and a price trend that disagree (sellers near asking,
+  average sale prices down) are reconciled in one sentence that names the
+  composition explanation and says it is not proof of lost value.

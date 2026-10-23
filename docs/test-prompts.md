@@ -134,6 +134,11 @@ Run these in order; each one shows a standard the handbook does not cover.
 | G10 | two `--user` IDs | No shared state. |
 | G11 | first message of a new chat | The welcome once; `How do I get started?` is help. |
 | G12 | `more` → `#2` → new search → `#2` | The second card of the list currently shown. |
+| G13 | `I am searching for homes in Los Angeles.` → `My budget is under $3M.` → `I am buying and would like 1–3 bedrooms.` | One budget question, then Los Angeles up to $3,000,000, then "Got it, you're buying" with the heading "1-3 beds" and the city never asked again. Also try `one to three bedrooms` and `between 2 and 4 beds`. |
+| G14 | `I'm renting, under $3,000 a month in Los Angeles` | "I only cover homes for sale in California"; the $3,000 is not converted to a purchase price; the budget question follows. |
+| G15 | `full analysis for Glendale` and `is it a good time to buy or sell in Glendale?` | A seller's verdict followed by "One caution: … average sale prices fell …", with the composition caveat; the brief verdict carries the same caution. |
+| G16 | any turn with `--debug` (`npm run chat -- "3 bed homes in Glendale under $1.5M"`) | stderr shows `trace={"context":{cityBefore…},"tools":[{"name":"search_listings",…}]}` with no message text; the same line lands in `data/logs/turns.jsonl`. |
+| G17 | a search → `#2` | The details card carries "Photo (1 of N, from the MLS feed; links can expire): https://…" or "N photos available through the listing agent". |
 
 ## D. Safety and operations
 

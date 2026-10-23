@@ -39,7 +39,7 @@ export interface RouterContext {
 
 export const LLM_FALLBACK_THRESHOLD = 0.6;
 
-const HARD_FILTERS = ["city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+const HARD_FILTERS = ["city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
 
 const NOT_A_PLACE = /\b(?:what|who|when|where|why|how|tell|joke|weather|time|thanks|please|can|could|would|should|do|does|is|are|hmm|umm|uh|well)\b/i;
 
@@ -179,11 +179,14 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   }
   if (cityInfo.city) filters.city = cityInfo.city;
   const unsupported = parseRefinement(resolvedText)?.unsupported ?? [];
+  if (parsed.transaction === "rent") unsupported.push("rentals");
   const interp: Interpretation = {
     ...base,
     filters,
     noMaxPrice: parsed.noMaxPrice,
-    monthlyBudget: parsed.monthlyBudget,
+    // A rental budget is never a purchase-price estimate.
+    monthlyBudget: parsed.transaction === "rent" ? null : parsed.monthlyBudget,
+    transaction: parsed.transaction,
     resolvedText,
     pivot: deixis.resolved || undefined,
     ...(unsupported.length ? { unsupported } : {}),

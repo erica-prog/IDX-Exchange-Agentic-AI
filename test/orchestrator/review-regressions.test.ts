@@ -236,3 +236,62 @@ describe("review regressions: confirmations, recall, onboarding, numbering", () 
     assert.match(turn.reply, /Source: MLS listing feed, asking prices; listings were active as of Apr 28, 2026/);
   });
 });
+
+describe("debug brief 2026-10-23", () => {
+  test("IDX-REV-013 Los Angeles → under $3M → buying, 1–3 bedrooms searches with every accumulated preference and never re-asks the city", async () => {
+    const h = harness();
+    const first = await orchestrate("u", "I am searching for homes in Los Angeles.", h);
+    assert.match(first.reply, /price|budget/i);
+    const second = await orchestrate("u", "My budget is under $3M.", h);
+    assert.equal(h.searches.at(-1)?.city, "Los Angeles");
+    assert.equal(h.searches.at(-1)?.maxPrice, 3_000_000);
+    assert.ok(!/which city/i.test(second.reply));
+    const third = await orchestrate("u", "I am buying and would like 1–3 bedrooms.", h);
+    const used = h.searches.at(-1)!;
+    assert.equal(used.city, "Los Angeles");
+    assert.equal(used.maxPrice, 3_000_000);
+    assert.equal(used.beds, 1);
+    assert.equal(used.maxBeds, 3);
+    assert.ok(!/which city/i.test(third.reply), third.reply);
+    assert.match(third.reply, /Got it, you're buying/);
+    assert.match(third.reply, /1-3 beds/);
+    assert.equal(third.trace.context?.cityBefore, "Los Angeles");
+    assert.equal(third.trace.context?.cityAfter, "Los Angeles");
+    assert.deepEqual(third.trace.tools?.map((t) => t.name), ["search_listings"]);
+    assert.equal(third.trace.tools?.[0]?.args.maxBeds, 3);
+  });
+
+  test("IDX-REV-014 a renter is told only sales are covered; the monthly rent is never turned into a purchase price", async () => {
+    const h = harness();
+    const turn = await orchestrate("u", "I'm renting, under $3,000 a month in Los Angeles", h);
+    assert.match(turn.reply, /I only cover homes for sale in California/);
+    assert.ok(!/treating \$3,000 a month/.test(turn.reply), turn.reply);
+    assert.equal(turn.session.maxPrice ?? null, null);
+    assert.match(turn.reply, /price|budget/i);
+    const buyer = await orchestrate("v", "I'm looking to buy a condo in Irvine under $900k", h);
+    assert.match(buyer.reply, /Got it, you're buying/);
+    assert.equal(h.searches.at(-1)?.city, "Irvine");
+  });
+
+  test("IDX-LOG-001 the turn record carries context and tool arguments but never message text, addresses, or phone numbers", async () => {
+    const h = harness();
+    const message = "call me at 310-555-0142 about 3 bed homes near 42 Ocean Ave in Glendale under $1.5M";
+    const turn = await orchestrate("u", message, h);
+    const record = JSON.stringify(turn.trace);
+    assert.ok(!record.includes("310-555-0142"));
+    assert.ok(!record.includes("Ocean Ave"));
+    assert.ok(!record.includes("call me"));
+    assert.ok(!record.includes("u\""), "the raw user id is hashed");
+    assert.equal(turn.trace.context?.cityBefore, null);
+    assert.equal(turn.trace.context?.cityAfter, "Glendale");
+    // A description plus filters is a hybrid search: the filters travel on the tool call, the query text does not.
+    const tool = turn.trace.tools?.[0];
+    assert.equal(tool?.name, "semantic_search");
+    assert.deepEqual([tool?.args.city, tool?.args.maxPrice, tool?.args.beds], ["Glendale", 1_500_000, 3]);
+    assert.ok(!("query" in (tool?.args ?? {})));
+    assert.equal(turn.trace.context?.pendingAfter, null);
+    const market = await orchestrate("u", "how's the market in Glendale?", h);
+    assert.ok(market.trace.tools?.some((t) => t.name === "market_stats" && t.args.city === "Glendale" && typeof t.args.window === "string"));
+    assert.match(market.trace.context?.focusAfter ?? "", /^market/);
+  });
+});

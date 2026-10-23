@@ -10,6 +10,8 @@ export interface PropertyFilters {
   minPrice: number | null;
   maxPrice: number | null;
   beds: number | null;
+  /** "1-3 bedrooms": an inclusive upper bound alongside the minimum in `beds`. */
+  maxBeds: number | null;
   baths: number | null;
   sqft: number | null;
   type: PropertyType | null;
@@ -30,7 +32,19 @@ export interface ParsedPropertyQuery extends PropertyFilters {
   noMaxPrice: boolean;
   /** "$3,000 a month": a monthly housing budget, not a purchase price. */
   monthlyBudget: number | null;
+  /** "I'm buying" / "I'm renting": only sales are covered, so rent is explained, not searched. */
+  transaction: "buy" | "rent" | null;
 }
+
+const BED_WORD = String.raw`(?:bd|br|beds?|bedrooms?)`;
+const COUNT = String.raw`(\d+|one|two|three|four|five|six)`;
+// "1-3 bedrooms", "1–3 beds", "one to three bedrooms", "between 2 and 4 beds", "2 or 3 bedrooms"
+const BED_RANGE_PATTERN = new RegExp(
+  String.raw`\b(?:between\s+)?${COUNT}\s*(?:-|–|—|to|or|and|through)\s*${COUNT}\s*[- ]?\s*${BED_WORD}\b`,
+  "i",
+);
+const RENT_PATTERN = /\b(?:rent(?:al|ing|als)?|lease|leasing|tenant|to\s+let|for\s+rent)\b/i;
+const BUY_PATTERN = /\b(?:buy(?:ing)?|purchas(?:e|ing)|own(?:ing)?|for\s+sale)\b/i;
 
 const MONTHLY_PATTERN = new RegExp(
   String.raw`\$?([\d,.]+)\s*(k|thousand)?\s*(?:(?:a|per|each|\/)\s*(?:month|mo)\b|monthly\b|\/mo\b)`,
@@ -153,7 +167,7 @@ function parseCity(query: string): string | null {
   // a hard-coded city list. Only a plain alphabetic comma-delimited segment
   // is considered, so constraint phrases are not mistaken for locations.
   const ignoredSegment =
-    /\b(?:need|want|show|find|looking|maybe|something|homes?|houses?|property|properties|bed|bath|pool|view|hoa|under|below|above|over|budget|price|prices|max|maximum|min|minimum|limit|limits|upper|lower|cap|range|remove|drop|change|make|actually|instead|cheaper|expensive|million|condo|townhome|townhouse|family|sqft|any|anything|no|none|preferences?|whatever|either|yes|yeah|ok|okay|sure|thanks|thank|hi|hello|hey|more|next|reset|help|please)\b/i;
+    /\b(?:need|want|show|find|looking|maybe|something|homes?|houses?|property|properties|beds?|bedrooms?|bd|br|baths?|bathrooms?|ba|pool|view|hoa|under|below|above|over|budget|price|prices|max|maximum|min|minimum|limit|limits|upper|lower|cap|range|remove|drop|change|make|actually|instead|cheaper|expensive|million|thousand|condo|townhome|townhouse|family|sqft|any|anything|no|none|preferences?|whatever|either|yes|yeah|ok|okay|sure|thanks|thank|hi|hello|hey|more|next|reset|help|please|one|two|three|four|five|six|buying|renting|buy|rent|i|am|would|like)\b/i;
   const candidate = query
     .split(/[,;]/)
     .map((segment) => segment.trim())
@@ -203,9 +217,12 @@ export async function parsePropertyQuery(
     parseMoney(queryWithoutHoa.match(MIN_PRICE_PLUS_PATTERN));
   const maxPrice = noMaxPrice ? null : range?.maxPrice ?? parseMoney(queryWithoutHoa.match(MAX_PRICE_PATTERN));
   const maxPriceExclusive = maxPrice != null && !range ? STRICT_MAX_PATTERN.test(queryWithoutHoa) : null;
-  const bedsMatch = query.match(
-    /\b(\d+(?:\.\d+)?|one|two|three|four|five|six)\s*[- ]?\s*(?:bd|br|beds?|bedrooms?)\b/i,
-  );
+  const bedRange = query.match(BED_RANGE_PATTERN);
+  const bedsMatch = bedRange
+    ? null
+    : query.match(/\b(\d+(?:\.\d+)?|one|two|three|four|five|six)\s*[- ]?\s*(?:bd|br|beds?|bedrooms?)\b/i);
+  const rangeLow = bedRange ? parseNumber(bedRange[1]) : null;
+  const rangeHigh = bedRange ? parseNumber(bedRange[2]) : null;
   const bathsMatch = query.match(
     /\b(\d+(?:\.\d+)?|one|two|three|four|five)\s*[- ]?\s*(?:ba|baths?|bathrooms?)\b/i,
   );
@@ -221,7 +238,8 @@ export async function parsePropertyQuery(
     minPrice,
     maxPrice,
     noMaxPrice,
-    beds: parseNumber(bedsMatch?.[1]),
+    beds: bedRange ? (rangeLow != null && rangeHigh != null ? Math.min(rangeLow, rangeHigh) : rangeLow) : parseNumber(bedsMatch?.[1]),
+    maxBeds: bedRange && rangeLow != null && rangeHigh != null ? Math.max(rangeLow, rangeHigh) : null,
     baths: parseNumber(bathsMatch?.[1]),
     sqft: parseNumber(sqftMatch?.[1]),
     type: propertyType?.value ?? null,
@@ -233,6 +251,7 @@ export async function parsePropertyQuery(
     maxDaysOnMarket: parseListingAge(query),
     stories: /\b(?:single[\s-]?(?:story|storey|level|floor)|one[\s-]?(?:story|storey|level)|no\s+stairs|ranch[\s-]?style)\b/i.test(query) ? 1 : null,
     monthlyBudget,
+    transaction: RENT_PATTERN.test(query) && !BUY_PATTERN.test(query) ? "rent" : BUY_PATTERN.test(query) && !RENT_PATTERN.test(query) ? "buy" : null,
   };
 }
 

@@ -95,6 +95,11 @@ export function formatListingDetails(listing: ListingDetails, position?: number)
       : "No price change recorded",
     listing.garage === null ? "Garage: not reported" : null,
     listing.hasHoa === true && listing.hoa == null ? "HOA fee: not reported (verify with the agent)" : null,
+    listing.photoUrl
+      ? `Photo (1 of ${listing.photoCount}, from the MLS feed; links can expire): ${listing.photoUrl}`
+      : listing.photoCount > 0
+        ? `${plural(listing.photoCount, "photo")} available through the listing agent`
+        : null,
   ].filter((f): f is string => Boolean(f));
   const header = position ? `#${position} ` : "";
   return [

@@ -1,8 +1,8 @@
 // The single entry point for a conversation turn: classify, dispatch, remember.
 
-import { getActiveListingsByIds, getListingDetails, getListingsAsOf, type ActiveListing, type CityListingCount, type ListingDetails } from "../data/listings.js";
+import { getActiveListingsByIds, getListingDetails, getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingDetails } from "../data/listings.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
-import { getComps, getMarketStats, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
+import { getCityRanking, getComps, getMarketStats, getMonthlySeries, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { narrateIfEnabled } from "../llm/narrative.js";
 import {
@@ -21,9 +21,9 @@ import {
 } from "../memory/session.js";
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import { hasFilters } from "../nlu/interpretation.js";
-import { hashUser, logTurn } from "../observability/turn-log.js";
+import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, type TurnRecord } from "../observability/turn-log.js";
 import { formatDateLabel, formatListingDetails, formatSoldComp } from "../presentation/property-cards.js";
-import { marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
+import { defaultTrend, marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
 import { explainRecommendation, recommendationAgent, type RecommendationDeps } from "../agents/recommendation/agent.js";
 import { agentFor } from "../agents/registry.js";
 import {
@@ -38,7 +38,7 @@ import {
   type AgentReply,
   type SearchFn,
 } from "../agents/property-search/agent.js";
-import { semanticAgent, type SemanticFn } from "../agents/semantic-search/agent.js";
+import { semanticAgent, semanticSearch, type SemanticFn } from "../agents/semantic-search/agent.js";
 import { describeCandidates, HELP_TEXT, nothingToContinue, resolveReference } from "./discourse.js";
 import { classify } from "./router.js";
 
@@ -64,6 +64,50 @@ export interface TurnResult {
   interpretation: Interpretation;
   session: UserSession;
   agent: string;
+  /** The sanitized diagnostic record written to the turn log (printed by the CLI under --debug). */
+  trace: TurnRecord;
+}
+
+/**
+ * Every data tool the turn can call, wrapped so its arguments land in the trace.
+ * Injected test doubles are wrapped too; real implementations fill the gaps.
+ */
+function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps {
+  const m = deps.market ?? {};
+  const windowArgs = (window: { start: string; end: string; months: number }) => ({ window: `${window.start}..${window.end}`, months: window.months });
+  return {
+    ...deps,
+    search: traced("search_listings", deps.search ?? searchActiveListings, (filters, opts) => compact({ ...filters, page: opts.page, limit: opts.limit }), calls),
+    cities: traced("list_cities", deps.cities ?? listCitiesWithListings, (filters, limit) => compact({ ...filters, limit }), calls),
+    semantic: traced("semantic_search", deps.semantic ?? semanticSearch, (_query, opts) => compact({ ...(opts?.filters ?? {}), seedId: opts?.seedId, excluded: opts?.exclude?.length, terms: opts?.terms?.length, topK: opts?.topK }), calls),
+    details: traced("listing_details", deps.details ?? getListingDetails, (listingId) => ({ listingId }), calls),
+    byIds: traced("listings_by_id", deps.byIds ?? getActiveListingsByIds, (ids) => ({ ids: [...ids] }), calls),
+    market: {
+      ...m,
+      stats: traced("market_stats", m.stats ?? getMarketStats, (city, window, segment) => compact({ city, ...windowArgs(window), ...(segment ?? {}) }), calls),
+      monthly: traced("market_monthly", m.monthly ?? getMonthlySeries, (city, window, segment) => compact({ city, ...windowArgs(window), ...(segment ?? {}) }), calls),
+      trend: traced("price_trend", m.trend ?? defaultTrend, (city, months) => ({ city, months }), calls),
+      ranking: traced("city_ranking", m.ranking ?? getCityRanking, (window, options, segment) => compact({ ...windowArgs(window), ...options, ...(segment ?? {}) }), calls),
+      comps: traced("sold_comps", m.comps ?? getComps, (city, window, options) => compact({ city, ...windowArgs(window), ...options }), calls),
+    },
+  };
+}
+
+function pendingLabel(session: UserSession): string | null {
+  return session.discourse.pendingQuestion?.slot ?? (session.discourse.pendingConfirmation ? `confirm:${session.discourse.pendingConfirmation.kind}` : null);
+}
+
+function turnContext(before: UserSession, after: UserSession): TurnContext {
+  const focus = after.discourse.focus;
+  return {
+    cityBefore: before.city ?? before.discourse.focus?.city ?? null,
+    cityAfter: after.city ?? focus?.city ?? null,
+    filtersBefore: sessionFilters(before),
+    filtersAfter: sessionFilters(after),
+    pendingBefore: pendingLabel(before),
+    pendingAfter: pendingLabel(after),
+    focusAfter: focus ? `${focus.kind}${focus.mode ? `:${focus.mode}` : ""}${focus.city ? ` ${focus.city}` : ""}` : null,
+  };
 }
 
 type Outcome = { reply: AgentReply; agent: string };
@@ -526,11 +570,14 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
   }
 }
 
-export async function orchestrate(userId: string, message: string, deps: OrchestratorDeps = {}): Promise<TurnResult> {
+export async function orchestrate(userId: string, message: string, rawDeps: OrchestratorDeps = {}): Promise<TurnResult> {
   const started = Date.now();
+  const calls: ToolCall[] = [];
+  const deps = tracedDeps(rawDeps, calls);
   const now = deps.now ?? Date.now;
   const knownCities = await (deps.knownCities ?? listSoldCities)();
   let session = getSession(userId, now());
+  const before = session;
   const interp = await classify(message, { session, knownCities, llm: deps.llm });
   const step = session.conversationStep + 1;
 
@@ -539,8 +586,9 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
     clearSession(userId);
     session = updateSession(userId, { ...freshSession(now(), prior), conversationStep: step }, now());
     const reply = "Okay, starting fresh. Tell me a city, a budget, or describe the home you want.";
-    logTurn({ ts: new Date().toISOString(), user: hashUser(userId), intent: "reset", confidence: 1, source: "rules", agent: "orchestrator", ms: Date.now() - started, ok: true });
-    return { reply, interpretation: interp, session, agent: "orchestrator" };
+    const trace: TurnRecord = { ts: new Date().toISOString(), user: hashUser(userId), intent: "reset", confidence: 1, source: "rules", agent: "orchestrator", ms: Date.now() - started, ok: true, context: turnContext(before, session), tools: calls };
+    logTurn(trace);
+    return { reply, interpretation: interp, session, agent: "orchestrator", trace };
   }
 
   let outcome: Outcome;
@@ -587,7 +635,7 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
   const final = updateSession(userId, { ...otherChanges, conversationStep: step, discourse }, now());
 
   const narrated = await narrateIfEnabled(reply.reply, { agent, interpretation: interp, session: final, llm: deps.llm, facts: reply.facts });
-  logTurn({
+  const trace: TurnRecord = {
     ts: new Date().toISOString(),
     user: hashUser(userId),
     intent: interp.intent,
@@ -597,9 +645,12 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
     ms: Date.now() - started,
     ok,
     ...(narrated.usage ? { llm: narrated.usage } : {}),
-  });
+    context: turnContext(before, final),
+    tools: calls,
+  };
+  logTurn(trace);
   const text = [narrated.text, hint].filter(Boolean).join("\n\n");
-  return { reply: text, ...(welcome ? { welcome } : {}), interpretation: interp, session: final, agent };
+  return { reply: text, ...(welcome ? { welcome } : {}), interpretation: interp, session: final, agent, trace };
 }
 
 export type { Focus };

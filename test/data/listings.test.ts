@@ -3,13 +3,14 @@ import { after, before, describe, test } from "node:test";
 
 import { closePool, getPool } from "../../src/data/db.js";
 import {
+  firstPhotoUrl,
   buildActiveListingsQuery,
   MAX_PAGE_SIZE,
   searchActiveListings,
   type ActiveListing,
 } from "../../src/data/listings.js";
 import { buildSoldCompsQuery, getSoldComps } from "../../src/data/sold.js";
-import { formatPropertyCard } from "../../src/presentation/property-cards.js";
+import { formatListingDetails, formatPropertyCard } from "../../src/presentation/property-cards.js";
 
 function placeholderCount(sql: string): number {
   return sql.split("?").length - 1;
@@ -29,6 +30,7 @@ describe("buildActiveListingsQuery", () => {
         city: "Irvine",
         maxPrice: 1_500_000,
         beds: 3,
+        maxBeds: 4,
         baths: 2.5,
         sqft: 1_800,
         type: "Condominium",
@@ -46,6 +48,7 @@ describe("buildActiveListingsQuery", () => {
       "L_City = ?",
       "L_SystemPrice <= ?",
       "L_Keyword2 >= ?",
+      "L_Keyword2 <= ?",
       "LM_Dec_3 >= ?",
       "LM_Int2_3 >= ?",
       "L_Type_ = ?",
@@ -60,7 +63,7 @@ describe("buildActiveListingsQuery", () => {
     }
     assert.equal(placeholderCount(sql), params.length);
     assert.deepEqual(params, [
-      "Irvine", 1_500_000, 3, 2.5, 1_800, "Condominium",
+      "Irvine", 1_500_000, 3, 4, 2.5, 1_800, "Condominium",
       "True", "1", "True", "1", 500, 14, 1, 5, 10,
     ]);
   });
@@ -182,4 +185,20 @@ describe("live MySQL (skipped when the database is unreachable)", async () => {
     assert.ok(comps.length > 0);
     assert.ok(comps.every((c) => c.city === "Los Angeles" && c.closeDate <= today));
   });
+});
+
+test("details card shows the first https photo URL with the expiry caveat, else points to the listing agent (D9-A)", () => {
+  const base = {
+    listingId: "1", displayId: "OC123", address: "1 Main St", city: "Irvine", zip: "92618", type: "Condominium", price: 850_000, beds: 3, baths: 2.5, sqft: 1_650,
+    hoa: null, hasHoa: false, pool: false, view: false, garage: true, stories: 1, daysOnMarket: 12, previousPrice: null, priceChangedAt: null, onMarketDate: null, updatedAt: null,
+    remarks: "Bright corner unit.", yearBuilt: 2001,
+  };
+  const withPhoto = formatListingDetails({ ...base, photoCount: 12, photoUrl: "https://api.cotality.com/trestle/Media/Property/PHOTO-Jpeg/1/1" });
+  assert.match(withPhoto, /Photo \(1 of 12, from the MLS feed; links can expire\): https:\/\/api\.cotality\.com\/trestle\/Media\/Property\/PHOTO-Jpeg\/1\/1/);
+  const without = formatListingDetails({ ...base, photoCount: 4, photoUrl: null });
+  assert.match(without, /4 photos available through the listing agent/);
+  assert.ok(!without.includes("https://"));
+  assert.equal(firstPhotoUrl(JSON.stringify(["http://insecure.example/1.jpg", "https://ok.example/2.jpg"])), "https://ok.example/2.jpg");
+  assert.equal(firstPhotoUrl("not json"), null);
+  assert.equal(firstPhotoUrl(JSON.stringify(["javascript:alert(1)"])), null);
 });

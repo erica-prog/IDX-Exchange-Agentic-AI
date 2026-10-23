@@ -217,3 +217,40 @@ describe("standards: listing age, garage, stories, HOA, monthly budget", () => {
     assert.equal((await parsePropertyQuery("under $900k")).monthlyBudget, null);
   });
 });
+
+describe("debug brief 2026-10-23: bedroom ranges and buy vs rent", () => {
+  test("IDX-NLU-010 '1-3 bedrooms' and '1–3 bedrooms' are an inclusive range, not a minimum of 3", async () => {
+    for (const text of ["1-3 bedrooms", "1–3 bedrooms", "I am buying and would like 1–3 bedrooms.", "1 - 3 beds"]) {
+      const parsed = await parsePropertyQuery(text);
+      assert.equal(parsed.beds, 1, text);
+      assert.equal(parsed.maxBeds, 3, text);
+      assert.equal(parsed.city, null, text);
+    }
+  });
+
+  test("IDX-NLU-011 word-number and 'between … and' ranges keep the other fields and never invent a city", async () => {
+    const words = await parsePropertyQuery("one to three bedrooms");
+    assert.deepEqual([words.beds, words.maxBeds, words.city], [1, 3, null]);
+    const between = await parsePropertyQuery("between 2 and 4 beds in Irvine under $1.5M");
+    assert.deepEqual([between.beds, between.maxBeds, between.city, between.maxPrice], [2, 4, "Irvine", 1_500_000]);
+    const either = await parsePropertyQuery("2 or 3 bedroom condos in San Diego");
+    assert.deepEqual([either.beds, either.maxBeds, either.city, either.type], [2, 3, "San Diego", "Condominium"]);
+  });
+
+  test("IDX-NLU-012 a price range is not a bedroom range, and a single count has no maximum", async () => {
+    const prices = await parsePropertyQuery("homes between $1M and $2M in Irvine");
+    assert.deepEqual([prices.beds, prices.maxBeds, prices.minPrice, prices.maxPrice], [null, null, 1_000_000, 2_000_000]);
+    const single = await parsePropertyQuery("3 bedroom homes in Irvine under $1.2M");
+    assert.deepEqual([single.beds, single.maxBeds], [3, null]);
+  });
+
+  test("IDX-NLU-013 'buying' and 'renting' are read as the transaction; a rental budget is still a monthly figure", async () => {
+    assert.equal((await parsePropertyQuery("I am buying and would like 1–3 bedrooms.")).transaction, "buy");
+    const rent = await parsePropertyQuery("I'm renting, under $3,000 a month in Los Angeles");
+    assert.equal(rent.transaction, "rent");
+    assert.equal(rent.monthlyBudget, 3000);
+    assert.equal(rent.maxPrice, null);
+    assert.equal((await parsePropertyQuery("homes in Irvine")).transaction, null);
+    assert.equal((await parsePropertyQuery("for rent or for sale in Irvine")).transaction, null);
+  });
+});
