@@ -45,10 +45,10 @@ export function marketVerdict(stats: Pick<CityMarketStats, "listToClosePct" | "a
 export function trendSentence(reading: TrendReading): string {
   const pct = Math.abs(reading.changePct).toFixed(1);
   if (reading.direction === "flat") {
-    return `Prices have held steady: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)}, within ${pct}% of ${reading.priorLabel}.`;
+    return `Average sale prices held steady: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)}, within ${pct}% of ${reading.priorLabel} (complete months only).`;
   }
   const verb = reading.direction === "up" ? "up" : "down";
-  return `Prices are ${verb} ${pct}%: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)} versus ${reading.priorLabel}.`;
+  return `Average sale prices were ${verb} ${pct}%: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)} versus ${reading.priorLabel} (complete months only; this is the average of homes that sold, not appreciation of any one home).`;
 }
 
 export function formatMarketSummary(stats: CityMarketStats, trend: PriceTrend | null): string {

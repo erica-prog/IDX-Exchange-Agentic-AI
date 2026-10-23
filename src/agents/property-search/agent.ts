@@ -3,7 +3,7 @@
 // a bare city gets one question (budget) that is easy to skip.
 
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
-import { getListingsAsOf, searchActiveListings, type ActiveListing, type SearchOptions, type SearchResult } from "../../data/listings.js";
+import { getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type SearchOptions, type SearchResult } from "../../data/listings.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
@@ -46,6 +46,7 @@ export const FILTER_FIELDS = [
   "garage",
   "maxDaysOnMarket",
   "stories",
+  "maxPriceExclusive",
 ] as const satisfies ReadonlyArray<keyof PropertyFilters>;
 
 const TYPE_LABELS: Record<string, string> = {
@@ -86,6 +87,7 @@ const FILTER_LABELS: Record<keyof PropertyFilters, string> = {
   pool: "pool requirement",
   view: "view requirement",
   maxHoa: "HOA cap",
+  maxPriceExclusive: "strict budget",
   garage: "garage requirement",
   maxDaysOnMarket: "listing-age limit",
   stories: "single-story requirement",
@@ -107,7 +109,7 @@ export function money(value: number): string {
 function describePrice(filters: Partial<PropertyFilters>): string | null {
   if (filters.minPrice && filters.maxPrice) return `${money(filters.minPrice)}-${money(filters.maxPrice)}`;
   if (filters.minPrice) return `over ${money(filters.minPrice)}`;
-  if (filters.maxPrice) return `under ${money(filters.maxPrice)}`;
+  if (filters.maxPrice) return filters.maxPriceExclusive ? `below ${money(filters.maxPrice)} (strictly less)` : `up to ${money(filters.maxPrice)}`;
   return null;
 }
 
@@ -157,9 +159,12 @@ export function mergeFilters(
   }
   if (interp.noMaxPrice) {
     changes.maxPrice = null;
+    changes.maxPriceExclusive = null;
     changes.noMaxPrice = true;
   } else if (interp.filters.maxPrice != null) {
     changes.noMaxPrice = false;
+    // A new cap decides its own strictness; "under $900k" after "less than $3M" is inclusive again.
+    changes.maxPriceExclusive = interp.filters.maxPriceExclusive ?? null;
   } else if (interp.monthlyBudget != null && interp.filters.maxPrice == null) {
     changes.maxPrice = estimatePriceFromMonthly(interp.monthlyBudget);
     changes.noMaxPrice = false;
@@ -319,6 +324,7 @@ export function splitByHoa(listings: ActiveListing[], cap: number): { confirmed:
 export interface PropertySearchOptions {
   search?: SearchFn;
   asOf?: () => Promise<string | null>;
+  cities?: (filters: Partial<PropertyFilters>, limit?: number) => Promise<CityListingCount[]>;
   /** Page to fetch; 1 starts a new result set. */
   page?: number;
   /** Notes to prepend, such as refinements that were applied. */
@@ -364,6 +370,10 @@ export async function propertySearchAgent(
           ? `I don't have listings for "${raw}". Did you mean one of: ${suggestions.join(", ")}?`
           : `I don't have listings for "${raw}". Which California city should I search?`;
     return { reply, summary: `unknown city ${raw}`, provenance: [], pendingQuestion: "city", sessionChanges: changes };
+  }
+
+  if (interp.discoverCities) {
+    return discoverCities(filters, options);
   }
 
   if (!filters.city) {
@@ -472,5 +482,31 @@ export async function propertySearchAgent(
     provenance,
     pendingQuestion: invitation.slot,
     sessionChanges: { ...changes, ...invitation.changes, page, lastResults: listings },
+  };
+}
+
+/** "Which cities have homes under $3M?": the cities that do, busiest first, with their asking-price range. */
+async function discoverCities(filters: Partial<PropertyFilters>, options: PropertySearchOptions): Promise<AgentReply> {
+  const { city: _ignored, ...statewide } = filters;
+  void _ignored;
+  const rows = await (options.cities ?? listCitiesWithListings)(statewide, 10);
+  const asOf = await (options.asOf ?? getListingsAsOf)();
+  const what = describeFilters(statewide);
+  if (!rows.length) {
+    return { reply: `No California city has active listings matching ${what}. Loosen a requirement or say "no max".`, summary: `no cities for ${what}`, provenance: [], pendingQuestion: null };
+  }
+  const lines = rows.map((r) => `• ${r.city}: ${r.count} ${r.count === 1 ? "listing" : "listings"}, asking ${r.minPrice === r.maxPrice ? money(r.minPrice) : `${money(r.minPrice)} to ${money(r.maxPrice)}`}`);
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  return {
+    reply: [
+      `Cities with active listings matching ${what} (top ${rows.length}, ${total} listings):`,
+      lines.join("\n"),
+      'Tell me a city ("homes in Walnut") to see them, or add a requirement to narrow the list.',
+      listingsSourceLine(asOf),
+    ].join("\n\n"),
+    summary: `listed ${rows.length} cities with ${what}`,
+    provenance: [`Active listings grouped by city for ${what}; cities ordered by listing count, then lowest asking price. The sample feed has 100 active listings statewide.`],
+    pendingQuestion: "city",
+    sessionChanges: { ...statewide, city: null },
   };
 }

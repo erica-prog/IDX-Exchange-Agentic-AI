@@ -61,11 +61,17 @@ export function formatDateLabel(iso: string | null): string | null {
 
 /** Every listing reply names its source, what the prices are, and when the data was refreshed. */
 export function listingsSourceLine(asOf: string | null): string {
-  return `Source: active MLS listings (rets_property), asking prices${asOf ? `, feed updated ${formatDateLabel(asOf)}` : ""}.`;
+  return `Source: MLS listing feed, asking prices; listings were active as of ${asOf ? formatDateLabel(asOf) : "the last feed update"} (a snapshot, so availability may have changed).`;
 }
 
-export function formatListingsForWhatsApp(listings: ActiveListing[]): string {
-  return listings.slice(0, WHATSAPP_MAX_CARDS).map(formatPropertyCard).join("\n\n");
+/** Cards numbered #1..#5 within the page, which is what "#2" refers to. */
+export function formatListingsForWhatsApp(listings: ActiveListing[], options: { numbered?: boolean; start?: number } = {}): string {
+  const numbered = options.numbered ?? true;
+  const start = options.start ?? 1;
+  return listings
+    .slice(0, WHATSAPP_MAX_CARDS)
+    .map((l, i) => (numbered ? `#${start + i} ${formatPropertyCard(l)}` : formatPropertyCard(l)))
+    .join("\n\n");
 }
 
 export function formatSoldComp(comp: SoldComp): string {

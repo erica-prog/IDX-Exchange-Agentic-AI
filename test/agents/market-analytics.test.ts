@@ -136,7 +136,7 @@ describe("formatMarketSummary", () => {
     assert.match(text, /median of \$950,000/);
     assert.match(text, /\$726 per sq ft/);
     assert.match(text, /99\.5% of list price/);
-    assert.match(text, /Prices are up \d+\.\d%: Jun-Jul/);
+    assert.match(text, /Average sale prices were up \d+\.\d%: Jun-Jul/);
     assert.match(text, /\*Bottom line:\* San Diego looks like a fairly balanced market/);
     assert.ok(!text.includes("|"), "no table formatting");
   });
@@ -329,7 +329,7 @@ describe("facts and renderers", () => {
     assert.match(text, /Half the sales landed between \$900,000 and \$1,900,000/);
     assert.match(text, /61\.2% of sales closed above the asking price/);
     assert.match(text, /\*Month by month\*/);
-    assert.match(text, /Prices are up/);
+    assert.match(text, /Average sale prices were up/);
     assert.match(text, /\*Bottom line:\* Pasadena looks like a seller's market/);
     assert.ok(factNumbers(facts).includes(831));
   });

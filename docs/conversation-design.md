@@ -104,6 +104,39 @@ loosening.
   count, recent months vs. the ones before) plus "well-priced homes can still
   sell quickly".
 
+## Context rules the review of 2026-10-23 made explicit
+
+- **An explicitly named city always wins.** "How is the market there in
+  Malibu?" is about Malibu; "there" is only resolved when no known city is
+  named in the message.
+- **Which city "there" means.** The listing the user just opened, else the
+  current focus, else the search city; but a market or comps focus outranks
+  an older opened listing, so "the full analysis" after a San Diego metric
+  stays in San Diego even if a Mountain House card was opened earlier. An
+  opened listing stops being the subject as soon as a new list or snapshot
+  takes the focus.
+- **New task vs refinement.** A message with a search verb ("check homes in
+  San Francisco") or a new city plus other constraints starts a new search;
+  a bare new city or a single constraint refines the current one. When a
+  description is re-run for a new city, the old city is replaced inside the
+  descriptive text as well.
+- **City discovery.** "Which cities have homes under $3M?" lists the cities
+  with matching active listings (count and asking-price range) instead of
+  asking for a city.
+- **Strict vs inclusive budgets.** "less than" and "below" exclude the
+  boundary and are described as "below $3,000,000 (strictly less)"; "under",
+  "up to", and "at most" include it and are described as "up to".
+- **Confirmations.** A pending yes/no accepts "yes", "yes, please", "sure",
+  "go ahead"; "no" or "no, Glendale" declines or redirects; any other message
+  clears the pending question.
+- **Numbering.** Cards are numbered #1 to #5 within the page; "#2" always
+  means the second card of the most recent list.
+- **Unverified features.** Requested features the description does not
+  mention are listed as "Not confirmed in the description"; hard filters the
+  query enforced (view, pool, garage) are not flagged.
+- **Welcome.** The first reply of a brand-new conversation is preceded by a
+  one-time introduction that names "help".
+
 ## Memory across conversations
 
 A conversation expires after two hours of silence. When it does, it is

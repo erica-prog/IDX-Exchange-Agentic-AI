@@ -118,7 +118,7 @@ describe("recommendationAgent in conversation", () => {
     assert.equal(turn.interpretation.intent, "recommend");
     assert.equal(turn.agent, "recommendation");
     assert.equal(h.requests[0]?.seedId, "2");
-    assert.match(turn.reply, /^Homes like 2 Test Ave, Hemet within under \$500,000, ranked by how closely they match and checked against recent sales:/);
+    assert.match(turn.reply, /^Homes like 2 Test Ave, Hemet within up to \$500,000, ranked by how closely they match and checked against recent sales:/);
     assert.match(turn.reply, /#1 \*4 Test Ave, San Jacinto\*/);
     assert.match(turn.reply, /Match 80\/100: price within \$50k, same bed count, same city, reads alike\./);
     assert.match(turn.reply, /Why: "quiet and tranquil community"/);
@@ -126,7 +126,7 @@ describe("recommendationAgent in conversation", () => {
     assert.match(turn.reply, /Comps: only 2 comparable sales in the last 6 months, so no price check/);
     assert.match(turn.reply, /well above comps \(\+22\.4%\)/);
     assert.match(turn.reply, /The closest match is in San Jacinto; say "same city only" to stay in Hemet/);
-    assert.match(turn.reply, /Source: active MLS listings \(rets_property\), asking prices/);
+    assert.match(turn.reply, /Source: MLS listing feed, asking prices; listings were active as of/);
     assert.equal(turn.session.discourse.focus?.mode, "recommend");
     assert.deepEqual(h.requests[0]?.filters, { maxPrice: 500_000 });
   });
@@ -142,7 +142,7 @@ describe("recommendationAgent in conversation", () => {
     assert.equal(rec.interpretation.intent, "recommend");
     assert.equal(h.requests[0]?.seedId, undefined);
     assert.deepEqual(h.requests[0]?.criteria, { city: "Hemet", maxPrice: 500_000, description: "something quiet with a yard in Hemet under 500k" });
-    assert.match(rec.reply, /^Homes like what you described \(homes in Hemet, under \$500,000\)/);
+    assert.match(rec.reply, /^Homes like what you described \(homes in Hemet, up to \$500,000\)/);
   });
 
   test("IDX-REC-022 criteria from a market pivot: 'recommend something there' after a market question", async () => {
@@ -151,7 +151,7 @@ describe("recommendationAgent in conversation", () => {
     const rec = await orchestrate("u", "recommend something there under 450k", h);
     assert.equal(rec.interpretation.intent, "recommend");
     assert.deepEqual(h.requests[0]?.criteria, { city: "Hemet", maxPrice: 450_000 });
-    assert.match(rec.reply, /Homes like what you asked for \(homes in Hemet, under \$450,000\)/);
+    assert.match(rec.reply, /Homes like what you asked for \(homes in Hemet, up to \$450,000\)/);
   });
 
   test("IDX-REC-023 feedback re-ranks without losing the seed: 'not #3', 'more like #1 and less like #2', 'same city only'", async () => {
@@ -169,7 +169,7 @@ describe("recommendationAgent in conversation", () => {
     assert.match(both.reply, /more like 4 Test Ave/);
     const same = await orchestrate("u", "same city only", h);
     assert.equal(h.requests[3]?.filters?.city, "Hemet");
-    assert.ok(same.reply.includes("within homes in Hemet, under $500,000"));
+    assert.ok(same.reply.includes("within homes in Hemet, up to $500,000"));
   });
 
   test("IDX-REC-024 'why #1?' explains the score and the comp check from stored facts, with no engine call", async () => {
@@ -212,7 +212,7 @@ describe("recommendationAgent in conversation", () => {
     assert.match(yes.reply, /\*San Jacinto market snapshot\*/);
     const back = await orchestrate("u", "show me more homes in Hemet", h);
     assert.equal(back.agent, "propertySearchAgent");
-    assert.match(back.reply, /homes in Hemet, under \$500,000/);
+    assert.match(back.reply, /homes in Hemet, up to \$500,000/);
   });
 
   test("IDX-REC-027 the engine's error surfaces plainly and a reset forgets the recommendation", async () => {

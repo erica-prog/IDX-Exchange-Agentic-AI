@@ -173,7 +173,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     };
   }
 
-  const cards = ordered.map((item, i) => formatRecommendation(byId.get(item.listingId)!, item, (page - 1) * WHATSAPP_MAX_CARDS + i + 1)).join("\n\n");
+  const cards = ordered.map((item, i) => formatRecommendation(byId.get(item.listingId)!, item, i + 1)).join("\n\n");
   const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : feedbackNotes.length ? " (re-ranked)" : ""}:`;
   const prefix = feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : "";
   const window = ordered[0]?.comps.window;

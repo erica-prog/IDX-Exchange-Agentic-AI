@@ -17,6 +17,8 @@ export interface PropertyFilters {
   view: "True" | null;
   maxHoa: number | null;
   garage: "True" | null;
+  /** "less than $3M" / "below $3M" exclude the boundary; "under", "up to", "at most" include it. */
+  maxPriceExclusive: boolean | null;
   /** "listed in the last two weeks" -> 14. */
   maxDaysOnMarket: number | null;
   /** "single story" -> 1. */
@@ -54,6 +56,7 @@ const MONEY = String.raw`\$?([\d,.]+)\s*(k|thousand|m|mm|mil|million)?\b`;
 // Keeps "at least 3 beds" or "over 2000 sqft" from being read as a price.
 const NOT_SIZE = String.raw`(?!\s*(?:bd|beds?|bedrooms?|ba|baths?|bathrooms?|sq|square))`;
 
+const STRICT_MAX_PATTERN = new RegExp(String.raw`\b(?:less\s+than|below|lower\s+than|cheaper\s+than|strictly\s+under)\s*` + MONEY + NOT_SIZE, "i");
 const MAX_PRICE_PATTERN = new RegExp(
   String.raw`\b(?:under|below|up\s+to|less\s+than|no\s+more\s+than|max(?:imum)?(?:\s+price)?(?:\s+of)?|budget(?:\s+of|\s+is)?(?:\s+under|\s+below|\s+up\s+to)?)\s*` +
     MONEY +
@@ -199,6 +202,7 @@ export async function parsePropertyQuery(
     parseMoney(queryWithoutHoa.match(MIN_PRICE_PATTERN)) ??
     parseMoney(queryWithoutHoa.match(MIN_PRICE_PLUS_PATTERN));
   const maxPrice = noMaxPrice ? null : range?.maxPrice ?? parseMoney(queryWithoutHoa.match(MAX_PRICE_PATTERN));
+  const maxPriceExclusive = maxPrice != null && !range ? STRICT_MAX_PATTERN.test(queryWithoutHoa) : null;
   const bedsMatch = query.match(
     /\b(\d+(?:\.\d+)?|one|two|three|four|five|six)\s*[- ]?\s*(?:bd|br|beds?|bedrooms?)\b/i,
   );
@@ -224,6 +228,7 @@ export async function parsePropertyQuery(
     pool: hasPositiveAmenity(query, "pool") ? "True" : null,
     view: hasPositiveAmenity(query, "view") ? "True" : null,
     maxHoa: noHoa ? 0 : parseMoney(hoaMatch),
+    maxPriceExclusive: maxPriceExclusive || null,
     garage: /\b(?:\d+[- ]car\s+)?garage\b/i.test(query) && !/\b(?:no|without)\s+(?:a\s+)?garage\b/i.test(query) ? "True" : null,
     maxDaysOnMarket: parseListingAge(query),
     stories: /\b(?:single[\s-]?(?:story|storey|level|floor)|one[\s-]?(?:story|storey|level)|no\s+stairs|ranch[\s-]?style)\b/i.test(query) ? 1 : null,

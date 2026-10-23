@@ -6,7 +6,7 @@ import type { PropertyFilters } from "./property-filters.js";
 export const RESET_PATTERN = /^\s*(?:reset|start\s+(?:over|again|fresh)|new\s+search|clear)\b/i;
 
 export const HELP_PATTERN =
-  /^\s*(?:help|what can you do|what do you do|how does this work|what can i ask(?: you)?|menu)\s*[?!.]*$/i;
+  /^\s*(?:help(?:\s+me)?|what can you do|what do you do|how does this work|what can i ask(?: you)?|menu|how do i (?:get )?start(?:ed)?|how do i use (?:this|you)|what are my options|get started|instructions)\s*[?!.]*$/i;
 
 export const GREETING_PATTERN =
   /^\s*(?:(?:hi|hello|hey|yo|howdy|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|cheers|ok(?:ay)?|cool|great|nice|perfect|got\s+it|sounds\s+good|awesome|sweet|bye|good\s*bye)\b[\s!.,]*){1,3}$/i;
@@ -24,7 +24,7 @@ const UNDO_PATTERN =
 const DECLINE_PATTERN =
   /^\s*(?:no\s+preference|no\s+pref|any(?:thing)?|whatever|doesn'?t\s+matter|don'?t\s+(?:care|mind)|not\s+sure|i'?m\s+flexible|flexible|skip|either|all\s+(?:of\s+them|types)|no\s+idea|dunno|you\s+(?:pick|choose|decide)|surprise\s+me|(?:just\s+)?show\s+me(?:\s+(?:a\s+few|some|what(?:'s| is)\s+available|(?:a\s+few\s+)?options|what\s+you\s+have))?|a\s+few\s+options(?:\s+first)?|not\s+really)\s*[.!?]*$/i;
 
-export const YES_PATTERN = /^\s*(?:yes|yeah|yep|yup|correct|right|exactly|that(?:'s| is)\s+(?:right|it|the\s+one)|sure|please|ok(?:ay)?|go\s+ahead|do\s+it|that\s+one|the\s+same)\b[\s!.]*$/i;
+export const YES_PATTERN = /^\s*(?:yes|yeah|yep|yup|correct|right|exactly|absolutely|definitely|that(?:'s| is)\s+(?:right|it|the\s+one)|sure|please|ok(?:ay)?|go\s+ahead|do\s+it|that\s+one|the\s+same|show\s+(?:me|them))(?:[,\s]+(?:please|thanks|thank\s+you|do|go\s+ahead|show\s+me|that\s+would\s+be\s+great))?\b[\s!.]*$/i;
 export const NO_PATTERN = /^\s*(?:no|nope|nah|not\s+that\s+one|wrong\s+(?:one|city)|a\s+different\s+(?:one|city)|another\s+(?:one|city)|somewhere\s+else)\b(?!\s+(?:max|limit|cap|hoa|pool|preference|pref|idea))/i;
 
 /** "#2" or "the second one" mentioned inside a longer sentence ("is there wiggle room on #2"). */
@@ -35,7 +35,7 @@ export function parseEmbeddedReference(message: string): Reference | null {
 }
 
 export const RECALL_PATTERN =
-  /\b(?:what\s+(?:did|have)\s+we\s+(?:talk(?:ed)?\s+about|discuss(?:ed)?|cover(?:ed)?|look(?:ed)?\s+at)|summari[sz]e\s+(?:our|this|the)\s+(?:conversation|chat|session|search)|(?:a\s+)?(?:recap|summary)\s+(?:of\s+)?(?:our|this|the)?\s*(?:conversation|chat|session|search)?|where\s+(?:were|are)\s+we|what\s+(?:was|am)\s+i\s+looking\s+(?:at|for)|remind\s+me\s+(?:what|where|which)|what\s+have\s+i\s+(?:searched|asked|seen)|catch\s+me\s+up|what\s+do\s+you\s+remember|what\s+(?:did\s+i|have\s+i)\s+(?:say|said|tell\s+you|told\s+you))\b/i;
+  /\b(?:what\s+(?:did|have)\s+we\s+(?:talk(?:ed)?\s+about|discuss(?:ed)?|cover(?:ed)?|look(?:ed)?\s+at)|what\s+was\s+(?:the|our|my)\s+(?:last|previous|earlier)\s+(?:conversation|chat|session|search)|(?:the\s+)?(?:last|previous|earlier)\s+(?:conversation|chat|session)|conversation\s+history|chat\s+history|what\s+did\s+we\s+(?:say|do)\s+last\s+time|summari[sz]e\s+(?:our|this|the)\s+(?:conversation|chat|session|search)|(?:a\s+)?(?:recap|summary)\s+(?:of\s+)?(?:our|this|the)?\s*(?:conversation|chat|session|search)?|where\s+(?:were|are)\s+we|what\s+(?:was|am)\s+i\s+looking\s+(?:at|for)|remind\s+me\s+(?:what|where|which)|what\s+have\s+i\s+(?:searched|asked|seen)|catch\s+me\s+up|what\s+do\s+you\s+remember|what\s+(?:did\s+i|have\s+i)\s+(?:say|said|tell\s+you|told\s+you))\b/i;
 
 export const RESUME_PATTERN =
   /\b(?:pick\s+up\s+where\s+(?:we|i)\s+left\s+off|continue\s+(?:from\s+)?(?:last\s+time|where\s+we\s+(?:left\s+off|were))|resume|same\s+(?:search\s+)?as\s+last\s+time|what\s+i\s+was\s+looking\s+at\s+last\s+time|(?:go\s+)?back\s+to\s+my\s+(?:last|previous|earlier)\s+search|my\s+(?:last|previous)\s+search)\b/i;

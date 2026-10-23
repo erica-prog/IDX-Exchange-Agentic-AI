@@ -1,6 +1,7 @@
 // The single entry point for a conversation turn: classify, dispatch, remember.
 
-import { getActiveListingsByIds, getListingDetails, getListingsAsOf, type ActiveListing, type ListingDetails } from "../data/listings.js";
+import { getActiveListingsByIds, getListingDetails, getListingsAsOf, type ActiveListing, type CityListingCount, type ListingDetails } from "../data/listings.js";
+import type { PropertyFilters } from "../nlu/property-filters.js";
 import { getComps, getMarketStats, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { narrateIfEnabled } from "../llm/narrative.js";
@@ -43,6 +44,8 @@ import { classify } from "./router.js";
 
 export interface OrchestratorDeps {
   search?: SearchFn;
+  /** Cities with matching listings, for "which cities have homes under $3M?". */
+  cities?: (filters: Partial<PropertyFilters>, limit?: number) => Promise<CityListingCount[]>;
   semantic?: SemanticFn;
   market?: MarketDeps;
   recommendation?: RecommendationDeps;
@@ -56,6 +59,8 @@ export interface OrchestratorDeps {
 
 export interface TurnResult {
   reply: string;
+  /** A one-time introduction for a brand-new conversation; shown before the reply. */
+  welcome?: string;
   interpretation: Interpretation;
   session: UserSession;
   agent: string;
@@ -63,8 +68,10 @@ export interface TurnResult {
 
 type Outcome = { reply: AgentReply; agent: string };
 
-const SMALLTALK_REPLY =
-  'Hi! I can find homes for sale in California, describe the market in any city, or show recent sales. Try "homes in Pasadena under $1M" or "how\'s the market in San Diego?"';
+export const WELCOME =
+  "Hi! I'm AI IDXExchange, your real estate assistant. I can help you find homes, explore recent sales, and understand local market data. Ask naturally, for example \"Find three-bedroom homes in Irvine under $1.2 million\" or \"How's the market in San Diego?\" Type help anytime for examples.";
+
+const SMALLTALK_REPLY = `${WELCOME}`;
 
 function blank(interp: Interpretation): Interpretation {
   return { ...interp, filters: {}, noMaxPrice: false, monthlyBudget: null, unknownCity: undefined, unsupported: undefined };
@@ -75,7 +82,7 @@ function plain(reply: string, summary: string, extra: Partial<AgentReply> = {}):
 }
 
 function searchOptions(deps: OrchestratorDeps, extra: { page?: number; notes?: string[] } = {}) {
-  return { search: deps.search, asOf: deps.asOf, ...extra };
+  return { search: deps.search, asOf: deps.asOf, cities: deps.cities, ...extra };
 }
 
 function listingsFocus(session: UserSession): Focus | undefined {
@@ -100,7 +107,7 @@ async function rerun(session: UserSession, interp: Interpretation, deps: Orchest
   }
   if (focus?.kind === "listings" && focus.mode && focus.mode !== "search") {
     const again: Interpretation = { ...blank(interp), intent: "hybrid", description: focus.description ?? focus.query, filters: currentFilters(session) };
-    const reply = await semanticAgent(session, again, { semantic: deps.semantic, ...(focus.seedId ? { seedId: focus.seedId } : {}) });
+    const reply = await semanticAgent(session, again, { semantic: deps.semantic, asOf: deps.asOf, ...(focus.seedId ? { seedId: focus.seedId } : {}) });
     return notes.length ? { ...reply, reply: `${notes.join(". ")}.\n\n${reply.reply}` } : reply;
   }
   return propertySearchAgent(session, blank(interp), searchOptions(deps, { page: 1, notes }));
@@ -121,7 +128,7 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
     }
     if (focus.mode && focus.mode !== "search") {
       const again: Interpretation = { ...blank(interp), intent: focus.mode === "hybrid" ? "hybrid" : "describe", description: focus.description ?? focus.query, filters: focus.filters ?? {} };
-      return { reply: await semanticAgent(session, again, { semantic: deps.semantic, page, ...(focus.seedId ? { seedId: focus.seedId, seedLabel: focus.query } : {}) }), agent: "semantic-search" };
+      return { reply: await semanticAgent(session, again, { semantic: deps.semantic, asOf: deps.asOf, page, ...(focus.seedId ? { seedId: focus.seedId, seedLabel: focus.query } : {}) }), agent: "semantic-search" };
     }
     return { reply: await propertySearchAgent(session, blank(interp), searchOptions(deps, { page })), agent: "property-search" };
   }
@@ -167,13 +174,13 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
   const reference = interp.reference!;
   if (session.discourse.pendingQuestion?.slot === "listing") return handleNegotiate(session, interp, deps);
   const target = await resolveTarget(session, interp, deps);
-  if ("ask" in target) return { reply: plain(target.ask, "unresolved reference"), agent: "orchestrator" };
-  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "ambiguous reference"), agent: "orchestrator" };
+  if ("ask" in target) return { reply: plain(target.ask, "I couldn't tell which listing you meant"), agent: "orchestrator" };
+  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which listing you meant"), agent: "orchestrator" };
   const { listing, position } = target;
   if (reference.wantsSimilar) {
     const label = `${listing.address}, ${listing.city}`;
     const again: Interpretation = { ...blank(interp), intent: "describe", description: label };
-    const reply = await semanticAgent(session, again, { semantic: deps.semantic, seedId: listing.listingId, seedLabel: label });
+    const reply = await semanticAgent(session, again, { semantic: deps.semantic, asOf: deps.asOf, seedId: listing.listingId, seedLabel: label });
     return { reply: { ...reply, referencedId: listing.listingId }, agent: "semantic-search" };
   }
   const details = await (deps.details ?? getListingDetails)(listing.listingId);
@@ -193,8 +200,8 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
 
 async function handleNegotiate(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
   const target = await resolveTarget(session, interp, deps);
-  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "ambiguous reference"), agent: "orchestrator" };
-  if ("ask" in target) return { reply: plain(target.ask, "asked which listing", { pendingQuestion: "listing" }), agent: "orchestrator" };
+  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which listing you meant"), agent: "orchestrator" };
+  if ("ask" in target) return { reply: plain(target.ask, "asked which listing to check", { pendingQuestion: "listing" }), agent: "orchestrator" };
   const { listing } = target;
   const details = (await (deps.details ?? getListingDetails)(listing.listingId)) ?? { ...listing, remarks: null, yearBuilt: null };
   const dataThrough = await (deps.market?.dataThrough ?? getSoldDataThrough)();
@@ -300,7 +307,7 @@ async function handleRefine(session: UserSession, interp: Interpretation, deps: 
   }
   if (focus?.mode && focus.mode !== "search") {
     const again: Interpretation = { ...blank(interp), intent: "hybrid", description: focus.description ?? focus.query, filters: currentFilters(merged) };
-    const reply = await semanticAgent(merged, again, { semantic: deps.semantic });
+    const reply = await semanticAgent(merged, again, { semantic: deps.semantic, asOf: deps.asOf });
     const prefix = notes.length ? `${notes.map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(". ")}.\n\n` : "";
     return { reply: { ...reply, reply: `${prefix}${reply.reply}`, sessionChanges: { ...applied.changes, ...reply.sessionChanges } }, agent: "semantic-search" };
   }
@@ -397,7 +404,7 @@ async function handleResume(session: UserSession, interp: Interpretation, deps: 
   const restored: UserSession = { ...session, ...prior.filters, budgetAsked: true, typeAsked: true };
   if (prior.description) {
     const again: Interpretation = { ...blank(interp), intent: Object.keys(prior.filters).length ? "hybrid" : "describe", description: prior.description, filters: prior.filters };
-    const reply = await semanticAgent(restored, again, { semantic: deps.semantic });
+    const reply = await semanticAgent(restored, again, { semantic: deps.semantic, asOf: deps.asOf });
     return { reply: { ...reply, reply: `${note}.\n\n${reply.reply}`, sessionChanges: { ...prior.filters, ...reply.sessionChanges } }, agent: "semantic-search" };
   }
   if (!Object.keys(prior.filters).length) return { reply: plain(`${note}, but there were no filters to restore. Tell me a city or a budget.`, "nothing to restore"), agent: "memory" };
@@ -474,7 +481,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       const listingIntent: Interpretation = { ...interp, intent: interp.description ? (hasFilters(interp.filters) ? "hybrid" : "describe") : "search" };
       const marketIntent: Interpretation = { ...interp, intent: interp.secondary === "comps" ? "comps" : "market" };
       const [listings, market] = await Promise.all([
-        listingIntent.intent === "search" ? propertySearchAgent({ ...session, budgetAsked: true }, listingIntent, searchOptions(deps)) : semanticAgent(session, listingIntent, { semantic: deps.semantic }),
+        listingIntent.intent === "search" ? propertySearchAgent({ ...session, budgetAsked: true }, listingIntent, searchOptions(deps)) : semanticAgent(session, listingIntent, { semantic: deps.semantic, asOf: deps.asOf }),
         marketAgent(session, marketIntent, deps.market),
       ]);
       return {
@@ -514,7 +521,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
           ? `I don't know "${interp.unknownCity.raw}". Did you mean ${interp.unknownCity.suggestions.join(" or ")}?`
           : `I don't have data for "${interp.unknownCity.raw}".`
         : "I'm not sure how to help with that.";
-      return { reply: plain(`${hint} I can find homes ("condos in Irvine under $1M"), describe a market ("how's the market in Pasadena?"), or show recent sales. Say "help" for more.`, "fallback"), agent: "orchestrator" };
+      return { reply: plain(`${hint} I can find homes ("condos in Irvine under $1M"), describe a market ("how's the market in Pasadena?"), or show recent sales. Say "help" for more.`, "I didn't understand that one"), agent: "orchestrator" };
     }
   }
 }
@@ -543,11 +550,13 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
   } catch (error) {
     ok = false;
     console.error("orchestrate:", error);
-    outcome = { reply: plain("Sorry, I hit an issue with that one. Please try again in a moment.", "error"), agent: "error" };
+    outcome = { reply: plain("Sorry, I hit an issue with that one. Please try again in a moment.", "something went wrong on my side"), agent: "error" };
   }
 
   const { reply, agent } = outcome;
   const hint = ["smalltalk", "help", "unknown", "continue"].includes(interp.intent) && !interp.confirmation ? priorHint(session) : null;
+  // A new conversation gets one short introduction, on its first reply only.
+  const welcome = session.conversationStep === 0 && !session.discourse.prior.length && !["help", "smalltalk"].includes(interp.intent) ? WELCOME : null;
   const previousFocus = session.discourse.focus;
   const changesFocus = reply.focus != null && JSON.stringify(reply.focus) !== JSON.stringify(previousFocus);
   const discourseFromReply = (reply.sessionChanges?.discourse as UserSession["discourse"] | undefined) ?? session.discourse;
@@ -564,8 +573,9 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
           ? { slot: reply.pendingQuestion, askedTurn: step }
           : undefined,
     pendingConfirmation: keepsConfirmation ? reply.confirm : undefined,
-    lastReferencedId: reply.referencedId ?? (reply.focus?.kind === "listings" ? undefined : discourseFromReply.lastReferencedId),
-    lastReferencedCity: reply.referencedId ? reply.referencedCity ?? discourseFromReply.lastReferencedCity : reply.focus?.kind === "listings" ? undefined : discourseFromReply.lastReferencedCity,
+    // An opened listing stops being "the subject" as soon as a new list or snapshot takes the focus.
+    lastReferencedId: reply.referencedId ?? (reply.focus ? undefined : discourseFromReply.lastReferencedId),
+    lastReferencedCity: reply.referencedId ? reply.referencedCity ?? discourseFromReply.lastReferencedCity : reply.focus ? undefined : discourseFromReply.lastReferencedCity,
     lastListings: reply.focus?.kind === "listings" ? reply.focus : discourseFromReply.lastListings,
     provenance: reply.provenance.length ? reply.provenance : discourseFromReply.provenance,
     history: changesFocus && previousFocus && !reply.sessionChanges?.discourse ? pushHistory(session.discourse, currentFilters(session)) : discourseFromReply.history,
@@ -588,7 +598,8 @@ export async function orchestrate(userId: string, message: string, deps: Orchest
     ok,
     ...(narrated.usage ? { llm: narrated.usage } : {}),
   });
-  return { reply: hint ? `${narrated.text}\n\n${hint}` : narrated.text, interpretation: interp, session: final, agent };
+  const text = [narrated.text, hint].filter(Boolean).join("\n\n");
+  return { reply: text, ...(welcome ? { welcome } : {}), interpretation: interp, session: final, agent };
 }
 
 export type { Focus };

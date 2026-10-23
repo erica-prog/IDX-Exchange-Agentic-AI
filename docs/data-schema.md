@@ -42,6 +42,20 @@ cabins, 3 manufactured homes, 1 townhouse.
 
 74,000 sales, March 31 to August 14, 2026, across 906 cities.
 
+## Freshness, and what the labels mean
+
+The local dumps are **historical snapshots**: active listings as refreshed on
+2026-04-28 (`up_date`), closed sales through 2026-08-14. Every listing reply
+ends with "listings were active as of <date> (a snapshot, so availability
+may have changed)" and every market reply with "historical data through
+<date>". Statistics are described as what they are: "average sale prices
+were up 2.8%" (the sales-weighted average of homes that sold in complete
+months, not appreciation of any one home); price per sq ft is the average
+over sales of close price over living area; sale-to-list uses the final list
+price; days on market counts listing to accepted contract; the month table
+marks partial months and months with too few sales as excluded from the
+trend; the market verdict rule is printed under "why?".
+
 ## Quirks the code accounts for
 
 - **Future-dated sales.** Four rows have `CloseDate` up to 2072. Every query

@@ -38,7 +38,18 @@ export function looksLikeSearch(text: string): boolean {
 }
 
 /** Verbs only: "find", "show me", "looking for". Nouns such as "condos" do not count. */
-export const SEARCH_ACTION = /\b(?:find|show|search|looking\s+for|look\s+for|browse|for\s+sale|get\s+me|list|pull\s+up)\b/i;
+export const SEARCH_ACTION = /\b(?:find|show|search|looking\s+for|look\s+for|browse|for\s+sale|get\s+me|list|pull\s+up|check|try|switch\s+to|instead)\b/i;
+
+/** "which cities have homes under $3M": discovery across cities rather than a search in one. */
+export const CITY_DISCOVERY = /\b(?:which|what)\s+(?:california\s+)?(?:cities|towns|areas|places)\b|\bwhere\s+(?:can|could)\s+i\s+(?:find|get|buy|afford)\b|\bwhere\s+(?:are|is)\s+there\b/i;
+
+/** Feature words a user asks for that a listing's description can confirm or fail to confirm. */
+export const FEATURE_TERMS = ["backyard", "yard", "pool", "garage", "view", "views", "garden", "office", "adu", "fireplace", "trees", "pines", "ocean", "lake", "mountain", "mountains", "quiet", "acre", "acres", "workshop", "rv", "spa", "patio", "deck", "basement", "loft", "kitchen", "solar", "gated", "guest", "studio", "beach", "creek", "river", "cul-de-sac", "corner"];
+
+export function requestedFeatures(description: string): string[] {
+  const words: string[] = description.toLowerCase().match(/[a-z][a-z-]*/g) ?? [];
+  return FEATURE_TERMS.filter((t) => words.includes(t));
+}
 
 /**
  * The part of the message worth embedding: the request minus the opener.

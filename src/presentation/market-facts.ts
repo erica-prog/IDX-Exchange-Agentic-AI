@@ -19,7 +19,7 @@ function salesWord(n: number): string {
 function provenanceLine(c: CityFacts, facts: MarketFacts): string {
   const segment = facts.segmentLabel ? ` ${facts.segmentLabel}` : "";
   const window = facts.window.explicit ? ` in ${facts.window.label}` : "";
-  return `Based on ${c.n.toLocaleString("en-US")} closed residential${segment} ${salesWord(c.n)} (sale prices, not asking prices)${dateRange(c.first, c.last)}${window}; data through ${formatDate(facts.window.dataThrough, true)}.`;
+  return `Based on ${c.n.toLocaleString("en-US")} closed residential${segment} ${salesWord(c.n)} (sale prices, not asking prices)${dateRange(c.first, c.last)}${window}; historical data through ${formatDate(facts.window.dataThrough, true)}.`;
 }
 
 function days(v: number | null): string {
@@ -181,10 +181,20 @@ function caution(c: CityFacts, id: MetricId): string | null {
   return c.n < min && c.n > 0 ? `(only ${c.n} ${salesWord(c.n)}, so treat ${METRICS[id].label} as a rough guide)` : null;
 }
 
-function monthTable(c: CityFacts): string[] {
+function monthTable(c: CityFacts, dataThrough: string): string[] {
   const rows = c.months.filter((m) => m.soldCount > 0 && m.avgPrice != null);
   if (rows.length < 2) return [];
-  return ["*Month by month*", ...rows.map((m) => `${monthLabel(m.month)}: ${money(m.avgPrice!)} avg, ${m.soldCount} ${salesWord(m.soldCount)}${m.avgDom != null ? `, ${Math.round(m.avgDom)} days` : ""}`)];
+  const throughMonth = dataThrough.slice(0, 7);
+  const partial = Number(dataThrough.slice(8, 10)) < 28;
+  const counts = rows.map((m) => m.soldCount).sort((a, b) => a - b);
+  const typical = counts[Math.floor(counts.length / 2)] ?? 0;
+  return [
+    "*Month by month* (average sale price; months marked are excluded from the trend)",
+    ...rows.map((m) => {
+      const flag = m.month === throughMonth && partial ? " (partial month)" : m.soldCount < typical * 0.25 ? " (too few sales)" : "";
+      return `${monthLabel(m.month)}: ${money(m.avgPrice!)} avg, ${m.soldCount} ${salesWord(m.soldCount)}${m.avgDom != null ? `, ${Math.round(m.avgDom)} days` : ""}${flag}`;
+    }),
+  ];
 }
 
 function nextQuestion(facts: MarketFacts, c: CityFacts): string {
@@ -230,7 +240,7 @@ export function renderSnapshot(facts: MarketFacts): string {
   const lines = [heading, provenanceLine(c, facts), "", [...sentences, ...cautions].join(" ")];
   if (note) lines.push("", note);
   if (facts.depth === "analysis") {
-    const table = monthTable(c);
+    const table = monthTable(c, facts.window.dataThrough);
     if (table.length) lines.push("", ...table);
   }
   if (c.n < LOW_VOLUME_SALES) {
@@ -343,7 +353,9 @@ export function provenanceFromFacts(facts: MarketFacts): string[] {
     lines.push(`Closed residential sales in california_sold for ${c.city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}${c.first ? `, ${c.first} to ${c.last}` : ""} (${c.n.toLocaleString("en-US")} sales).`);
   }
   if (facts.ranking) lines.push(`Cities ranked by ${METRICS[facts.ranking.by].label}, ${facts.ranking.order === "asc" ? "lowest" : "highest"} first, requiring at least ${facts.ranking.minSales} sales each.`);
-  lines.push(`Window: ${facts.window.start} to ${facts.window.end}; the data ends ${facts.window.dataThrough}, so windows are measured back from that date, not from today.`);
+  lines.push(`Window: ${facts.window.start} to ${facts.window.end}; the data is a historical snapshot ending ${facts.window.dataThrough}, so windows are measured back from that date, not from today.`);
+  lines.push("Verdict rule: seller's market when sale-to-list is at least 101%, or at least 100% with homes under contract in under 20 days; buyer-friendly when sale-to-list is under 98% or days on market exceed 45; otherwise balanced. Fewer than 10 sales gives no verdict.");
+  lines.push("Price per sq ft is the average over sales of each sale's close price divided by its living area (sales with no living area excluded). Sale-to-list uses the final list price. Days on market counts listing to accepted contract.");
   const used = facts.requestedMetrics.length ? facts.requestedMetrics : (["median_price", "ppsf", "dom", "sale_to_list", "trend"] as MetricId[]);
   for (const id of used) lines.push(`${METRICS[id].label}: ${METRICS[id].definition}`);
   if (facts.kind === "types") lines.push("Each property type is aggregated separately (PropertySubType); the combined line mixes them all.");

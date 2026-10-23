@@ -114,7 +114,7 @@ describe("answer-first property search (D5-B)", () => {
     const shown = await orchestrate("u", "show me", h);
     assert.deepEqual(h.searches[0]?.filters, { city: "Irvine" });
     assert.match(shown.reply, /Here's what I found for homes in Irvine \(asking prices\)/);
-    assert.match(shown.reply, /Source: active MLS listings \(rets_property\), asking prices, feed updated Apr 28, 2026/);
+    assert.match(shown.reply, /Source: MLS listing feed, asking prices; listings were active as of Apr 28, 2026/);
   });
 
   test("IDX-CNV-002 the handbook conversation accumulates filters across three turns and never re-asks the city", async () => {
@@ -125,7 +125,7 @@ describe("answer-first property search (D5-B)", () => {
     assert.match(second.reply, /Any minimum number of bedrooms\? Or say "more"/);
     const third = await orchestrate("u", "Single family with at least 3 beds", h);
     assert.deepEqual(h.searches[1]?.filters, { city: "Irvine", maxPrice: 1_200_000, beds: 3, type: "SingleFamilyResidence" });
-    assert.match(third.reply, /single family in Irvine, under \$1,200,000, 3\+ beds/);
+    assert.match(third.reply, /single family in Irvine, up to \$1,200,000, 3\+ beds/);
     assert.equal(third.session.conversationStep, 3);
     assert.ok(!third.reply.includes("Which city"));
   });
@@ -189,7 +189,7 @@ describe("answer-first property search (D5-B)", () => {
       resultsFor: (filters) => (filters.pool ? [] : [listing(1, { city: "Irvine" })]),
     });
     const turn = await orchestrate("u", "homes in Irvine with a pool under 2m", h);
-    assert.match(turn.reply, /Nothing matched homes in Irvine, under \$2,000,000, with a pool exactly/);
+    assert.match(turn.reply, /Nothing matched homes in Irvine, up to \$2,000,000, with a pool exactly/);
     assert.match(turn.reply, /without requiring a pool/);
     assert.ok(h.searches.length >= 2);
   });
@@ -387,10 +387,10 @@ describe("follow-up language", () => {
     const recap = await orchestrate("u", "what did we talk about?", h);
     assert.match(recap.reply, /\*This conversation\*/);
     assert.match(recap.reply, /condos in Glendale under 900k/);
-    assert.match(recap.reply, /Current search: condo in Glendale, under \$900,000/);
+    assert.match(recap.reply, /Current search: condo in Glendale, up to \$900,000/);
     t += 3 * 60 * 60 * 1000; // the conversation expires
     const hello = await orchestrate("u", "hi", h);
-    assert.match(hello.reply, /Last time \(.*condo in Glendale, under \$900,000 \(5 listings shown\)\)\. Say "pick up where we left off"/);
+    assert.match(hello.reply, /Last time \(.*condo in Glendale, up to \$900,000 \(5 listings shown\)\)\. Say "pick up where we left off"/);
     const resumed = await orchestrate("u", "pick up where we left off", h);
     assert.match(resumed.reply, /Picking up where we left off/);
     assert.deepEqual(h.searches.at(-1)?.filters, { city: "Glendale", maxPrice: 900_000, type: "Condominium" });
@@ -451,6 +451,6 @@ describe("follow-up language", () => {
     const turn = await orchestrate("u", "a cozy craftsman in Irvine under $1.5M", h);
     assert.equal(turn.interpretation.intent, "hybrid");
     assert.deepEqual(h.semantics[0]?.options?.filters, { city: "Irvine", maxPrice: 1_500_000 });
-    assert.match(turn.reply, /among homes in Irvine, under \$1,500,000/);
+    assert.match(turn.reply, /among homes in Irvine, up to \$1,500,000/);
   });
 });

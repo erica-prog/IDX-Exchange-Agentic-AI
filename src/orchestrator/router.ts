@@ -23,7 +23,7 @@ import {
   RESUME_PATTERN,
   YES_PATTERN,
 } from "../nlu/commands.js";
-import { extractDescription, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
+import { CITY_DISCOVERY, extractDescription, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
 import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
@@ -39,7 +39,7 @@ export interface RouterContext {
 
 export const LLM_FALLBACK_THRESHOLD = 0.6;
 
-const HARD_FILTERS = ["city", "minPrice", "maxPrice", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+const HARD_FILTERS = ["city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
 
 const NOT_A_PLACE = /\b(?:what|who|when|where|why|how|tell|joke|weather|time|thanks|please|can|could|would|should|do|does|is|are|hmm|umm|uh|well)\b/i;
 
@@ -160,8 +160,15 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...base, intent: "search", confidence: 0.9, answersQuestion: slot, declinedQuestion: true, reasoning: `declined the ${slot} question` };
   }
 
-  const rememberedCity = session.discourse.lastReferencedCity ?? focus?.city ?? session.city ?? undefined;
-  const deixis = resolveDeixis(text, rememberedCity);
+  // Which city "there" means: the listing the user just opened, else the current focus, else the search city.
+  // A market focus outranks an older opened listing, so "the full analysis" stays with the market just discussed.
+  const rememberedCity =
+    focus?.kind === "market" || focus?.kind === "comps"
+      ? focus.city ?? session.discourse.lastReferencedCity ?? session.city ?? undefined
+      : session.discourse.lastReferencedCity ?? focus?.city ?? session.city ?? undefined;
+  // An explicitly named city always wins over "there" ("how is the market there in Malibu?").
+  const namesCity = findCityMentions(text, knownCities).length > 0;
+  const deixis = namesCity ? { text, resolved: false } : resolveDeixis(text, rememberedCity);
   const resolvedText = deixis.text;
   const parsed = await parsePropertyQuery(resolvedText);
   const cityInfo = canonicalCity(parsed.city, resolvedText, knownCities);
@@ -182,6 +189,12 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     ...(unsupported.length ? { unsupported } : {}),
   };
   if (cityInfo.unknown) interp.unknownCity = { raw: cityInfo.unknown, suggestions: suggestCities(cityInfo.unknown, knownCities) };
+
+  if (CITY_DISCOVERY.test(resolvedText) && !MARKET_PATTERN.test(resolvedText) && !COMPS_PATTERN.test(resolvedText) && (hasFilters(filters) || looksLikeSearch(resolvedText))) {
+    const { city: _named, ...rest } = filters;
+    void _named;
+    return { ...interp, intent: "search", confidence: 0.85, discoverCities: true, filters: rest, unknownCity: undefined, reasoning: "asks which cities have matching homes" };
+  }
 
   if ((reference?.wantsSimilar || RECOMMEND_PATTERN.test(resolvedText)) && !NEGOTIATE_PATTERN.test(resolvedText)) {
     const target = reference?.wantsSimilar ? reference : parseEmbeddedReference(resolvedText);
@@ -216,7 +229,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (answered) interp.answersQuestion = answered;
 
   // A city-only reply to a market question stays a market question.
-  const onlyCity = filters.city && Object.keys(filters).length === 1 && !parsed.noMaxPrice;
+  const onlyCity = filters.city && Object.keys(filters).filter((k) => k !== "maxPriceExclusive").length === 1 && !parsed.noMaxPrice;
   if (onlyCity && !searchVerb && !description && session.discourse.lastIntent === "market" && (slot === "city" || slot === "confirm_city" || focus?.kind === "market")) {
     interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
     return { ...interp, intent: "market", confidence: 0.85, reasoning: "city reply to a market question" };
@@ -269,7 +282,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
 
   if (description) {
     interp.description = description;
-    const hard = HARD_FILTERS.some((f) => f !== "view" && filters[f] != null);
+    const hard = HARD_FILTERS.some((f) => f !== "view" && f !== "maxPriceExclusive" && filters[f] != null);
     return {
       ...interp,
       intent: hard ? "hybrid" : "describe",
@@ -280,8 +293,9 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
 
   if (hasFilters(filters) || parsed.noMaxPrice || parsed.monthlyBudget != null) {
     const action = SEARCH_ACTION.test(resolvedText);
-    if (focus?.kind === "listings" && !action && !answered) {
-      return { ...interp, intent: "refine", confidence: 0.8, reasoning: "new constraint for the shown results" };
+    const newCity = filters.city && focus?.kind === "listings" && focus.city && filters.city !== focus.city;
+    if (focus?.kind === "listings" && !action && !answered && !(newCity && Object.keys(filters).length > 1)) {
+      return { ...interp, intent: "refine", confidence: 0.8, reasoning: newCity ? "same search in another city" : "new constraint for the shown results" };
     }
     if (focus?.kind === "market" && onlyCity && !action) {
       interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);

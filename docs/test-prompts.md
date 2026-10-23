@@ -118,6 +118,23 @@ Run these in order; each one shows a standard the handbook does not cover.
 | F11 | `cheaper` (on a recommendation list) | "Capped the price at $X" and a re-recommendation within it. |
 | F12 | `npm run eval:recommend` | Agreement for both profiles against the 20 pairwise judgments (0.95 / 0.95 on the sample). |
 
+## G. Review validation conversations (2026-10-23)
+
+| # | Conversation | Expect |
+| --- | --- | --- |
+| G1 | `how's the market in Los Angeles?` → `How is the market there in Malibu?` | The Malibu snapshot, no reset needed. |
+| G2 | `price per sq ft in San Diego` → `give me the full analysis` | San Diego, not an earlier search city. |
+| G3 | `homes in Mountain House under 2m` → `#1` → `price per sq ft in San Diego` → `give me the full analysis` → `show me more homes there` | San Diego for both market turns; the last turn searches San Diego, Mountain House filters untouched. |
+| G4 | `3 bed homes in Irvine with a big backyard under 2m` → `homes in San Francisco with a big backyard` | The description is re-run for San Francisco with "Irvine" removed. |
+| G5 | any detailed search → `Which cities in California have homes that are less than $3M?` | A city list with counts and asking ranges; the old city is not reused. |
+| G6 | `can I offer less?` → `yes, please` | The comparable sales. |
+| G7 | `What was the last conversation?` and `What did we talk about?` | Both recap; no "fallback" labels. |
+| G8 | `homes in Malibu less than $3M` | "below $3,000,000 (strictly less)"; the $3,000,000 listing appears only as a named relaxation. |
+| G9 | `reset` → `yes` | No stale confirmation runs. |
+| G10 | two `--user` IDs | No shared state. |
+| G11 | first message of a new chat | The welcome once; `How do I get started?` is help. |
+| G12 | `more` → `#2` → new search → `#2` | The second card of the list currently shown. |
+
 ## D. Safety and operations
 
 | # | Check | Expect |

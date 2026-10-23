@@ -29,11 +29,11 @@ describe("OpenClaw skill entry point over WhatsApp-style turns (needs MySQL)", (
       const first = run("Find homes in Los Angeles");
       assert.match(first, /What price range should I search in Los Angeles\?/);
       const second = run("Under $1.2M");
-      assert.match(second, /homes in Los Angeles, under \$1,200,000 \(asking prices\)/);
+      assert.match(second, /homes in Los Angeles, up to \$1,200,000 \(asking prices\)/);
       assert.match(second, /\*.+, Los Angeles\*/);
-      assert.match(second, /Source: active MLS listings \(rets_property\), asking prices, feed updated/);
+      assert.match(second, /Source: MLS listing feed, asking prices; listings were active as of/);
       const third = run("Single family with at least 3 beds");
-      assert.match(third, /single family in Los Angeles, under \$1,200,000, 3\+ beds/);
+      assert.match(third, /single family in Los Angeles, up to \$1,200,000, 3\+ beds/);
       assert.match(third, /\d+ photos/);
       const confirm = run("how's the market there?");
       assert.match(confirm, /Do you mean Los Angeles, where we've been searching\?/);

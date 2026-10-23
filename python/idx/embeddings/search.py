@@ -205,6 +205,7 @@ def search(
     top_k: int = 5,
     use_mmr: bool = True,
     template: bool = False,
+    terms: list[str] | None = None,
 ) -> dict:
     exclude = exclude or set()
     allowed = candidate_ids(filters or {})
@@ -248,7 +249,12 @@ def search(
     listing_by_id = dict(zip(ids, listing_scores.tolist()))
     results = []
     for lid, score in ranked:
-        results.append({"listing_id": lid, "score": round(score, 4), "listing_score": round(listing_by_id[lid], 4), "why": why_by_id.get(lid)})
+        row = {"listing_id": lid, "score": round(score, 4), "listing_score": round(listing_by_id[lid], 4), "why": why_by_id.get(lid)}
+        if terms:
+            # Which requested feature words the listing's own description mentions (sentences are indexed per listing).
+            text_blob = " ".join(index.sentence_texts[i] for i in index.sentences_for(lid)).lower()
+            row["matched_terms"] = [t for t in terms if t.lower() in text_blob]
+        results.append(row)
     return {"model": index.model, "indexed": len(index.listing_ids), "candidates": len(ids), "results": results}
 
 
@@ -261,6 +267,7 @@ def main() -> int:
     parser.add_argument("--exclude", help="comma-separated listing IDs to skip")
     parser.add_argument("--no-mmr", action="store_true")
     parser.add_argument("--template", action="store_true", help="phrase the query like a listing when filters exist")
+    parser.add_argument("--terms", help="comma-separated feature words to confirm in each description")
     args = parser.parse_args()
     if not args.query and not args.seed:
         parser.error("--query or --seed is required")
@@ -272,7 +279,8 @@ def main() -> int:
 
     filters = json.loads(args.filters) if args.filters else None
     exclude = {x.strip() for x in args.exclude.split(",") if x.strip()} if args.exclude else set()
-    result = search(index, args.query, seed=args.seed, filters=filters, exclude=exclude, top_k=max(1, min(50, args.top_k)), use_mmr=not args.no_mmr, template=args.template)
+    terms = [t.strip() for t in args.terms.split(",") if t.strip()] if args.terms else None
+    result = search(index, args.query, seed=args.seed, filters=filters, exclude=exclude, top_k=max(1, min(50, args.top_k)), use_mmr=not args.no_mmr, template=args.template, terms=terms)
     json.dump(result, sys.stdout)
     sys.stdout.write("\n")
     return 0

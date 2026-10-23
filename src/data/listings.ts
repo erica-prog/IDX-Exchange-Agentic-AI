@@ -88,7 +88,7 @@ export function buildActiveListingsQuery(
     params.push(filters.minPrice);
   }
   if (filters.maxPrice) {
-    sql += " AND L_SystemPrice <= ?";
+    sql += filters.maxPriceExclusive ? " AND L_SystemPrice < ?" : " AND L_SystemPrice <= ?";
     params.push(filters.maxPrice);
   }
   if (filters.beds) {
@@ -254,4 +254,28 @@ export async function getListingDetails(listingId: string): Promise<ListingDetai
     remarks: typeof row.L_Remarks === "string" && row.L_Remarks.trim() ? row.L_Remarks.trim() : null,
     yearBuilt: toNumberOrNull(row.YearBuilt),
   };
+}
+
+export interface CityListingCount {
+  city: string;
+  count: number;
+  minPrice: number;
+  maxPrice: number;
+}
+
+/** Cities that have active listings matching the filters, busiest first ("which cities have homes under $3M?"). */
+export function buildCityDiscoveryQuery(filters: Partial<PropertyFilters>, limit = 10): BuiltQuery {
+  const { sql: base, params } = buildActiveListingsQuery({ ...filters, city: null }, { page: 1, limit: MAX_PAGE_SIZE });
+  // Reuse the WHERE clause of the listing query; swap the projection and the paging.
+  const where = base.slice(base.indexOf("WHERE"), base.indexOf(" ORDER BY"));
+  const sql = `SELECT L_City AS city, COUNT(*) AS n, MIN(L_SystemPrice) AS min_price, MAX(L_SystemPrice) AS max_price
+    FROM rets_property ${where}
+    GROUP BY L_City ORDER BY n DESC, min_price ASC LIMIT ?`;
+  return { sql, params: [...params.slice(0, -2), Math.min(25, Math.max(1, limit))] };
+}
+
+export async function listCitiesWithListings(filters: Partial<PropertyFilters>, limit = 10): Promise<CityListingCount[]> {
+  const { sql, params } = buildCityDiscoveryQuery(filters, limit);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map((r) => ({ city: String(r.city), count: Number(r.n), minPrice: Number(r.min_price), maxPrice: Number(r.max_price) }));
 }

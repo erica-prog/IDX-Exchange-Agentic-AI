@@ -5,11 +5,12 @@ import { promisify } from "node:util";
 
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import { pythonBin, pythonEnv, REPO_ROOT } from "../../config/python.js";
-import { getActiveListingsByIds, type ActiveListing } from "../../data/listings.js";
+import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
 import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
-import { formatListingsForWhatsApp } from "../../presentation/property-cards.js";
+import { requestedFeatures } from "../../nlu/description.js";
+import { formatListingsForWhatsApp, listingsSourceLine } from "../../presentation/property-cards.js";
 import { describeFilters, type AgentReply } from "../property-search/agent.js";
 
 const execFileAsync = promisify(execFile);
@@ -27,6 +28,8 @@ const MAX_TOP_K = 50;
 
 export interface SemanticMatch {
   listingId: string;
+  /** Requested feature words found in the listing's description. */
+  matchedTerms?: string[];
   /** Blended relevance: half whole-listing cosine, half best-sentence cosine. */
   score: number;
   /** Whole-listing cosine alone, used as a second floor against off-topic text. */
@@ -42,6 +45,8 @@ export interface SemanticSearchOptions {
   exclude?: readonly string[];
   /** Rank by similarity to this listing instead of to the query text. */
   seedId?: string;
+  /** Feature words to confirm against each description ("backyard", "pool"). */
+  terms?: readonly string[];
   topK?: number;
 }
 
@@ -55,13 +60,14 @@ export interface SemanticSearchResult {
 export type SemanticFn = (query: string, options?: SemanticSearchOptions) => Promise<SemanticSearchResult>;
 
 export function parseSearchJson(raw: string): SemanticMatch[] {
-  const data = JSON.parse(raw) as { results?: Array<{ listing_id?: unknown; score?: unknown; listing_score?: unknown; why?: unknown }> };
+  const data = JSON.parse(raw) as { results?: Array<{ listing_id?: unknown; score?: unknown; listing_score?: unknown; why?: unknown; matched_terms?: unknown }> };
   return (data.results ?? [])
     .filter((r) => typeof r.listing_id === "string" && typeof r.score === "number")
     .map((r) => ({
       listingId: r.listing_id as string,
       score: r.score as number,
       ...(typeof r.listing_score === "number" ? { listingScore: r.listing_score } : {}),
+      ...(Array.isArray(r.matched_terms) ? { matchedTerms: (r.matched_terms as unknown[]).filter((t): t is string => typeof t === "string") } : {}),
       ...(typeof r.why === "string" && r.why ? { why: r.why } : {}),
     }));
 }
@@ -72,6 +78,7 @@ export async function findSimilarListingIds(query: string, options: SemanticSear
   else args.push("--query", query);
   if (options.exclude?.length) args.push("--exclude", options.exclude.join(","));
   if (options.filters && Object.keys(options.filters).length) args.push("--filters", JSON.stringify(options.filters));
+  if (options.terms?.length) args.push("--terms", options.terms.join(","));
   const { stdout } = await execFileAsync(pythonBin(), args, {
     cwd: REPO_ROOT,
     env: pythonEnv(),
@@ -101,7 +108,7 @@ export function formatSemanticReply(
   query: string,
   listings: ActiveListing[],
   matches: SemanticMatch[] = [],
-  options: { filters?: Partial<PropertyFilters>; page?: number; seed?: boolean } = {},
+  options: { filters?: Partial<PropertyFilters>; page?: number; seed?: boolean; terms?: readonly string[] } = {},
 ): string {
   const subject = query.length > 80 ? `${query.slice(0, 77)}...` : query;
   const scope = options.filters && Object.keys(options.filters).length ? ` among ${describeFilters(options.filters)}` : "";
@@ -112,10 +119,19 @@ export function formatSemanticReply(
   }
   const byId = new Map(matches.map((m) => [m.listingId, m]));
   const cards = listings
-    .map((listing) => {
-      const why = byId.get(listing.listingId)?.why;
-      const card = formatListingsForWhatsApp([listing]);
-      return why ? `${card}\nWhy: "${why}"` : card;
+    .map((listing, i) => {
+      const match = byId.get(listing.listingId);
+      const card = formatListingsForWhatsApp([listing], { start: i + 1 });
+      const lines = [card];
+      if (match?.why) lines.push(`Why: "${match.why}"`);
+      if (options.terms?.length && match?.matchedTerms) {
+        // A term counts as confirmed when the description mentions it (or a word containing it: "backyard" covers
+        // "yard") or when it was a hard filter the query already enforced (view, pool, garage).
+        const enforced = new Set([...(options.filters?.view ? ["view", "views"] : []), ...(options.filters?.pool ? ["pool"] : []), ...(options.filters?.garage ? ["garage"] : [])]);
+        const missing = options.terms.filter((t) => !enforced.has(t) && !match.matchedTerms!.some((m) => m.includes(t) || t.includes(m)));
+        if (missing.length) lines.push(`Not confirmed in the description: ${missing.join(", ")} (verify with the agent).`);
+      }
+      return lines.join("\n");
     })
     .join("\n\n");
   const heading = options.seed
@@ -130,6 +146,7 @@ export function formatSemanticReply(
 
 export interface SemanticAgentOptions {
   semantic?: SemanticFn;
+  asOf?: () => Promise<string | null>;
   page?: number;
   /** Rank by similarity to this listing ("more like #2"). */
   seedId?: string;
@@ -144,16 +161,21 @@ export async function semanticAgent(
 ): Promise<AgentReply> {
   const run = options.semantic ?? semanticSearch;
   const page = options.page ?? 1;
-  const description = interp.description ?? interp.resolvedText;
+  const focus = session.discourse.focus;
   const filters: Partial<PropertyFilters> = { ...(interp.intent === "hybrid" || interp.intent === "search" ? interp.filters : {}) };
   // A remembered city or budget narrows a description only when the user gave one in this search.
-  const focus = session.discourse.focus;
   if (page > 1 && focus?.filters) Object.assign(filters, focus.filters);
+  // A superseded city is replaced everywhere, including inside the descriptive text.
+  const previousCity = focus?.filters?.city ?? focus?.city;
+  const description = retargetDescription(interp.description ?? interp.resolvedText, previousCity, filters.city ?? undefined);
+  const terms = requestedFeatures(description);
   const exclude = page > 1 ? session.discourse.shownIds : options.seedId ? [options.seedId] : [];
 
-  const result = await run(description, { filters, exclude, ...(options.seedId ? { seedId: options.seedId } : {}) });
+  const result = await run(description, { filters, exclude, ...(terms.length ? { terms } : {}), ...(options.seedId ? { seedId: options.seedId } : {}) });
   const seed = Boolean(options.seedId);
-  const reply = formatSemanticReply(options.seedLabel ?? description, result.listings, result.matches, { filters, page, seed });
+  const asOf = await (options.asOf ?? getListingsAsOf)();
+  const body = formatSemanticReply(options.seedLabel ?? description, result.listings, result.matches, { filters, page, seed, terms });
+  const reply = result.listings.length ? `${body}\n\n${listingsSourceLine(asOf)}` : body;
   const provenance = [
     seed
       ? `Ranked active listings by cosine similarity between their descriptions and listing ${options.seedId}.`
@@ -184,4 +206,11 @@ export async function semanticAgent(
     pendingQuestion: null,
     sessionChanges: { ...(filters.city ? { city: filters.city } : {}), lastResults: result.listings, page },
   };
+}
+
+/** "3 bed homes in Irvine with a big backyard" asked again for San Francisco must not keep "in Irvine". */
+export function retargetDescription(description: string, fromCity: string | undefined, toCity: string | undefined): string {
+  if (!fromCity || !toCity || fromCity === toCity) return description;
+  const pattern = new RegExp(`\\b${fromCity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+  return pattern.test(description) ? description.replace(pattern, toCity) : description;
 }

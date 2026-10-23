@@ -34,7 +34,7 @@ export function resolveReference(reference: Reference, focus: Focus | undefined,
   if (reference.index != null) {
     const position = reference.index === -1 ? ordered.length : reference.index;
     const hit = ordered.find((x) => x.position === position);
-    return hit ? { kind: "one", ...hit } : { kind: "none", reason: `I only showed ${ordered.length} listings` };
+    return hit ? { kind: "one", ...hit } : { kind: "none", reason: `I only showed ${ordered.length} ${ordered.length === 1 ? "listing" : "listings"}` };
   }
 
   const word = reference.word?.toLowerCase();

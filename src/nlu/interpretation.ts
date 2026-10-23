@@ -99,6 +99,8 @@ export interface Interpretation {
   confirmation?: "yes" | "no";
   /** A pronoun was resolved to a city from a different agent's context; confirm before answering. */
   needsConfirmation?: { city: string };
+  /** "Which cities have homes under $3M?": a discovery across cities, not a search in one. */
+  discoverCities?: boolean;
   /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
   feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
   reasoning: string;

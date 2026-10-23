@@ -49,11 +49,11 @@ useSessionStore(new FileSessionStore(process.env.IDX_SESSION_DIR ?? fileURLToPat
 if (llmMode() === "on") installMarketNarrator();
 
 try {
-  const { reply, interpretation, agent } = await orchestrate(userId, message, { llm: createLlmFromEnv() });
+  const { reply, welcome, interpretation, agent } = await orchestrate(userId, message, { llm: createLlmFromEnv() });
   if (values.debug) {
     console.error(`[idx-assistant] intent=${interpretation.intent} confidence=${interpretation.confidence} source=${interpretation.source} agent=${agent} (${interpretation.reasoning})`);
   }
-  console.log(reply);
+  console.log(welcome ? `${welcome}\n\n${reply}` : reply);
 } catch (error) {
   console.error("idx-assistant error:", error);
   console.log(FALLBACK_REPLY);
