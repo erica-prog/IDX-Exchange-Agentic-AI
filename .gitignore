@@ -6,6 +6,7 @@ node_modules/
 data/embeddings/
 data/logs/
 dist/
+docs/
 coverage/
 __pycache__/
 *.pyc
