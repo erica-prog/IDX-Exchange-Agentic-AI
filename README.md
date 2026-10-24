@@ -57,17 +57,6 @@ WhatsApp -> OpenClaw gateway -> skills/idx-assistant/scripts/run.sh -> src/app/c
   -> optional narration from the facts, every number checked against them
 ```
 
-- [docs/architecture.md](docs/architecture.md): building blocks, request flow, module map.
-- [docs/conversation-design.md](docs/conversation-design.md): intents, discourse state, how "more", "#2", "cheaper", and "there" resolve.
-- [docs/market-analytics.md](docs/market-analytics.md): the metric registry, question model, windows, facts record, caveats.
-- [docs/semantic-search.md](docs/semantic-search.md): the index, hybrid ranking, relevance floors, the golden evaluation.
-- [docs/recommendation.md](docs/recommendation.md): the hybrid score, comp validation, seeds, feedback, the pairwise evaluation.
-- [docs/prompting.md](docs/prompting.md): the three prompts and how to ask the assistant.
-- [docs/data-schema.md](docs/data-schema.md): field map and the data quirks the code accounts for.
-- [docs/test-prompts.md](docs/test-prompts.md): prompts to test market analysis, embeddings, and conversation beyond the handbook.
-- [docs/decisions/](docs/decisions/): the five decisions (layout, single entry point, model use, vector storage, answer-first policy).
-- [docs/handbook-deliverables.md](docs/handbook-deliverables.md): where each training-week deliverable lives now.
-
 ## Project structure
 
 ```text
