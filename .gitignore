@@ -12,3 +12,4 @@ __pycache__/
 *.pyc
 document/
 *-openclaw-backup.tar.gz
+docs/
