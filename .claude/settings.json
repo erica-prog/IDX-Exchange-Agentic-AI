@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npm run typecheck)",
+      "Bash(npm test)",
+      "Bash(npm run test:ids)",
+      "Bash(npm run test:py)",
+      "Bash(npm run eval:semantic)",
+      "Bash(npm run eval:recommend)",
+      "Bash(npm run chat:*)",
+      "Bash(npx tsx --test:*)",
+      "Bash(npx tsx scripts/:*)",
+      "Bash(skills/idx-assistant/scripts/run.sh:*)",
+      "Bash(.claude/skills/live-conversation-check/scripts/converse.sh:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)"
+    ],
+    "ask": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git reset:*)",
+      "Bash(git rebase:*)",
+      "Bash(npm run index:embeddings)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(.sessions/**)",
+      "Read(data/logs/**)",
+      "Bash(git push --force:*)",
+      "Bash(rm -rf:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/check-test-ids.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
