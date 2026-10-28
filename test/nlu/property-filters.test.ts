@@ -3,6 +3,7 @@ import test, { describe } from "node:test";
 
 import {
   parsePropertyQuery,
+  withoutLocationPhrases,
   type ParsedPropertyQuery,
 } from "../../src/nlu/property-filters.js";
 
@@ -254,3 +255,60 @@ describe("debug brief 2026-10-23: bedroom ranges and buy vs rent", () => {
     assert.equal((await parsePropertyQuery("for rent or for sale in Irvine")).transaction, null);
   });
 });
+
+describe("sold-homes plan D14-A: lot size, year built, school district, amenity flags", () => {
+  test("IDX-NLU-020 lot size in acres or square feet is a lot minimum, never the living area", async () => {
+    assert.equal((await parsePropertyQuery("3 bed homes in Irvine on at least half an acre")).minLotSqft, 21_780);
+    assert.equal((await parsePropertyQuery("a 2-acre lot in Hemet")).minLotSqft, 87_120);
+    const both = await parsePropertyQuery("homes with a 10,000 sq ft lot and 2000 sqft");
+    assert.deepEqual([both.minLotSqft, both.sqft], [10_000, 2_000]);
+    assert.equal((await parsePropertyQuery("lot over 8000 sqft in Chico")).minLotSqft, 8_000);
+    assert.equal((await parsePropertyQuery("3 bed homes in Irvine on at least half an acre")).city, "Irvine");
+    assert.equal((await parsePropertyQuery("2000 sqft homes in Irvine")).minLotSqft, null);
+  });
+
+  test("IDX-NLU-021 year built: after, since, before, a decade, an exact year, and 'in the last N years'", async () => {
+    const year = async (text: string) => {
+      const p = await parsePropertyQuery(text);
+      return [p.minYearBuilt, p.maxYearBuilt];
+    };
+    assert.deepEqual(await year("built after 2000 in Irvine"), [2001, null]);
+    assert.deepEqual(await year("built since 1990"), [1990, null]);
+    assert.deepEqual(await year("built before 1960"), [null, 1959]);
+    assert.deepEqual(await year("built in the 1920s"), [1920, 1929]);
+    assert.deepEqual(await year("built in 2015"), [2015, 2015]);
+    assert.deepEqual(await year("built in the last 10 years"), [new Date().getFullYear() - 10, null]);
+    assert.deepEqual(await year("homes in Irvine under 900k"), [null, null]);
+  });
+
+  test("IDX-NLU-022 a school district is a filter and never becomes the city", async () => {
+    const pasadena = await parsePropertyQuery("homes in the Pasadena Unified school district");
+    assert.deepEqual([pasadena.schoolDistrict, pasadena.city], ["Pasadena Unified", null]);
+    assert.equal((await parsePropertyQuery("zoned for walnut valley unified")).schoolDistrict, "Walnut Valley Unified");
+    const usd = await parsePropertyQuery("condos in irvine usd");
+    assert.deepEqual([usd.schoolDistrict, usd.city, usd.type], ["Irvine Unified", null, "Condominium"]);
+    assert.equal((await parsePropertyQuery("homes near good schools in Irvine")).schoolDistrict, null);
+    assert.equal(withoutLocationPhrases("homes in the Walnut Valley Unified school district").includes("Walnut"), false);
+  });
+
+  test("IDX-NLU-023 fireplace, waterfront, basement, and new construction respect negation; 'new listings' is listing age", async () => {
+    const flags = await parsePropertyQuery("with a fireplace and no basement");
+    assert.deepEqual([flags.fireplace, flags.basement], ["True", null]);
+    assert.equal((await parsePropertyQuery("waterfront homes in Long Beach")).waterfront, "True");
+    assert.equal((await parsePropertyQuery("lakefront cabin")).waterfront, "True");
+    assert.equal((await parsePropertyQuery("new construction in Irvine")).newConstruction, "True");
+    assert.equal((await parsePropertyQuery("brand new homes in Irvine")).newConstruction, "True");
+    const fresh = await parsePropertyQuery("new listings in Irvine");
+    assert.deepEqual([fresh.newConstruction, fresh.maxDaysOnMarket], [null, 7]);
+    assert.equal((await parsePropertyQuery("no fireplace please")).fireplace, null);
+  });
+});
+
+describe("sold-homes review fixes", () => {
+  test("IDX-NLU-024 'without the fireplace' and 'not a basement' are negations, not requests", async () => {
+    assert.equal((await parsePropertyQuery("homes in Irvine without the fireplace")).fireplace, null);
+    assert.equal((await parsePropertyQuery("not a basement please")).basement, null);
+    assert.equal((await parsePropertyQuery("with the fireplace")).fireplace, "True");
+  });
+});
+

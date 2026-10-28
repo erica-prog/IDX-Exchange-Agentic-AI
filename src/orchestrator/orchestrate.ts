@@ -1,8 +1,9 @@
 // The single entry point for a conversation turn: classify, dispatch, remember.
 
-import { getActiveListingsByIds, getListingDetails, getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingDetails } from "../data/listings.js";
+import { countActiveListings, getActiveListingsByIds, getListingDetails, getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type ListingDetails } from "../data/listings.js";
+import { getLastSales, getSoldHomeDetails, getSoldHomesByIds, isSoldHome, isSoldId, searchSoldHomes, soldIdFor, type LastSale, type SoldHome } from "../data/sold-homes.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
-import { getCityRanking, getComps, getMarketStats, getMonthlySeries, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
+import { getCityRanking, getComps, getMarketStats, getMonthlySeries, getSoldDataFrom, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { narrateIfEnabled } from "../llm/narrative.js";
 import {
@@ -22,7 +23,7 @@ import {
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import { hasFilters } from "../nlu/interpretation.js";
 import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, type TurnRecord } from "../observability/turn-log.js";
-import { formatDateLabel, formatListingDetails, formatSoldComp } from "../presentation/property-cards.js";
+import { formatDateLabel, formatListingDetails, formatSoldComp, formatSoldHomeDetails, percentOfList, relistedNote } from "../presentation/property-cards.js";
 import { defaultTrend, marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
 import { explainRecommendation, recommendationAgent, type RecommendationDeps } from "../agents/recommendation/agent.js";
 import { agentFor } from "../agents/registry.js";
@@ -39,6 +40,7 @@ import {
   type SearchFn,
 } from "../agents/property-search/agent.js";
 import { semanticAgent, semanticSearch, type SemanticFn } from "../agents/semantic-search/agent.js";
+import { similarSalesFilters, type SoldDeps } from "../agents/property-search/sold.js";
 import { describeCandidates, HELP_TEXT, nothingToContinue, resolveReference } from "./discourse.js";
 import { classify } from "./router.js";
 
@@ -53,6 +55,12 @@ export interface OrchestratorDeps {
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
   knownCities?: () => Promise<string[]>;
   asOf?: () => Promise<string | null>;
+  /** Active listings statewide and in a city: a city with none pivots to its sales (ADR-0007). */
+  coverage?: (city: string | null) => Promise<ListingCoverage>;
+  /** Closed sales as homes: search, "#2" details, and ids (ADR-0007). */
+  sold?: SoldDeps;
+  /** The latest earlier sale of active listings, for "Last sold ..." notes. */
+  lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
   llm?: LlmProvider;
   now?: () => number;
 }
@@ -74,9 +82,21 @@ export interface TurnResult {
  */
 function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps {
   const m = deps.market ?? {};
+  const s = deps.sold ?? {};
   const windowArgs = (window: { start: string; end: string; months: number }) => ({ window: `${window.start}..${window.end}`, months: window.months });
   return {
     ...deps,
+    coverage: traced("listing_coverage", deps.coverage ?? countActiveListings, (city) => compact({ city }), calls),
+    lastSales: traced("last_sales", deps.lastSales ?? getLastSales, (ids) => ({ ids: [...ids] }), calls),
+    // Filters, window, and ids only: never an address or an agent's name.
+    sold: {
+      ...s,
+      search: traced("search_sold", s.search ?? searchSoldHomes, (filters, window, opts) => compact({ ...filters, ...windowArgs(window), page: opts.page, limit: opts.limit, sqftRange: opts.sqftRange?.join("-"), excluded: opts.excludeKeys?.length }), calls),
+      byIds: traced("sold_by_id", s.byIds ?? getSoldHomesByIds, (ids) => ({ ids: [...ids] }), calls),
+      details: traced("sold_details", s.details ?? getSoldHomeDetails, (id) => ({ id }), calls),
+      dataThrough: s.dataThrough ?? m.dataThrough ?? getSoldDataThrough,
+      dataFrom: s.dataFrom ?? getSoldDataFrom,
+    },
     search: traced("search_listings", deps.search ?? searchActiveListings, (filters, opts) => compact({ ...filters, page: opts.page, limit: opts.limit }), calls),
     cities: traced("list_cities", deps.cities ?? listCitiesWithListings, (filters, limit) => compact({ ...filters, limit }), calls),
     semantic: traced("semantic_search", deps.semantic ?? semanticSearch, (_query, opts) => compact({ ...(opts?.filters ?? {}), seedId: opts?.seedId, excluded: opts?.exclude?.length, terms: opts?.terms?.length, topK: opts?.topK }), calls),
@@ -125,25 +145,52 @@ function plain(reply: string, summary: string, extra: Partial<AgentReply> = {}):
   return { reply, summary, provenance: [], ...extra };
 }
 
-function searchOptions(deps: OrchestratorDeps, extra: { page?: number; notes?: string[] } = {}) {
-  return { search: deps.search, asOf: deps.asOf, cities: deps.cities, ...extra };
+type SearchExtra = { page?: number; notes?: string[]; status?: "active" | "sold"; windowMonths?: number; similar?: Focus["similar"] };
+
+function searchOptions(deps: OrchestratorDeps, extra: SearchExtra = {}) {
+  return {
+    search: deps.search,
+    asOf: deps.asOf,
+    cities: deps.cities,
+    coverage: deps.coverage,
+    sold: deps.sold,
+    lastSales: deps.lastSales,
+    activeByIds: deps.byIds ?? getActiveListingsByIds,
+    ...extra,
+  };
 }
 
+/** The list "#2" points into: listings (active or sold) or the numbered recent-sales list. */
 function listingsFocus(session: UserSession): Focus | undefined {
   const focus = session.discourse.focus;
-  return focus?.kind === "listings" ? focus : session.discourse.lastListings;
+  return focus?.kind === "listings" || focus?.kind === "comps" ? focus : session.discourse.lastListings;
 }
 
+/** The shown homes in display order; sold ids (`sold:<key>`) load from the sales table. */
 async function shownListings(session: UserSession, deps: OrchestratorDeps): Promise<ActiveListing[]> {
   const focus = listingsFocus(session);
-  if (!focus || focus.kind !== "listings") return [];
+  if (!focus || (focus.kind !== "listings" && focus.kind !== "comps")) return [];
   const cached = session.lastResults ?? [];
-  if (focus.itemIds.every((id) => cached.some((l) => l.listingId === id))) return cached;
-  return (deps.byIds ?? getActiveListingsByIds)(focus.itemIds);
+  if (focus.itemIds.length && focus.itemIds.every((id) => cached.some((l) => l.listingId === id))) return cached;
+  const soldIds = focus.itemIds.filter(isSoldId);
+  const activeIds = focus.itemIds.filter((id) => !isSoldId(id));
+  const [active, sold] = await Promise.all([
+    activeIds.length ? (deps.byIds ?? getActiveListingsByIds)(activeIds) : Promise.resolve([] as ActiveListing[]),
+    soldIds.length ? (deps.sold?.byIds ?? getSoldHomesByIds)(soldIds) : Promise.resolve([] as SoldHome[]),
+  ]);
+  const byId = new Map<string, ActiveListing>([...active, ...sold].map((l) => [l.listingId, l]));
+  return focus.itemIds.flatMap((id) => byId.get(id) ?? []);
 }
 
 async function rerun(session: UserSession, interp: Interpretation, deps: OrchestratorDeps, notes: string[]): Promise<AgentReply> {
   const focus = session.discourse.focus;
+  if (focus?.kind === "listings" && focus.mode === "sold") {
+    // "Never mind the price" on a similar-sales list drops it from the comparison, which lives in the focus.
+    const dropped = new Set(interp.refinement?.remove ?? []);
+    const kept = Object.fromEntries(Object.entries(focus.filters ?? {}).filter(([k]) => !dropped.has(k as keyof PropertyFilters))) as Partial<PropertyFilters>;
+    const again: Interpretation = focus.similar ? { ...blank(interp), intent: "sold_search", filters: kept } : blank(interp);
+    return propertySearchAgent(session, again, searchOptions(deps, { page: 1, notes, status: "sold", ...(focus.windowMonths ? { windowMonths: focus.windowMonths } : {}), ...(focus.similar ? { similar: focus.similar } : {}) }));
+  }
   if (focus?.kind === "listings" && focus.mode === "recommend") {
     const shown = await shownListings(session, deps);
     const reply = await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
@@ -166,6 +213,11 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
   if (!focus) return { reply: plain(nothingToContinue(session.discourse), "nothing to continue"), agent: "orchestrator" };
   if (focus.kind === "listings") {
     const page = focus.page + 1;
+    if (focus.mode === "sold") {
+      // "Similar sales" pages the same comparison; a sold search pages the remembered filters.
+      const again: Interpretation = focus.similar ? { ...blank(interp), intent: "sold_search", filters: focus.filters ?? {} } : blank(interp);
+      return { reply: await propertySearchAgent(session, again, searchOptions(deps, { page, status: "sold", ...(focus.windowMonths ? { windowMonths: focus.windowMonths } : {}), ...(focus.similar ? { similar: focus.similar } : {}) })), agent: "property-search" };
+    }
     if (focus.mode === "recommend") {
       const shown = await shownListings(session, deps);
       return { reply: await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown, page }), agent: "recommendation" };
@@ -190,10 +242,10 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
   if (next.length === 0) return { reply: plain(`That's all the recent sales I have for ${focus.city}.`, "no more comps"), agent: "market-analytics" };
   return {
     reply: {
-      reply: [`*More sales in ${focus.city}* (sale prices)`, ...next.map(formatSoldComp)].join("\n"),
+      reply: [`*More sales in ${focus.city}* (sale prices)`, ...next.map((c, i) => `#${shown + i + 1} ${formatSoldComp(c)}`), "", `Say "#${shown + 1}" for a sale's details or "more" for older sales.`].join("\n"),
       summary: `showed ${next.length} more comps`,
-      focus: { ...focus, itemIds: [...focus.itemIds, ...next.map((c) => String(c.listingKey))], page: focus.page + 1 },
-      provenance: [`Older closed sales in california_sold for ${focus.city}, newest first.`],
+      focus: { ...focus, itemIds: [...focus.itemIds, ...next.map((c) => soldIdFor(c.listingKey))], page: focus.page + 1 },
+      provenance: [`Older closed sales for ${focus.city}, newest first (sale prices).`],
     },
     agent: "market-analytics",
   };
@@ -217,6 +269,7 @@ async function resolveTarget(session: UserSession, interp: Interpretation, deps:
 async function handleReference(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
   const reference = interp.reference!;
   if (session.discourse.pendingQuestion?.slot === "listing") return handleNegotiate(session, interp, deps);
+  if (session.discourse.pendingQuestion?.slot === "similar_sales") return handleSimilarSales(session, { ...interp, similarTo: reference }, deps);
   const target = await resolveTarget(session, interp, deps);
   if ("ask" in target) return { reply: plain(target.ask, "I couldn't tell which listing you meant"), agent: "orchestrator" };
   if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which listing you meant"), agent: "orchestrator" };
@@ -227,14 +280,16 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
     const reply = await semanticAgent(session, again, { semantic: deps.semantic, asOf: deps.asOf, seedId: listing.listingId, seedLabel: label });
     return { reply: { ...reply, referencedId: listing.listingId }, agent: "semantic-search" };
   }
+  if (isSoldHome(listing) || isSoldId(listing.listingId)) return soldDetails(listing, position, deps);
   const details = await (deps.details ?? getListingDetails)(listing.listingId);
   if (!details) return { reply: plain(`#${position} (${listing.address}) is no longer active.`, "details unavailable"), agent: "property-search" };
   const asOf = await (deps.asOf ?? getListingsAsOf)();
+  const lastSale = (await (deps.lastSales ?? getLastSales)([listing.listingId])).get(listing.listingId) ?? null;
   return {
     reply: {
-      reply: `${formatListingDetails(details, position)}\n\nSource: active MLS listing (asking price)${asOf ? `, feed updated ${formatDateLabel(asOf)}` : ""}.`,
+      reply: `${formatListingDetails(details, position, lastSale)}\n\nSource: active MLS listing (asking price)${asOf ? `, feed updated ${formatDateLabel(asOf)}` : ""}.`,
       summary: `details for #${position} ${listing.listingId}`,
-      provenance: [`Listing ${listing.listingId} from rets_property, including the agent's remarks; price history from PreviousListPrice and PriceChangeTimestamp.`],
+      provenance: [`Listing ${listing.listingId} from the MLS listing feed, including the agent's remarks and its recorded price history.`, ...(lastSale ? ["Its earlier sale is the latest closed sale recorded for the same MLS key."] : [])],
       referencedId: listing.listingId,
       referencedCity: details.city,
     },
@@ -242,11 +297,64 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
   };
 }
 
+/** "#2" on a sold list: the grouped sale record, with a note when the home is for sale again. */
+async function soldDetails(listing: ActiveListing, position: number, deps: OrchestratorDeps): Promise<Outcome> {
+  const details = await (deps.sold?.details ?? getSoldHomeDetails)(listing.listingId);
+  if (!details) return { reply: plain(`I couldn't find the sale record for #${position} any more.`, "sold details unavailable"), agent: "property-search" };
+  const [relisted] = await (deps.byIds ?? getActiveListingsByIds)([String(details.listingKey)]);
+  const dataThrough = await (deps.sold?.dataThrough ?? getSoldDataThrough)();
+  return {
+    reply: {
+      reply: `${formatSoldHomeDetails(details, position, relisted?.listingId === String(details.listingKey) ? relisted : null)}\n\nSource: MLS closed sale (sale price); data through ${formatDateLabel(dataThrough)}.`,
+      summary: `details for #${position} (${details.address || "a sale"}, ${details.city})`,
+      provenance: ["The latest recorded sale of this home: sale and list prices, dates, home facts, location, and the listing and buyer offices as reported to the MLS."],
+      referencedId: listing.listingId,
+      referencedCity: details.city,
+    },
+    agent: "property-search",
+  };
+}
+
+/** "What did homes like #2 sell for?": sales in the same city and type, one bedroom either way, within 20% of the size. */
+async function handleSimilarSales(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
+  const reference = interp.similarTo?.word === "this one" ? undefined : interp.similarTo;
+  const target = await resolveTarget(session, { ...interp, ...(reference ? { reference } : { reference: undefined }) }, deps);
+  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which home you meant"), agent: "orchestrator" };
+  if ("ask" in target) return { reply: plain(target.ask.replace("Which listing", "Sales like which home"), "asked which home to compare", { pendingQuestion: "similar_sales" }), agent: "orchestrator" };
+  const { listing } = target;
+  const { filters, sqftRange } = similarSalesFilters(listing);
+  const label = `${listing.address || `MLS# ${listing.displayId}`}, ${listing.city}`;
+  const again: Interpretation = { ...blank(interp), intent: "sold_search", filters };
+  const similar = { label, ...(sqftRange ? { sqftRange } : {}), excludeKeys: isSoldHome(listing) ? [listing.listingKey] : [] };
+  const reply = await propertySearchAgent(session, again, searchOptions(deps, { page: 1, similar }));
+  return { reply: { ...reply, referencedId: listing.listingId, referencedCity: listing.city }, agent: "property-search" };
+}
+
 async function handleNegotiate(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
   const target = await resolveTarget(session, interp, deps);
   if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which listing you meant"), agent: "orchestrator" };
   if ("ask" in target) return { reply: plain(target.ask, "asked which listing to check", { pendingQuestion: "listing" }), agent: "orchestrator" };
   const { listing } = target;
+  if (isSoldHome(listing)) {
+    const pct = percentOfList(listing.closePrice, listing.listPrice);
+    const share = pct ? ` (${pct} of its ${money(listing.listPrice!)} final list price)` : "";
+    const [active] = await (deps.byIds ?? getActiveListingsByIds)([String(listing.listingKey)]);
+    const dataThrough = await (deps.sold?.dataThrough ?? getSoldDataThrough)();
+    return {
+      reply: plain(
+        [
+          `*${listing.address}, ${listing.city} already sold*`,
+          `It sold on ${formatDateLabel(listing.closeDate)} for ${money(listing.closePrice)}${share}${listing.daysOnMarket != null ? ` after ${listing.daysOnMarket} days on market` : ""}, so there is no offer to make on it. That sale is one data point for negotiating on similar homes.`,
+          ...(active ? [relistedNote(listing, active)] : []),
+          'Say "more like this" for homes for sale like it, or "similar sales" for what homes like it sold for.',
+          `Source: MLS closed sale (sale price); data through ${formatDateLabel(dataThrough)}.`,
+        ].join("\n\n"),
+        `explained that ${listing.address}, ${listing.city} already sold`,
+        { referencedId: listing.listingId, referencedCity: listing.city, provenance: ["The recorded sale of this home: close date, sale price, and final list price."] },
+      ),
+      agent: "negotiation",
+    };
+  }
   const details = (await (deps.details ?? getListingDetails)(listing.listingId)) ?? { ...listing, remarks: null, yearBuilt: null };
   const dataThrough = await (deps.market?.dataThrough ?? getSoldDataThrough)();
   const window = windowEndingAt(dataThrough, 12);
@@ -316,8 +424,8 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
       reply,
       summary: `negotiating picture for ${details.listingId}`,
       provenance: [
-        `Listing ${details.listingId}: asking price, days on market, and price history from rets_property.`,
-        `Comparables: closed sales in california_sold for ${details.city} matching ${compDescription}, newest first, last 12 months.`,
+        `Listing ${details.listingId}: asking price, days on market, and price history from the MLS listing feed.`,
+        `Comparables: closed sales for ${details.city} matching ${compDescription}, newest first, last 12 months (sale prices).`,
         `Sale-to-list ratio: city-wide average of close price over list price.`,
       ],
       referencedId: details.listingId,
@@ -343,6 +451,22 @@ async function handleRefine(session: UserSession, interp: Interpretation, deps: 
   }
   const notes = applied.notes;
   const focus = session.discourse.focus;
+  if (focus?.kind === "listings" && focus.mode === "sold") {
+    const windowOpt = focus.windowMonths ? { windowMonths: focus.windowMonths } : {};
+    if (focus.similar) {
+      // "Cheaper" on a similar-sales list narrows that comparison, not the remembered search.
+      const overlay: Partial<PropertyFilters> = {};
+      for (const field of FILTER_FIELDS) {
+        const value = (applied.changes as Partial<PropertyFilters>)[field] ?? interp.filters[field];
+        if (value != null) Object.assign(overlay, { [field]: value });
+      }
+      const again: Interpretation = { ...blank(interp), intent: "sold_search", filters: { ...(focus.filters ?? {}), ...overlay } };
+      const reply = await propertySearchAgent(session, again, searchOptions(deps, { page: 1, notes, status: "sold", similar: focus.similar, ...windowOpt }));
+      return { reply, agent: "property-search" };
+    }
+    const reply = await propertySearchAgent(merged, blank(interp), searchOptions(deps, { page: 1, notes, status: "sold", ...windowOpt }));
+    return { reply: { ...reply, sessionChanges: { ...applied.changes, ...mergeFilters(session, interp), ...reply.sessionChanges } }, agent: "property-search" };
+  }
   if (focus?.mode === "recommend") {
     const shown = await shownListings(session, deps);
     const reply = await recommendationAgent(merged, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
@@ -362,7 +486,9 @@ async function handleRefine(session: UserSession, interp: Interpretation, deps: 
 async function handleUndo(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
   const field = interp.refinement?.remove[0];
   if (field) {
-    if (session[field] == null) return { reply: plain(`There was no ${field === "maxPrice" ? "budget cap" : field} to drop.`, "nothing to drop"), agent: "orchestrator" };
+    const similarFocus = session.discourse.focus?.kind === "listings" && session.discourse.focus.mode === "sold" ? session.discourse.focus.similar : undefined;
+    const inComparison = similarFocus != null && session.discourse.focus?.filters?.[field] != null;
+    if (session[field] == null && !inComparison) return { reply: plain(`There was no ${field === "maxPrice" ? "budget cap" : field} to drop.`, "nothing to drop"), agent: "orchestrator" };
     const restored: UserSession = { ...session, [field]: null, ...(field === "maxPrice" ? { noMaxPrice: true } : {}) };
     const reply = await rerun(restored, interp, deps, [`Dropped the ${field === "maxPrice" ? "budget cap" : field === "maxHoa" ? "HOA cap" : field} requirement`]);
     return { reply: { ...reply, sessionChanges: { [field]: null, ...(field === "maxPrice" ? { noMaxPrice: true } : {}), ...reply.sessionChanges } }, agent: "property-search" };
@@ -393,7 +519,9 @@ async function handleUndo(session: UserSession, interp: Interpretation, deps: Or
 function describePrior(p: PriorConversation): string {
   const when = formatDateLabel(p.endedAt.slice(0, 10)) ?? p.endedAt.slice(0, 10);
   const what =
-    p.focusKind === "market"
+    p.focusMode === "sold"
+      ? `homes that sold: ${describeFilters(p.filters)}`
+      : p.focusKind === "market"
       ? `the ${p.city ?? ""} market`.trim()
       : p.focusKind === "comps"
         ? `recent sales in ${p.city ?? "a city"}`
@@ -446,6 +574,10 @@ async function handleResume(session: UserSession, interp: Interpretation, deps: 
     return { reply: { ...reply, reply: `${note}.\n\n${reply.reply}` }, agent: "market-analytics" };
   }
   const restored: UserSession = { ...session, ...prior.filters, budgetAsked: true, typeAsked: true };
+  if (prior.focusMode === "sold" && Object.keys(prior.filters).length) {
+    const reply = await propertySearchAgent(restored, blank(interp), searchOptions(deps, { page: 1, notes: [note], status: "sold" }));
+    return { reply: { ...reply, sessionChanges: { ...prior.filters, ...reply.sessionChanges } }, agent: "property-search" };
+  }
   if (prior.description) {
     const again: Interpretation = { ...blank(interp), intent: Object.keys(prior.filters).length ? "hybrid" : "describe", description: prior.description, filters: prior.filters };
     const reply = await semanticAgent(restored, again, { semantic: deps.semantic, asOf: deps.asOf });
@@ -514,18 +646,27 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       }
       return { reply: await agentFor("search")!.run(session, interp, deps), agent: "propertySearchAgent" };
     }
+    case "sold_search":
+      if (interp.similarTo) return handleSimilarSales(session, interp, deps);
+      return { reply: await agentFor("sold_search")!.run(session, interp, deps), agent: "propertySearchAgent" };
     case "describe":
-    case "hybrid":
+    case "hybrid": {
+      // "Cozy craftsman in Pasadena": a city with nothing for sale is answered with its sales, not a dead end.
+      if (interp.filters.city && deps.coverage && (await deps.coverage(interp.filters.city)).inCity === 0) {
+        const structured: Interpretation = { ...interp, intent: "search", description: undefined };
+        return { reply: await agentFor("search")!.run(session, structured, deps), agent: "propertySearchAgent" };
+      }
       return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "semanticSearchAgent" };
+    }
     case "market":
     case "comps":
     case "price_check":
       return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "marketStatsAgent" };
     case "mixed": {
-      const listingIntent: Interpretation = { ...interp, intent: interp.description ? (hasFilters(interp.filters) ? "hybrid" : "describe") : "search" };
+      const listingIntent: Interpretation = { ...interp, intent: interp.soldListings ? "sold_search" : interp.description ? (hasFilters(interp.filters) ? "hybrid" : "describe") : "search" };
       const marketIntent: Interpretation = { ...interp, intent: interp.secondary === "comps" ? "comps" : "market" };
       const [listings, market] = await Promise.all([
-        listingIntent.intent === "search" ? propertySearchAgent({ ...session, budgetAsked: true }, listingIntent, searchOptions(deps)) : semanticAgent(session, listingIntent, { semantic: deps.semantic, asOf: deps.asOf }),
+        listingIntent.intent === "search" || listingIntent.intent === "sold_search" ? propertySearchAgent({ ...session, budgetAsked: true }, listingIntent, searchOptions(deps)) : semanticAgent(session, listingIntent, { semantic: deps.semantic, asOf: deps.asOf }),
         marketAgent(session, marketIntent, deps.market),
       ]);
       return {

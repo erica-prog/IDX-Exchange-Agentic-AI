@@ -225,7 +225,7 @@ describe("router rules: standards additions", () => {
   });
 });
 
-const RECOMMENDING: Ctx = { focus: { kind: "listings", mode: "recommend", city: "Hemet", itemIds: ["1", "2", "3"], recommendation: { seedId: "9", seedLabel: "x", like: [], dislike: [], profile: "handbook", items: {} } }, lastIntent: "recommend" };
+const RECOMMENDING: Ctx = { focus: { kind: "listings", mode: "recommend", city: "Hemet", itemIds: ["1", "2", "3"], recommendation: { seedId: "9", seedLabel: "x", like: [], dislike: [], profile: "baseline", items: {} } }, lastIntent: "recommend" };
 
 const recommendFixtures: Fixture[] = [
   { id: "IDX-RTR-150", text: "more like that", ctx: LISTINGS, intent: "recommend", check: (i) => assert.equal(i.reference?.wantsSimilar, true) },
@@ -255,3 +255,64 @@ describe("router rules: recommendations", () => {
     });
   }
 });
+
+// Sold homes as homes (ADR-0007): sold searches, similar sales, the new filters, and "#2" on a recent-sales list.
+const SOLD: Ctx = { focus: { kind: "listings", mode: "sold", city: "Pasadena", filters: { city: "Pasadena" }, itemIds: ["sold:1", "sold:2", "sold:3"] }, lastIntent: "sold_search", city: "Pasadena" };
+const COMPS: Ctx = { focus: { kind: "comps", city: "La Jolla", itemIds: ["sold:1", "sold:2"] }, lastIntent: "comps" };
+const IRVINE_SEARCH: Ctx = { focus: { kind: "listings", mode: "search", city: "Irvine", filters: { city: "Irvine", beds: 3, maxPrice: 1_500_000 } }, lastIntent: "search", city: "Irvine" };
+
+const soldFixtures: Fixture[] = [
+  { id: "IDX-RTR-160", text: "3 bed homes that sold in Pasadena under 1.5m", intent: "sold_search", check: (i) => assert.deepEqual([i.filters.city, i.filters.beds, i.filters.maxPrice], ["Pasadena", 3, 1_500_000]) },
+  { id: "IDX-RTR-161", text: "sold condos in Irvine in the last 3 months", intent: "sold_search", check: (i) => { assert.equal(i.filters.type, "Condominium"); assert.equal(i.soldWindow?.months, 3); } },
+  { id: "IDX-RTR-162", text: "what sold under $1.5M with 3 beds in Pasadena", intent: "sold_search" },
+  { id: "IDX-RTR-163", text: "average price of homes that sold in Pasadena", intent: "market" },
+  { id: "IDX-RTR-164", text: "what did homes like #2 sell for", ctx: LISTINGS, intent: "sold_search", check: (i) => assert.equal(i.similarTo?.index, 2) },
+  { id: "IDX-RTR-165", text: "similar sales", ctx: SOLD, intent: "sold_search", check: (i) => assert.equal(i.similarTo?.word, "this one") },
+  { id: "IDX-RTR-166", text: "more like #2", ctx: SOLD, intent: "recommend", check: (i) => assert.equal(i.reference?.index, 2) },
+  { id: "IDX-RTR-167", text: "#2", ctx: SOLD, intent: "reference" },
+  { id: "IDX-RTR-168", text: "under 1m", ctx: SOLD, intent: "refine", check: (i) => assert.equal(i.filters.maxPrice, 1_000_000) },
+  { id: "IDX-RTR-169", text: "search for homes at Pasadena", ctx: IRVINE_SEARCH, intent: "search", check: (i) => { assert.equal(i.freshSearch, true); assert.equal(i.filters.city, "Pasadena"); } },
+  { id: "IDX-RTR-16A", text: "show me more homes there", ctx: IRVINE_SEARCH, intent: "search", check: (i) => assert.equal(i.freshSearch, undefined) },
+  { id: "IDX-RTR-16B", text: "homes in the Walnut Valley Unified school district built after 2000", intent: "search", check: (i) => { assert.equal(i.filters.schoolDistrict, "Walnut Valley Unified"); assert.equal(i.filters.minYearBuilt, 2001); assert.equal(i.filters.city, undefined); assert.equal(i.unsupported, undefined); } },
+  { id: "IDX-RTR-16C", text: "homes in Irvine near good schools", intent: "search", check: (i) => assert.deepEqual(i.unsupported, ["school quality"]) },
+  { id: "IDX-RTR-16D", text: "3 bed homes in Irvine on half an acre", intent: "search", check: (i) => { assert.equal(i.filters.minLotSqft, 21_780); assert.equal(i.unsupported, undefined); } },
+  { id: "IDX-RTR-16E", text: "#2", ctx: COMPS, intent: "reference", check: (i) => assert.equal(i.confidence, 0.9) },
+];
+
+describe("router rules: sold homes and the new filters", () => {
+  for (const fixture of soldFixtures) {
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
+});
+
+// The review's fixes: statistics words beat the sold rule, sold requests with a count or type, undo on the new filters.
+const SOLD_WITH_FILTERS: Ctx = { focus: { kind: "listings", mode: "sold", city: "Irvine", filters: { city: "Irvine", fireplace: "True", minLotSqft: 21_780 }, itemIds: ["sold:1"] }, lastIntent: "sold_search", city: "Irvine" };
+const SOLD_CITY_PENDING: Ctx = { pending: "sold_city" };
+
+const soldFixFixtures: Fixture[] = [
+  { id: "IDX-RTR-16F", text: "did most homes sold in Irvine go over asking", intent: "market" },
+  { id: "IDX-RTR-16G", text: "are prices of homes that sold in Pasadena falling", intent: "market" },
+  { id: "IDX-RTR-16H", text: "compare homes sold in Pasadena vs Glendale", intent: "market" },
+  { id: "IDX-RTR-16I", text: "show homes that sold in Pasadena and are prices rising?", intent: "mixed", check: (i) => assert.equal(i.soldListings, true) },
+  { id: "IDX-RTR-16J", text: "what sold recently in La Jolla around 2000 sqft?", intent: "comps" },
+  { id: "IDX-RTR-16K", text: "sold 3 bedroom houses in Irvine", intent: "sold_search", check: (i) => assert.equal(i.filters.beds, 3) },
+  { id: "IDX-RTR-16L", text: "never mind the fireplace", ctx: SOLD_WITH_FILTERS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, ["fireplace"]) },
+  { id: "IDX-RTR-16M", text: "drop the lot size", ctx: SOLD_WITH_FILTERS, intent: "undo", check: (i) => assert.deepEqual(i.refinement?.remove, ["minLotSqft"]) },
+  { id: "IDX-RTR-16N", text: "Hemet", ctx: SOLD_CITY_PENDING, intent: "sold_search", check: (i) => assert.equal(i.filters.city, "Hemet") },
+  { id: "IDX-RTR-16O", text: "show me homes that sold in Pasadena", ctx: IRVINE_SEARCH, intent: "sold_search", check: (i) => assert.equal(i.freshSearch, true) },
+];
+
+describe("router rules: sold homes after review", () => {
+  for (const fixture of soldFixFixtures) {
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
+});
+

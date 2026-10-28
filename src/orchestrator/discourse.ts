@@ -24,7 +24,7 @@ export type ReferenceResolution =
 
 /** Which of the shown listings "#2", "the Topanga one", or "the cheapest" means. */
 export function resolveReference(reference: Reference, focus: Focus | undefined, shown: readonly ActiveListing[]): ReferenceResolution {
-  if (!focus || focus.kind !== "listings" || focus.itemIds.length === 0) {
+  if (!focus || (focus.kind !== "listings" && focus.kind !== "comps") || focus.itemIds.length === 0) {
     return { kind: "none", reason: "nothing shown yet" };
   }
   const ordered = focus.itemIds
@@ -88,7 +88,8 @@ export const HELP_TEXT = [
   "• Find homes: \"3 bed condo in Irvine under $1.2M\", then refine with \"cheaper\", \"with a pool\", \"what about Glendale\".",
   "• Describe the feel: \"a quiet cabin among pines\", \"a walkable loft downtown\".",
   "• Market numbers: \"how's the market in Pasadena?\", \"price per sq ft in San Diego\", \"Pasadena vs Glendale\", \"which cities are selling fastest?\".",
-  "• Recent sales: \"what sold recently in La Jolla?\"",
+  "• Recent sales: \"what sold recently in La Jolla?\", or with filters: \"3 bed homes that sold in Pasadena under $1.5M\". Then \"#2\" for the sale, \"similar sales\", or \"more like #2\" for homes for sale like it.",
+  "• More filters: lot size (\"on half an acre\"), year built (\"built after 2000\"), school district (\"in the Pasadena Unified school district\"), fireplace.",
   "• Negotiating: after \"#2\", ask \"can I offer less than asking?\" for the evidence.",
   "• Follow-ups: \"more\", \"#2\", \"more like that\", \"why?\", \"never mind the pool\", \"reset\".",
   "• Memory: \"what did we talk about?\" for a recap, \"pick up where we left off\" to resume an earlier search.",

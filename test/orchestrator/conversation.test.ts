@@ -74,11 +74,15 @@ function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, pag
     recommendation: {
       engine: async (request) => {
         recommendations.push(request);
-        return { seedKind: request.seedId ? "listing" : "criteria", ...(request.seedId ? { seedId: request.seedId } : {}), profile: "handbook", candidates: 99, dataThrough: "2026-08-14", items: ["102", "103"].filter((id) => id !== request.seedId).map((id, i) => ({ listingId: id, score: 70 - i * 10, notes: ["price within $50k", "reads alike (0.7)"], why: null, comps: { verdict: "in line with comps", compCount: 10, compPrice: 1_000_000, deltaPct: 1.0 } })) };
+        return { seedKind: request.seedId ? "listing" : "criteria", ...(request.seedId ? { seedId: request.seedId } : {}), profile: "baseline", candidates: 99, dataThrough: "2026-08-14", items: ["102", "103"].filter((id) => id !== request.seedId).map((id, i) => ({ listingId: id, score: 70 - i * 10, notes: ["price within $50k", "reads alike (0.7)"], why: null, comps: { verdict: "in line with comps", compCount: 10, compPrice: 1_000_000, deltaPct: 1.0 } })) };
       },
     },
     details: async (id): Promise<ListingDetails | null> => ({ ...listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" }), remarks: "Wrapped in pines with iconic mountain design.", yearBuilt: 1978 }),
     byIds: async (ids) => ids.map((id) => listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" })),
+    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
+    lastSales: async () => new Map(),
+    sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
     market: {
       dataThrough: async () => "2026-08-14",
       stats: async (city) => { markets.push(city); return stats(city); },
@@ -117,7 +121,7 @@ describe("answer-first property search (D5-B)", () => {
     assert.match(shown.reply, /Source: MLS listing feed, asking prices; listings were active as of Apr 28, 2026/);
   });
 
-  test("IDX-CNV-002 the handbook conversation accumulates filters across three turns and never re-asks the city", async () => {
+  test("IDX-CNV-002 the multi-turn conversation accumulates filters across three turns and never re-asks the city", async () => {
     const h = harness();
     await orchestrate("u", "Find homes in Irvine", h);
     const second = await orchestrate("u", "Under $1.2M", h);
@@ -327,7 +331,7 @@ describe("follow-up language", () => {
     assert.match(market.reply, /mix of homes sold can move the median/);
     const why = await orchestrate("u", "why?", h);
     assert.match(why.reply, /Where that came from/);
-    assert.match(why.reply, /california_sold for Pasadena/);
+    assert.match(why.reply, /Closed residential sales for Pasadena/);
   });
 
   test("IDX-CNV-026 'no' to the suggested city asks which city; a city reply answers", async () => {

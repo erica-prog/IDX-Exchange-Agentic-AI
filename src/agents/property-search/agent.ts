@@ -3,11 +3,13 @@
 // a bare city gets one question (budget) that is easy to skip.
 
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
-import { getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type SearchOptions, type SearchResult } from "../../data/listings.js";
+import { getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type SearchOptions, type SearchResult } from "../../data/listings.js";
+import type { LastSale } from "../../data/sold-homes.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
-import { formatListingsForWhatsApp, listingsSourceLine } from "../../presentation/property-cards.js";
+import { formatListingsForWhatsApp, lastSaleNote, listingsSourceLine } from "../../presentation/property-cards.js";
+import { soldHomesAgent, type SoldDeps, type SoldHomesOptions } from "./sold.js";
 
 export type SearchFn = (filters: Partial<PropertyFilters>, options: SearchOptions) => Promise<SearchResult>;
 
@@ -48,6 +50,14 @@ export const FILTER_FIELDS = [
   "maxDaysOnMarket",
   "stories",
   "maxPriceExclusive",
+  "minLotSqft",
+  "minYearBuilt",
+  "maxYearBuilt",
+  "schoolDistrict",
+  "fireplace",
+  "waterfront",
+  "basement",
+  "newConstruction",
 ] as const satisfies ReadonlyArray<keyof PropertyFilters>;
 
 const TYPE_LABELS: Record<string, string> = {
@@ -93,6 +103,14 @@ const FILTER_LABELS: Record<keyof PropertyFilters, string> = {
   garage: "garage requirement",
   maxDaysOnMarket: "listing-age limit",
   stories: "single-story requirement",
+  minLotSqft: "lot-size minimum",
+  minYearBuilt: "year-built minimum",
+  maxYearBuilt: "year-built maximum",
+  schoolDistrict: "school district",
+  fireplace: "fireplace requirement",
+  waterfront: "waterfront requirement",
+  basement: "basement requirement",
+  newConstruction: "new-construction requirement",
 };
 
 // Rough affordability used only to turn "$3,000 a month" into a search cap:
@@ -123,10 +141,22 @@ export function currentFilters(session: Partial<PropertyFilters>): Partial<Prope
   return filters;
 }
 
+function describeLot(sqft: number): string {
+  return sqft >= 10_890 ? `on ${Number((sqft / 43_560).toFixed(2))}+ acres` : `on a ${sqft.toLocaleString("en-US")}+ sqft lot`;
+}
+
+function describeYears(min: number | null | undefined, max: number | null | undefined): string | null {
+  if (min != null && max != null) return min === max ? `built in ${min}` : `built ${min}-${max}`;
+  if (min != null) return `built ${min} or later`;
+  if (max != null) return `built ${max} or earlier`;
+  return null;
+}
+
 export function describeFilters(filters: Partial<PropertyFilters>): string {
   const subject = [
     filters.type ? TYPE_LABELS[filters.type] ?? filters.type : "homes",
     filters.city ? `in ${filters.city}` : null,
+    filters.schoolDistrict ? `in the ${filters.schoolDistrict} school district` : null,
   ]
     .filter(Boolean)
     .join(" ");
@@ -142,6 +172,12 @@ export function describeFilters(filters: Partial<PropertyFilters>): string {
     filters.stories != null ? "single-story" : null,
     filters.maxHoa != null ? (filters.maxHoa === 0 ? "no HOA" : `HOA up to $${filters.maxHoa}`) : null,
     filters.maxDaysOnMarket != null ? `listed in the last ${filters.maxDaysOnMarket} days` : null,
+    filters.minLotSqft != null ? describeLot(filters.minLotSqft) : null,
+    describeYears(filters.minYearBuilt, filters.maxYearBuilt),
+    filters.fireplace ? "with a fireplace" : null,
+    filters.basement ? "with a basement" : null,
+    filters.waterfront ? "waterfront" : null,
+    filters.newConstruction ? "new construction" : null,
   ];
   return parts.filter(Boolean).join(", ");
 }
@@ -252,17 +288,41 @@ interface RelaxStep {
   note: string;
 }
 
-/** Progressively looser versions of the filters, least important constraint first. */
+/** "without the HOA cap, with 2+ beds and the budget raised to $1,950,000". */
+export function joinRelaxations(texts: readonly string[]): string {
+  const trimmed = texts.map((t, i) => (i > 0 && t.startsWith("with ") && texts[i - 1]!.startsWith("with ") ? t.slice(5) : t));
+  if (trimmed.length <= 1) return trimmed[0] ?? "";
+  return `${trimmed.slice(0, -1).join(", ")} and ${trimmed.at(-1)}`;
+}
+
+/**
+ * Progressively looser versions of the filters, least important constraint first.
+ * Steps are cumulative, so each step's note names every relaxation applied so far.
+ */
 export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] {
   const steps: RelaxStep[] = [];
   let current = { ...filters };
+  const applied: Array<{ key: string; text: string }> = [];
+  const record = (key: string, text: string) => {
+    const existing = applied.findIndex((a) => a.key === key);
+    if (existing >= 0) applied[existing] = { key, text };
+    else applied.push({ key, text });
+    steps.push({ filters: current, note: joinRelaxations(applied.map((a) => a.text)) });
+  };
   const drop = (field: keyof PropertyFilters, note: string) => {
     if (current[field] == null) return;
     current = { ...current };
     delete current[field];
-    steps.push({ filters: current, note });
+    record(field, note);
   };
   drop("maxDaysOnMarket", "including older listings");
+  drop("waterfront", "without requiring waterfront");
+  drop("basement", "without requiring a basement");
+  drop("newConstruction", "including older homes");
+  drop("fireplace", "without requiring a fireplace");
+  drop("minLotSqft", "without the lot-size minimum");
+  drop("minYearBuilt", "without the year-built minimum");
+  drop("maxYearBuilt", "without the year-built maximum");
   drop("maxHoa", "without the HOA cap");
   drop("stories", "including multi-story homes");
   drop("garage", "without requiring a garage");
@@ -273,7 +333,7 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
   drop("maxBeds", "without the bedroom maximum");
   if (current.beds && current.beds > 1) {
     current = { ...current, beds: current.beds - 1 };
-    steps.push({ filters: current, note: `with ${current.beds}+ beds` });
+    record("beds", `with ${current.beds}+ beds`);
   }
   drop("type", "across all property types");
   const cap = current.maxPrice;
@@ -281,14 +341,15 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
     for (const factor of [1.15, 1.3]) {
       const raised = Math.ceil((cap * factor) / 10_000) * 10_000;
       current = { ...current, maxPrice: raised };
-      steps.push({ filters: current, note: `with the budget raised to ${money(raised)}` });
+      record("maxPrice", `with the budget raised to ${money(raised)}`);
     }
   }
   const onlyCity = filters.city ? { city: filters.city } : {};
   if (filters.city && Object.keys(current).length > 1) {
     steps.push({ filters: onlyCity, note: "ignoring everything except the city" });
   }
-  return steps.slice(0, 8);
+  // Keep the last (widest) step when there are many, so a heavily filtered search can still reach "city only".
+  return steps.length > 8 ? [...steps.slice(0, 7), steps.at(-1)!] : steps;
 }
 
 function nextInvitation(
@@ -307,7 +368,7 @@ function nextInvitation(
     return { text: QUESTIONS.type, slot: "type", changes: { typeAsked: true } };
   }
   return {
-    text: 'Tell me what to change, say "#2" for details, or ask "how\'s the market there" for the numbers.',
+    text: 'Tell me what to change, say "#2" for details, "what sold here" for recent sales, or ask "how\'s the market there" for the numbers.',
     slot: null,
     changes: {},
   };
@@ -332,6 +393,30 @@ export interface PropertySearchOptions {
   page?: number;
   /** Notes to prepend, such as refinements that were applied. */
   notes?: string[];
+  /** Active listings statewide and in a city; when given, a city with none pivots to its sales (ADR-0007). */
+  coverage?: (city: string | null) => Promise<ListingCoverage>;
+  /** Sold-homes data, for the pivot and for sold searches. */
+  sold?: SoldDeps;
+  /** "sold" runs the sold-homes search (a sold focus being paged or refined). */
+  status?: "active" | "sold";
+  windowMonths?: number;
+  similar?: SoldHomesOptions["similar"];
+  /** The latest earlier sale of shown listings, for "Last sold ..." notes. */
+  lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+  /** Active listings by id, for "listed again" notes on sales. */
+  activeByIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
+}
+
+function soldOptions(options: PropertySearchOptions, extra: Partial<SoldHomesOptions> = {}): SoldHomesOptions {
+  return {
+    ...(options.sold ? { sold: options.sold } : {}),
+    ...(options.page ? { page: options.page } : {}),
+    ...(options.notes ? { notes: options.notes } : {}),
+    ...(options.windowMonths ? { windowMonths: options.windowMonths } : {}),
+    ...(options.similar ? { similar: options.similar } : {}),
+    ...(options.activeByIds ? { activeByIds: options.activeByIds } : {}),
+    ...extra,
+  };
 }
 
 function unsupportedNote(interp: Interpretation): string | null {
@@ -343,6 +428,13 @@ function unsupportedNote(interp: Interpretation): string | null {
   return parts.length ? parts.join(". ") : null;
 }
 
+/** Every remembered filter set to null, plus the question flags, for a search that starts over. */
+export function clearedFilters(): Partial<UserSession> {
+  const cleared: Partial<UserSession> = { noMaxPrice: false, budgetAsked: false, typeAsked: false };
+  for (const field of FILTER_FIELDS) Object.assign(cleared, { [field]: null });
+  return cleared;
+}
+
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -352,12 +444,17 @@ export async function propertySearchAgent(
   interp: Interpretation,
   options: PropertySearchOptions = {},
 ): Promise<AgentReply> {
+  if (options.status === "sold" || interp.intent === "sold_search") return soldHomesAgent(session, interp, soldOptions(options));
   const search = options.search ?? searchActiveListings;
   const asOf = options.asOf ?? getListingsAsOf;
   const page = options.page ?? 1;
-  const changes = mergeFilters(session, interp);
-  const merged: UserSession = { ...session, ...changes };
-  const filters = currentFilters(merged);
+  // A new search in another city starts from this message's filters, not the old search's.
+  const reset: Partial<UserSession> = interp.freshSearch ? clearedFilters() : {};
+  const base: UserSession = { ...session, ...reset };
+  const changes: Partial<UserSession> = { ...reset, ...mergeFilters(base, interp) };
+  const merged: UserSession = { ...base, ...changes };
+  // Waterfront and basement exist only on sales: remembered for "homes that sold", never claimed for homes for sale.
+  const { waterfront: soldOnlyWaterfront, basement: soldOnlyBasement, ...filters } = currentFilters(merged);
   const notes = [...(options.notes ?? [])];
   if (interp.monthlyBudget != null && interp.filters.maxPrice == null && changes.maxPrice) {
     notes.push(
@@ -366,6 +463,8 @@ export async function propertySearchAgent(
   }
   const unsupported = unsupportedNote(interp);
   if (unsupported) notes.push(unsupported);
+  const soldOnly = [soldOnlyWaterfront ? "waterfront" : null, soldOnlyBasement ? "basement" : null].filter(Boolean);
+  if (soldOnly.length) notes.push(`the listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale; say "homes that sold" to filter sales on it`);
   if (interp.transaction === "buy" && !unsupported) notes.push("got it, you're buying");
 
   if (interp.unknownCity && !filters.city) {
@@ -383,17 +482,30 @@ export async function propertySearchAgent(
     return discoverCities(filters, options);
   }
 
-  if (!filters.city) {
+  if (!filters.city && !filters.schoolDistrict) {
     const repeated = session.discourse.pendingQuestion?.slot === "city" && !interp.answersQuestion;
     const reply = repeated ? REPHRASED_QUESTIONS.city : QUESTIONS.city;
     return { reply, summary: "asked for a city", provenance: [], pendingQuestion: "city", sessionChanges: changes };
   }
 
+  // A city with no active listings: say so and show what sold there, instead of asking for a budget (ADR-0007).
+  const pivotToSold = async (): Promise<AgentReply | null> => {
+    if (!options.coverage || !filters.city || page !== 1) return null;
+    const coverage = await options.coverage(filters.city);
+    if (coverage.inCity > 0) return null;
+    const soldInterp: Interpretation = { ...interp, intent: "sold_search", filters: {}, noMaxPrice: false, monthlyBudget: null };
+    return soldHomesAgent(merged, soldInterp, soldOptions(options, { notes, baseChanges: changes, pivot: { statewide: coverage.statewide, asOf: await asOf() } }));
+  };
+
   // A bare city ("need a house in Pasadena"): one question that is easy to skip.
-  const onlyCity = Object.keys(filters).length === 1 && !merged.noMaxPrice;
-  if (onlyCity && page === 1 && !session.budgetAsked && !interp.answersQuestion && !interp.declinedQuestion && !options.notes?.length) {
+  const onlyCity = Boolean(filters.city) && Object.keys(filters).length === 1 && !merged.noMaxPrice;
+  if (onlyCity && page === 1) {
+    const pivot = await pivotToSold();
+    if (pivot) return pivot;
+  }
+  if (onlyCity && page === 1 && !base.budgetAsked && !interp.answersQuestion && !interp.declinedQuestion && !options.notes?.length) {
     return {
-      reply: `${notes.length ? `${capitalize(notes.join(". "))}.\n\n` : ""}${budgetQuestionFor(filters.city)}`,
+      reply: `${notes.length ? `${capitalize(notes.join(". "))}.\n\n` : ""}${budgetQuestionFor(filters.city ?? "")}`,
       summary: `asked for a budget in ${filters.city}`,
       provenance: [],
       pendingQuestion: "budget",
@@ -405,6 +517,11 @@ export async function propertySearchAgent(
   let effective = filters;
   let relaxedNote: string | null = null;
 
+  if (listings.length === 0 && page === 1 && !onlyCity) {
+    // Loosening filters cannot help in a city with no listings at all.
+    const pivot = await pivotToSold();
+    if (pivot) return pivot;
+  }
   if (listings.length === 0 && page === 1) {
     for (const step of relaxationSteps(filters)) {
       const attempt = await search(step.filters, { page: 1, limit: WHATSAPP_MAX_CARDS });
@@ -420,7 +537,7 @@ export async function propertySearchAgent(
   const summary = describeFilters(filters);
   const dataAsOf = await asOf();
   const provenance = [
-    `Active listings from rets_property matching: ${summary}. Prices are asking prices, not sale prices.`,
+    `Active listings from the MLS listing feed matching: ${summary}. Prices are asking prices, not sale prices.`,
     `Sorted by asking price, lowest first; at most 5 per page${dataAsOf ? `; listing feed last updated ${dataAsOf}` : ""}.`,
     ...(relaxedNote ? [`Nothing matched exactly, so the results are ${relaxedNote}.`] : []),
   ];
@@ -429,7 +546,7 @@ export async function propertySearchAgent(
     const reply =
       page > 1
         ? `That's everything I have for ${summary}. Say "reset" to start a new search, or change a requirement.`
-        : `I couldn't find any active listings for ${summary}, even after loosening the requirements. Try a nearby city, or say "no max" to search every price.`;
+        : `I couldn't find any active listings for ${summary}, even after loosening the requirements. Try a nearby city${filters.maxPrice != null ? ', or say "no max" to search every price' : " or fewer requirements"}.`;
     return {
       reply,
       summary: `no results for ${summary}`,
@@ -447,6 +564,11 @@ export async function propertySearchAgent(
       ? `More ${summary} (page ${page}, asking prices):`
       : `Here's what I found for ${summary} (asking prices):`;
 
+  const sales = options.lastSales ? await options.lastSales(listings.map((l) => l.listingId)) : new Map<string, LastSale>();
+  const cardNotes = new Map([...sales].flatMap(([id, sale]) => {
+    const listing = listings.find((l) => l.listingId === id);
+    return listing ? [[id, lastSaleNote(sale, listing)] as const] : [];
+  }));
   let body: string;
   let hoaNote: string | null = null;
   if (filters.maxHoa != null && !relaxedNote) {
@@ -457,13 +579,13 @@ export async function propertySearchAgent(
         ? `All ${listings.length} report ${what}.`
         : `${confirmed.length} ${confirmed.length === 1 ? "reports" : "report"} ${what}; ${unknown.length} ${unknown.length === 1 ? "has" : "have"} no HOA information, so I've listed ${unknown.length === 1 ? "it" : "them"} separately for verification.`;
     body = [
-      confirmed.length ? formatListingsForWhatsApp(confirmed) : null,
-      unknown.length ? `HOA not reported (verify with the agent):\n\n${formatListingsForWhatsApp(unknown)}` : null,
+      confirmed.length ? formatListingsForWhatsApp(confirmed, { notes: cardNotes }) : null,
+      unknown.length ? `HOA not reported (verify with the agent):\n\n${formatListingsForWhatsApp(unknown, { notes: cardNotes })}` : null,
     ]
       .filter(Boolean)
       .join("\n\n");
   } else {
-    body = formatListingsForWhatsApp(listings);
+    body = formatListingsForWhatsApp(listings, { notes: cardNotes });
   }
 
   const invitation = page === 1 && !relaxedNote ? nextInvitation(merged, filters, interp.answersQuestion) : { text: "", slot: null, changes: {} };
@@ -476,7 +598,7 @@ export async function propertySearchAgent(
     mode: "search",
     query: interp.resolvedText,
     filters: effective,
-    city: filters.city,
+    ...(filters.city ? { city: filters.city } : {}),
     itemIds: listings.map((l) => l.listingId),
     page,
   };

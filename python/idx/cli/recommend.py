@@ -1,7 +1,7 @@
 """CLI entry: python -m idx.cli.recommend
 
   --seed <listing_id> | --criteria '{"city":"Hemet","maxPrice":500000,"beds":3,"description":"quiet"}'
-  [--filters JSON] [--exclude a,b] [--like a,b] [--dislike c] [--top-k 5] [--profile handbook|tuned] [--no-comps]
+  [--filters JSON] [--exclude a,b] [--like a,b] [--dislike c] [--top-k 5] [--profile baseline|tuned] [--no-comps]
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ def main() -> int:
     parser.add_argument("--like")
     parser.add_argument("--dislike")
     parser.add_argument("--top-k", type=int, default=5)
-    parser.add_argument("--profile", default="handbook")
+    parser.add_argument("--profile", default="baseline")
     parser.add_argument("--no-comps", action="store_true")
     args = parser.parse_args()
     if not args.seed and not args.criteria:

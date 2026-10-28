@@ -15,6 +15,7 @@ import {
   type MarketWindow,
   type SoldComp,
 } from "../../data/sold.js";
+import { soldIdFor } from "../../data/sold-homes.js";
 import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, MarketQuestion } from "../../nlu/interpretation.js";
 import { suggestCitiesFromMessage } from "../../nlu/location.js";
@@ -195,12 +196,12 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
       comps,
       flags: [],
     };
-    const focus: Focus = { kind: "comps", query: interp.resolvedText, city, itemIds: comps.map((c) => String(c.listingKey)), page: 1, market: question };
+    const focus: Focus = { kind: "comps", query: interp.resolvedText, city, itemIds: comps.map((c) => soldIdFor(c.listingKey)), page: 1, market: question };
     return {
       reply: renderComps(facts),
       summary: `showed ${comps.length} comps for ${city}`,
       focus,
-      provenance: [`The ${comps.length} most recent closed sales in california_sold for ${city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}, newest first, within ${window.start} to ${window.end}.`],
+      provenance: [`The ${comps.length} most recent closed sales for ${city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}, newest first, within ${window.start} to ${window.end}.`],
       pendingQuestion: null,
       facts,
     };

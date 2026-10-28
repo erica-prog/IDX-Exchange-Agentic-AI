@@ -53,7 +53,7 @@ const SAN_DIEGO_TREND: PriceTrend = {
 };
 
 describe("market summary SQL", () => {
-  test("handbook top-25 query aggregates per city and drops future-dated sales", () => {
+  test("the top-25 city query aggregates per city and drops future-dated sales", () => {
     assert.match(CITY_MARKET_SUMMARY_SQL, /GROUP BY City/);
     assert.match(CITY_MARKET_SUMMARY_SQL, /NULLIF\(LivingArea,0\)/);
     assert.match(CITY_MARKET_SUMMARY_SQL, /CloseDate <= CURDATE\(\)/);

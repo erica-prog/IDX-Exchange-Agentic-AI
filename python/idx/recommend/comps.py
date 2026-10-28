@@ -1,4 +1,4 @@
-"""Comp validation (handbook Week 7): is the asking price sane against recent sales?
+"""Comp validation: is the asking price sane against recent sales?
 
 The window is measured back from the latest real close date, not from today,
 like every other window in the project (docs/data-schema.md).
@@ -34,7 +34,7 @@ def comp_window(data_through: str, months: int = 6) -> tuple[str, str]:
 
 
 def comp_assessment(avg_ppsf: float | None, comp_count: int, sqft: int | float, price: int | float) -> dict:
-    """The handbook's arithmetic, kept pure so it can be unit tested without a database."""
+    """The comp arithmetic, kept pure so it can be unit tested without a database."""
     avg_ppsf = avg_ppsf or 0
     comp_price = avg_ppsf * sqft
     delta = round((price - comp_price) / comp_price * 100, 1) if comp_price and comp_count >= MIN_COMPS else None

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 
 from idx.embeddings.client import clean_text
-from idx.embeddings.search import best_sentence, cosine_scores, find_similar_listings, mmr, rank_listings
+from idx.embeddings.search import best_sentence, candidate_conditions, cosine_scores, find_similar_listings, mmr, rank_listings
 from idx.embeddings.store import EmbeddingIndex, load_cache, write_cache
 from idx.embeddings.text import build_listing_text, build_query_text, split_sentences
 
@@ -128,6 +128,17 @@ class CacheTest(unittest.TestCase):
             self.assertTrue(np.allclose(loaded.listing_matrix, index.listing_matrix))
             self.assertEqual(cosine_scores([1.0, 0.0], loaded.listing_matrix).tolist(), [1.0, 0.0])
             self.assertIsNone(load_cache(Path(tmp) / "missing.npz"))
+
+
+
+class CandidateFilterTest(unittest.TestCase):
+    def test_IDX_SEM_001_hybrid_searches_apply_the_new_filters_with_bound_parameters(self):
+        conditions, params = candidate_conditions({"city": "Irvine", "maxBeds": 3, "minLotSqft": 5000, "minYearBuilt": 2001, "maxYearBuilt": 2020, "schoolDistrict": "Walnut_Valley%", "fireplace": "True", "newConstruction": "True", "waterfront": "True"})
+        for condition in ("L_Keyword2 <= :max_beds", "LotSizeSquareFeet >= :min_lot", "YearBuilt >= :min_year", "YearBuilt <= :max_year", "HighSchoolDistrict LIKE :district", "FireplaceYN IN :flags", "NewConstructionYN IN :flags"):
+            self.assertIn(condition, conditions)
+        self.assertEqual(params["district"], "%Walnut\\_Valley\\%%")
+        self.assertFalse(any("Waterfront" in c for c in conditions), "the active feed has no waterfront column")
+        self.assertEqual(candidate_conditions({})[0], ["L_Status = 'Active'"])
 
 
 if __name__ == "__main__":

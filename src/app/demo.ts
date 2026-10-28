@@ -3,7 +3,7 @@
 //   npm run demo                      all scenarios
 //   npm run demo -- parser            the filter parser on ten sentences
 //   npm run demo -- search            parameterized listing queries and sold comps
-//   npm run demo -- conversation      the handbook's multi-turn conversation
+//   npm run demo -- conversation      the multi-turn conversation
 
 import { closePool } from "../data/db.js";
 import { searchActiveListings } from "../data/listings.js";
@@ -84,7 +84,7 @@ async function searchDemo(): Promise<void> {
 async function conversationDemo(): Promise<void> {
   const conversations = [
     {
-      title: "Handbook conversation (Irvine)",
+      title: "Multi-turn conversation (Irvine)",
       userId: "whatsapp:+15550000001",
       messages: ["Find homes in Irvine", "Under $1.2M", "Single family with at least 3 beds"],
     },

@@ -38,7 +38,7 @@ TRUE_FLAGS = ("True", "1")
 
 
 def find_similar_listings(query, listing_embeddings, top_k=5, query_vec=None):
-    """The handbook's version (scikit-learn), kept for reference and tests."""
+    """The reference implementation (scikit-learn), kept for comparison and tests."""
     from sklearn.metrics.pairwise import cosine_similarity
 
     query_vec = np.array(query_vec if query_vec is not None else get_embedding(query)).reshape(1, -1)
@@ -144,10 +144,8 @@ def query_vector(query: str) -> list[float]:
 # --------------------------------------------------------------------------
 
 
-def candidate_ids(filters: dict) -> set[str] | None:
-    """Active listing IDs that satisfy the hard filters, or None when there are no filters."""
-    if not filters:
-        return None
+def candidate_conditions(filters: dict) -> tuple[list[str], dict[str, object]]:
+    """WHERE conditions and bound parameters for the hard filters (same meaning as the TypeScript builder)."""
     conditions = ["L_Status = 'Active'"]
     params: dict[str, object] = {}
     if filters.get("city"):
@@ -162,6 +160,9 @@ def candidate_ids(filters: dict) -> set[str] | None:
     if filters.get("beds"):
         conditions.append("L_Keyword2 >= :beds")
         params["beds"] = filters["beds"]
+    if filters.get("maxBeds"):
+        conditions.append("L_Keyword2 <= :max_beds")
+        params["max_beds"] = filters["maxBeds"]
     if filters.get("baths"):
         conditions.append("LM_Dec_3 >= :baths")
         params["baths"] = filters["baths"]
@@ -175,11 +176,37 @@ def candidate_ids(filters: dict) -> set[str] | None:
         conditions.append("PoolPrivateYN IN :flags")
     if filters.get("view"):
         conditions.append("ViewYN IN :flags")
-    if filters.get("pool") or filters.get("view"):
-        params["flags"] = TRUE_FLAGS
     if filters.get("maxHoa") is not None:
         conditions.append("COALESCE(AssociationFee, 0) <= :max_hoa")
         params["max_hoa"] = filters["maxHoa"]
+    # The sold-homes plan's filters (ADR-0007, D14-A); waterfront and basement have no column here.
+    if filters.get("minLotSqft"):
+        conditions.append("LotSizeSquareFeet >= :min_lot")
+        params["min_lot"] = filters["minLotSqft"]
+    if filters.get("minYearBuilt"):
+        conditions.append("YearBuilt >= :min_year")
+        params["min_year"] = filters["minYearBuilt"]
+    if filters.get("maxYearBuilt"):
+        conditions.append("YearBuilt <= :max_year")
+        params["max_year"] = filters["maxYearBuilt"]
+    if filters.get("schoolDistrict"):
+        conditions.append("HighSchoolDistrict LIKE :district")
+        escaped = str(filters["schoolDistrict"]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        params["district"] = f"%{escaped}%"
+    if filters.get("fireplace"):
+        conditions.append("FireplaceYN IN :flags")
+    if filters.get("newConstruction"):
+        conditions.append("NewConstructionYN IN :flags")
+    if any(filters.get(k) for k in ("pool", "view", "fireplace", "newConstruction")):
+        params["flags"] = TRUE_FLAGS
+    return conditions, params
+
+
+def candidate_ids(filters: dict) -> set[str] | None:
+    """Active listing IDs that satisfy the hard filters, or None when there are no filters."""
+    if not filters:
+        return None
+    conditions, params = candidate_conditions(filters)
     if len(conditions) == 1:
         return None
     sql = sql_text(f"SELECT L_ListingID FROM rets_property WHERE {' AND '.join(conditions)} LIMIT {MAX_CANDIDATES}")

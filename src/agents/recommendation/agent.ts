@@ -1,9 +1,10 @@
 // recommendationAgent: similar active listings ranked by the hybrid score
-// (handbook Week 7) and checked against recent sales. Seeds are a listing the
+// and checked against recent sales. Seeds are a listing the
 // user pointed at, the last one they opened, or their own criteria.
 
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
+import { isSoldHome } from "../../data/sold-homes.js";
 import type { Focus, RecommendationState, UserSession } from "../../memory/session.js";
 import type { Interpretation, Reference } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
@@ -22,7 +23,16 @@ export interface RecommendationDeps {
 }
 
 const CRITERIA_FIELDS = ["city", "minPrice", "maxPrice", "beds", "sqft", "type"] as const;
-const HARD_FILTER_FIELDS: Array<keyof PropertyFilters> = ["city", "minPrice", "maxPrice", "beds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"];
+const HARD_FILTER_FIELDS: Array<keyof PropertyFilters> = [
+  "city", "minPrice", "maxPrice", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
+  "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "newConstruction",
+];
+
+/** "239 S Marengo Avenue 201, Pasadena (sold Aug 12, 2026 for $840,000)": a sold seed always says it sold. */
+function seedLabel(listing: ActiveListing): string {
+  const base = `${listing.address}, ${listing.city}`;
+  return isSoldHome(listing) ? `${base} (sold ${formatDateLabel(listing.closeDate)} for ${money(listing.closePrice)})` : base;
+}
 
 export const RECOMMEND_QUESTION =
   'Tell me a city and either a budget or what you like ("quiet, with a yard, under $600k in Hemet"), or open a listing and say "more like that".';
@@ -56,17 +66,18 @@ async function resolveSeed(
   deps: RecommendationDeps,
 ): Promise<{ seedId: string; label: string } | { criteria: Record<string, unknown>; label: string } | { ask: string } | { ambiguous: string }> {
   const focus = session.discourse.focus;
-  const listingsFocus = focus?.kind === "listings" ? focus : session.discourse.lastListings;
+  // The numbered recent-sales list counts as a list "#2" can point into.
+  const listingsFocus = focus?.kind === "listings" || focus?.kind === "comps" ? focus : session.discourse.lastListings;
   const shown = deps.shown ?? (listingsFocus ? await (deps.byIds ?? getActiveListingsByIds)(listingsFocus.itemIds) : []);
 
   const pointAt = async (reference: Reference) => {
     if (reference.word === "this one") {
       const last = session.discourse.lastReferencedId;
       const l = shown.find((x) => x.listingId === last) ?? shown[0];
-      return l ? { seedId: l.listingId, label: `${l.address}, ${l.city}` } : { ask: RECOMMEND_QUESTION };
+      return l ? { seedId: l.listingId, label: seedLabel(l) } : { ask: RECOMMEND_QUESTION };
     }
     const r = resolveReference(reference, listingsFocus, shown);
-    if (r.kind === "one") return { seedId: r.listing.listingId, label: `${r.listing.address}, ${r.listing.city}` };
+    if (r.kind === "one") return { seedId: r.listing.listingId, label: seedLabel(r.listing) };
     if (r.kind === "ambiguous") return { ambiguous: `Which one did you mean?\n${r.candidates.map((c) => `#${c.position} ${c.listing.address}, ${c.listing.city}`).join("\n")}` };
     return null;
   };
@@ -83,7 +94,7 @@ async function resolveSeed(
   }
   if (session.discourse.lastReferencedId && !hasCriteriaIn(interp)) {
     const l = shown.find((x) => x.listingId === session.discourse.lastReferencedId);
-    if (l) return { seedId: l.listingId, label: `${l.address}, ${l.city}` };
+    if (l) return { seedId: l.listingId, label: seedLabel(l) };
   }
   // The user's own criteria (D7-B): remembered filters plus any description.
   const criteria: Record<string, unknown> = {};
@@ -107,6 +118,14 @@ function hardFilters(session: UserSession, interp: Interpretation, seedCity: str
   delete focusFilters.city;
   // Session filters win over the focus's older ones (a "cheaper" cap must beat the budget the list was built with).
   const merged: Partial<PropertyFilters> = { ...focusFilters, ...currentFilters(session), ...interp.filters };
+  // A sold list's price bounds were sale-price bounds: they do not become asking-price caps unless said again.
+  if (listingsFocus?.mode === "sold") {
+    if (interp.filters.minPrice == null) delete merged.minPrice;
+    if (interp.filters.maxPrice == null) {
+      delete merged.maxPrice;
+      delete merged.maxPriceExclusive;
+    }
+  }
   const out: Partial<PropertyFilters> = {};
   for (const key of HARD_FILTER_FIELDS) {
     if (key === "city") continue; // city is a bonus in the score unless the user said "same city only"
@@ -174,13 +193,19 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   }
 
   const cards = ordered.map((item, i) => formatRecommendation(byId.get(item.listingId)!, item, i + 1)).join("\n\n");
-  const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : feedbackNotes.length ? " (re-ranked)" : ""}:`;
-  const prefix = feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : "";
+  // A sale-seeded list ranks on structured facts, so "more like #1" cannot re-rank it; only "not #3" changes it.
+  const structuredSeed = result.seedKind === "sold";
+  const reranked = feedbackNotes.length > 0 && (!structuredSeed || dislike.size > 0);
+  const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : reranked ? " (re-ranked)" : ""}:`;
+  const likeNote = structuredSeed && (interp.feedback?.like?.length ?? 0) > 0 ? 'Likes do not change a ranking built from a sale\'s facts; "not #3" still removes one. ' : "";
+  const prefix = `${feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : ""}${likeNote}`;
   const window = ordered[0]?.comps.window;
-  const topOther = ordered[0] && seedCity && byId.get(ordered[0].listingId)?.city !== seedCity ? `The closest match is in ${byId.get(ordered[0].listingId)!.city}; say "same city only" to stay in ${seedCity}.` : null;
+  const topOther = ordered[0] && seedCity && byId.get(ordered[0].listingId)?.city !== seedCity
+    ? `The closest match is in ${byId.get(ordered[0].listingId)!.city}; say "same city only" to stay in ${seedCity}${structuredSeed ? " (if anything is for sale there)" : ""}.`
+    : null;
   const footer = [
     topOther,
-    `Match scores blend price, beds, city and how the description reads (${result.profile} profile). Comps are sales within 20% of each home's size${window ? `, ${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : ""} (sale prices); asking prices are shown on the cards.`,
+    `${result.seedKind === "sold" ? "Match scores compare price, size, bedrooms, type and location only, because a sold home has no description to compare." : `Match scores blend price, beds, city and how the description reads (${result.profile} profile).`} Comps are sales within 20% of each home's size${window ? `, ${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : ""} (sale prices); asking prices are shown on the cards.`,
     'Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".',
     listingsSourceLine(asOf),
   ].filter(Boolean).join("\n\n");
@@ -210,8 +235,10 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     results: ordered.map((i) => byId.get(i.listingId)!),
     focus: nextFocus,
     provenance: [
-      `Seed: ${seed.label}${"seedId" in seed ? ` (listing ${seed.seedId})` : " (your criteria, embedded as text)"}; ${result.candidates} active listings scored.`,
-      `Hybrid score (${result.profile} profile): price tier (20/12/5 for within $50k/$150k/$300k), same bed count (15), same city (15), embedding similarity x40; the tuned profile moves city points to region and size and docks homes well above comps.`,
+      `Seed: ${seed.label}${result.seedKind === "sold" ? " (a closed sale: structured match only, since there is no description to compare)" : "seedId" in seed ? ` (listing ${seed.seedId})` : " (your criteria, embedded as text)"}; ${result.candidates} active listings scored.`,
+      result.seedKind === "sold"
+        ? "Structured score: price within 10/25/50% of the sale (30/18/8), same beds (20, one apart 10), same city (20, same ZIP region 10), size within 10/25% (20/10), same type (10); no embedding part."
+        : `Hybrid score (${result.profile} profile): price tier (20/12/5 for within $50k/$150k/$300k), same bed count (15), same city (15), embedding similarity x40; the tuned profile moves city points to region and size and docks homes well above comps.`,
       `Comp check: average price per sq ft of residential sales in the same city within 20% of the home's size over the 6 months before ${result.dataThrough ?? "the latest sale"}, times the size; fewer than 3 comps gives no verdict.`,
       "Results are diversified so near-identical listings do not fill the page.",
     ],

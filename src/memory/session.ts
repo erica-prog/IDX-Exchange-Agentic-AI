@@ -9,7 +9,8 @@ import type { ActiveListing } from "../data/listings.js";
 import type { Intent, Interpretation, MarketQuestion, QuestionSlot } from "../nlu/interpretation.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
 
-export const SESSION_VERSION = 2;
+// Version 3: shown items may be sold homes (`sold:<ListingKey>` ids) and a focus may be a sold search.
+export const SESSION_VERSION = 3;
 
 // An idle conversation older than this starts over, so yesterday's budget
 // does not silently leak into today's search.
@@ -31,8 +32,12 @@ export interface RecommendationState {
 
 export interface Focus {
   kind: FocusKind;
-  /** How the listings were produced. */
-  mode?: "search" | "describe" | "hybrid" | "similar" | "recommend";
+  /** How the listings were produced; "sold" lists closed sales (`sold:<ListingKey>` ids). */
+  mode?: "search" | "describe" | "hybrid" | "similar" | "recommend" | "sold";
+  /** Sold search: how many months back from the latest sale. */
+  windowMonths?: number;
+  /** Sold search seeded by one home ("similar sales to #2"): kept so "more" pages the same comparison. */
+  similar?: { label: string; sqftRange?: [number, number]; excludeKeys: number[] };
   recommendation?: RecommendationState;
   /** The text that produced this focus. */
   query: string;
@@ -115,7 +120,10 @@ export const MAX_SHOWN_IDS = 200;
 export const MAX_HISTORY = 10;
 export const MAX_PRIOR_CONVERSATIONS = 3;
 
-const FILTER_KEYS = ["city", "minPrice", "maxPrice", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+const FILTER_KEYS = [
+  "city", "minPrice", "maxPrice", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
+  "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "waterfront", "basement", "newConstruction",
+] as const;
 
 export function freshSession(now = Date.now(), prior: PriorConversation[] = []): UserSession {
   return {

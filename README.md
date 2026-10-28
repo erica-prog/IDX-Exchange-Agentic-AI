@@ -66,7 +66,7 @@ src/
   orchestrator/   router.ts, orchestrate.ts, discourse.ts
   nlu/            filters, market questions, descriptions, commands, locations
   agents/         registry.ts; property-search/, market-analytics/, semantic-search/, recommendation/
-  data/           db.ts, listings.ts, sold.ts (parameterized queries only)
+  data/           db.ts, listings.ts, sold.ts, sold-homes.ts (parameterized queries only)
   memory/         session.ts (filters + discourse, hashed file per user)
   llm/            provider, OpenAI client, stub, intent fallback, narrator, grounding
   presentation/   cards and market summaries
@@ -75,7 +75,8 @@ python/idx/       db, analytics/trend, embeddings/{client,text,store,index,searc
 test/, python/tests/   mirror the source; IDs IDX-<AREA>-<NNN> (npm run test:ids)
 eval/semantic/    golden.jsonl
 prompts/          intent-and-slots.md, analysis-summary.md
-skills/idx-assistant/  SKILL.md, scripts/run.sh
+skills/idx-assistant/  SKILL.md, scripts/run.sh (the OpenClaw skill)
+CLAUDE.md, .claude/  instructions, settings, reviewer agents, and skills for working on the repo with Claude Code
 db/               MySQL dumps and migrations/
 docs/             architecture, design, decisions, plans
 scripts/          latency/, openclaw/, test-ids.ts

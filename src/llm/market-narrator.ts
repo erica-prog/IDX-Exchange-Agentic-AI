@@ -56,7 +56,7 @@ export async function narrateMarket(reply: string, facts: MarketFacts, llm: LlmP
 
 function provenanceTail(facts: MarketFacts): string {
   const c = facts.cities[0];
-  return c ? `${c.n.toLocaleString("en-US")} closed sales, data through ${facts.window.dataThrough}. Say "why?" for the details.` : "closed sales in california_sold.";
+  return c ? `${c.n.toLocaleString("en-US")} closed sales, data through ${facts.window.dataThrough}. Say "why?" for the details.` : "closed sales from the MLS.";
 }
 
 /** The narrator the orchestrator calls after a market reply. */

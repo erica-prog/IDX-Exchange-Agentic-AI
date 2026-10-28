@@ -98,7 +98,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
     label: "active listings",
     unit: "count",
     minSales: 1,
-    definition: "Homes currently for sale in rets_property. The local sample has only 100 active listings statewide, so this is a rough indicator.",
+    definition: "Homes currently for sale in the MLS listing feed. The local sample has only 100 active listings statewide, so this is a rough indicator.",
     higherMeans: "more choice for buyers",
   },
   trend: {

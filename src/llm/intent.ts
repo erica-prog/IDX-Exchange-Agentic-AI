@@ -9,7 +9,7 @@ import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import type { LlmProvider } from "./provider.js";
 
 const INTENTS: Intent[] = [
-  "search", "describe", "hybrid", "market", "comps", "price_check", "continue", "reference", "refine",
+  "search", "sold_search", "describe", "hybrid", "market", "comps", "price_check", "continue", "reference", "refine",
   "explain", "undo", "reset", "help", "smalltalk", "mixed", "unknown",
 ];
 

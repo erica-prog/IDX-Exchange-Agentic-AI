@@ -26,8 +26,9 @@ import {
 import { CITY_DISCOVERY, extractDescription, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
-import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
-import { parsePropertyQuery, type PropertyFilters } from "../nlu/property-filters.js";
+import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
+import { parsePropertyQuery, withoutLocationPhrases, type PropertyFilters } from "../nlu/property-filters.js";
+import { SIMILAR_SALES_PATTERN, SOLD_HOMES_PATTERN, SOLD_STATISTICS_PATTERN } from "../nlu/sold.js";
 
 export interface RouterContext {
   session: UserSession;
@@ -39,7 +40,10 @@ export interface RouterContext {
 
 export const LLM_FALLBACK_THRESHOLD = 0.6;
 
-const HARD_FILTERS = ["city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories"] as const;
+const HARD_FILTERS = [
+  "city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
+  "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "waterfront", "basement", "newConstruction",
+] as const;
 
 const NOT_A_PLACE = /\b(?:what|who|when|where|why|how|tell|joke|weather|time|thanks|please|can|could|would|should|do|does|is|are|hmm|umm|uh|well)\b/i;
 
@@ -83,6 +87,7 @@ function pendingSlot(session: UserSession): QuestionSlot | undefined {
 function answers(slot: QuestionSlot | undefined, filters: Partial<PropertyFilters>, noMax: boolean, monthly: number | null): QuestionSlot | undefined {
   if (!slot) return undefined;
   if (slot === "city" && filters.city) return "city";
+  if (slot === "sold_city" && filters.city) return "sold_city";
   if (slot === "budget" && (filters.maxPrice != null || filters.minPrice != null || noMax || monthly != null)) return "budget";
   if (slot === "type" && filters.type) return "type";
   return undefined;
@@ -139,7 +144,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return {
       ...base,
       intent: "reference",
-      confidence: focus?.kind === "listings" ? 0.9 : 0.7,
+      confidence: focus?.kind === "listings" || focus?.kind === "comps" ? 0.9 : 0.7,
       reference,
       reasoning: "reference to a shown item",
     };
@@ -156,7 +161,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (GREETING_PATTERN.test(text)) return { ...base, intent: "smalltalk", confidence: 0.95, reasoning: "greeting or acknowledgement" };
 
   const slot = pendingSlot(session);
-  if (slot && slot !== "listing" && slot !== "comps_offer" && slot !== "confirm_city" && isDecline(text)) {
+  if (slot && slot !== "listing" && slot !== "comps_offer" && slot !== "confirm_city" && slot !== "similar_sales" && isDecline(text)) {
     return { ...base, intent: "search", confidence: 0.9, answersQuestion: slot, declinedQuestion: true, reasoning: `declined the ${slot} question` };
   }
 
@@ -167,18 +172,29 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       ? focus.city ?? session.discourse.lastReferencedCity ?? session.city ?? undefined
       : session.discourse.lastReferencedCity ?? focus?.city ?? session.city ?? undefined;
   // An explicitly named city always wins over "there" ("how is the market there in Malibu?").
-  const namesCity = findCityMentions(text, knownCities).length > 0;
+  // "Walnut Valley Unified" names a school district, not the city of Walnut.
+  const namesCity = findCityMentions(withoutLocationPhrases(text), knownCities).length > 0;
   const deixis = namesCity ? { text, resolved: false } : resolveDeixis(text, rememberedCity);
   const resolvedText = deixis.text;
   const parsed = await parsePropertyQuery(resolvedText);
-  const cityInfo = canonicalCity(parsed.city, resolvedText, knownCities);
+  const cityInfo = canonicalCity(parsed.city, withoutLocationPhrases(resolvedText), knownCities);
   const filters: Partial<PropertyFilters> = {};
   for (const field of HARD_FILTERS) {
     if (field === "city") continue;
     if (parsed[field] != null) Object.assign(filters, { [field]: parsed[field] });
   }
   if (cityInfo.city) filters.city = cityInfo.city;
-  const unsupported = parseRefinement(resolvedText)?.unsupported ?? [];
+  // Lot size, year built, and school district are real filters now; "good schools" is still unsupported.
+  const covered = new Set([
+    ...(parsed.minLotSqft != null ? ["lot size"] : []),
+    ...(parsed.minYearBuilt != null || parsed.maxYearBuilt != null || parsed.newConstruction ? ["year built"] : []),
+    ...(parsed.schoolDistrict ? ["school quality"] : []),
+  ]);
+  const unsupported = (parseRefinement(resolvedText)?.unsupported ?? []).filter((u) => !covered.has(u));
+  // Descriptive words the new filters enforce, so "3 bed homes with a fireplace" stays a structured search.
+  for (const [flag, words] of [[parsed.fireplace, ["fireplace"]], [parsed.waterfront, ["waterfront", "lakefront"]]] as const) {
+    if (flag) for (const w of words) covered.add(w);
+  }
   if (parsed.transaction === "rent") unsupported.push("rentals");
   const interp: Interpretation = {
     ...base,
@@ -199,10 +215,17 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...interp, intent: "search", confidence: 0.85, discoverCities: true, filters: rest, unknownCity: undefined, reasoning: "asks which cities have matching homes" };
   }
 
+  // "What did homes like #2 sell for?": sales like one home, before "like #2" reads as a recommendation.
+  if (SIMILAR_SALES_PATTERN.test(resolvedText)) {
+    const target = parseEmbeddedReference(resolvedText) ?? reference ?? { word: "this one", wantsSimilar: false, wantsDetails: false };
+    const window = parseWindow(resolvedText);
+    return { ...interp, intent: "sold_search", confidence: 0.9, similarTo: target, ...(window ? { soldWindow: window } : {}), reasoning: "asks what homes like one home sold for" };
+  }
+
   if ((reference?.wantsSimilar || RECOMMEND_PATTERN.test(resolvedText)) && !NEGOTIATE_PATTERN.test(resolvedText)) {
     const target = reference?.wantsSimilar ? reference : parseEmbeddedReference(resolvedText);
     const refinement = parseRefinement(resolvedText);
-    const description = extractDescription(resolvedText, hasFilters(filters));
+    const description = extractDescription(resolvedText, hasFilters(filters), covered);
     return {
       ...interp,
       intent: "recommend",
@@ -221,8 +244,9 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
 
   const marketish = MARKET_PATTERN.test(resolvedText);
   const compsish = COMPS_PATTERN.test(resolvedText);
+
   const priceCheck = PRICE_CHECK_PATTERN.test(resolvedText);
-  const description = extractDescription(resolvedText, hasFilters(filters));
+  const description = extractDescription(resolvedText, hasFilters(filters), covered);
   const searchVerb = looksLikeSearch(resolvedText);
   const conjunction = /\b(?:and|also|plus|as well as)\b|[;,]\s*(?:and\s+)?(?:tell|is|are|how|what)/i.test(resolvedText);
   // "Are houses getting cheaper here?" while the focus is a listing search: confirm the city first.
@@ -230,6 +254,24 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
 
   const answered = answers(slot, filters, parsed.noMaxPrice, parsed.monthlyBudget);
   if (answered) interp.answersQuestion = answered;
+  // "Which city's sales?" answered with a city: still a sold search.
+  if (answered === "sold_city") return { ...interp, intent: "sold_search", confidence: 0.9, reasoning: "names the city for the sold search" };
+  // A search verb naming a different city outright starts a new task; the old filters do not follow it.
+  const previousCity = session.city ?? focus?.city ?? undefined;
+  // ... or a different city with its own constraints ("condos in Irvine with no HOA" after a Hemet search); a bare city still refines.
+  const ownConstraints = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive");
+  const freshSearch = Boolean((SEARCH_ACTION.test(resolvedText) || ownConstraints) && namesCity && filters.city && previousCity && filters.city !== previousCity);
+
+  // Sold homes as homes (D10-B): "3 bed homes that sold in Pasadena", or a recent-sales question with filters.
+  // A bare "what sold recently in La Jolla" stays the market agent's recent-sales list; statistics stay market questions;
+  // "around 2,000 sqft" is a size band for the recent-sales list, not a minimum.
+  const aroundSize = /\b(?:around|about|roughly|approximately|close\s+to|near)\s+[\d,]+\s*(?:sq|square)/i.test(resolvedText);
+  const constrained = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive" && !(k === "sqft" && aroundSize));
+  const soldWords = SOLD_HOMES_PATTERN.test(resolvedText);
+  if ((soldWords || (compsish && constrained)) && !SOLD_STATISTICS_PATTERN.test(resolvedText) && !PRICE_CHECK_PATTERN.test(resolvedText) && !(conjunction && marketish && !soldWords)) {
+    const window = parseWindow(resolvedText);
+    return { ...interp, intent: "sold_search", confidence: 0.85, ...(window ? { soldWindow: window } : {}), ...(freshSearch ? { freshSearch: true } : {}), reasoning: "asks for homes that sold" };
+  }
 
   // A city-only reply to a market question stays a market question.
   const onlyCity = filters.city && Object.keys(filters).filter((k) => k !== "maxPriceExclusive").length === 1 && !parsed.noMaxPrice;
@@ -255,8 +297,10 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       const parts = resolvedText.split(/\b(?:and|also|plus|as well as)\b|[;,]\s*(?=(?:tell|is|are|how|what)\b)/i);
       const listingPart = parts[0] ?? resolvedText;
       const marketPart = parts.slice(1).join(" ").trim();
-      const listingDescription = extractDescription(listingPart, hasFilters(filters));
+      const listingDescription = extractDescription(listingPart, hasFilters(filters), covered);
       if (listingDescription) interp.description = listingDescription;
+      // "show homes that sold in Pasadena and are prices rising?": the listing half is a sold list.
+      if (SOLD_HOMES_PATTERN.test(listingPart)) interp.soldListings = true;
       if (!filters.city && market.scope.cities[0]) filters.city = market.scope.cities[0];
       // The market half is read on its own, so "under $1M" stays a listing filter, not a sales segment.
       if (marketPart) interp.market = await parseMarketQuestion(marketPart, knownCities, filters.city ?? market.scope.cities[0]);
@@ -304,7 +348,13 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
       return { ...interp, intent: "market", confidence: 0.75, reasoning: "new city for the market snapshot" };
     }
-    return { ...interp, intent: "search", confidence: answered ? 0.9 : 0.8, reasoning: answered ? "answers the pending question" : "structured constraints" };
+    return {
+      ...interp,
+      intent: "search",
+      confidence: answered ? 0.9 : 0.8,
+      ...(freshSearch ? { freshSearch: true } : {}),
+      reasoning: answered ? "answers the pending question" : freshSearch ? "new search in another city" : "structured constraints",
+    };
   }
 
   if (interp.unknownCity) {

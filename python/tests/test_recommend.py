@@ -1,4 +1,4 @@
-"""Handbook Week 7 checks (items 32-35) without a database or OpenAI call."""
+"""Recommendation rubric, comps, and seed checks without a database or OpenAI call."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import numpy as np
 
 from idx.embeddings.store import EmbeddingIndex
 from idx.recommend.comps import comp_assessment, comp_window, verdict
-from idx.recommend.engine import criteria_seed, describe_criteria, shift_vector
-from idx.recommend.score import apply_comp_penalty, calculate_similarity_score, score_breakdown, zip_region
+from idx.recommend.engine import criteria_seed, describe_criteria, shift_vector, sold_seed_facts
+from idx.recommend.score import PROFILES, STRUCTURED_PROFILE, apply_comp_penalty, calculate_similarity_score, score_breakdown, zip_region
 
 TARGET = {"L_SystemPrice": 500_000, "L_Keyword2": 3, "L_City": "Hemet", "L_Zip": "92543", "LM_Int2_3": 1_500}
 
@@ -31,7 +31,7 @@ class RubricTest(unittest.TestCase):
         self.assertEqual(calculate_similarity_score(TARGET, {**other, "L_Keyword2": 3}, 0.5), 15 + 20)
 
     def test_IDX_REC_003_breakdown_matches_the_rubric_and_names_each_part(self):
-        b = score_breakdown(TARGET, {**TARGET, "L_SystemPrice": 540_000}, 0.5, "handbook")
+        b = score_breakdown(TARGET, {**TARGET, "L_SystemPrice": 540_000}, 0.5, "baseline")
         self.assertEqual(b.total, calculate_similarity_score(TARGET, {**TARGET, "L_SystemPrice": 540_000}, 0.5))
         self.assertIn("price within $50k", b.notes)
         self.assertIn("same bed count", b.notes)
@@ -46,8 +46,8 @@ class RubricTest(unittest.TestCase):
         self.assertEqual(b.beds, 5)
         apply_comp_penalty(b, 22.0, "tuned")
         self.assertEqual(b.comps, -5)
-        h = score_breakdown(TARGET, neighbour, 0.5, "handbook")
-        apply_comp_penalty(h, 22.0, "handbook")
+        h = score_breakdown(TARGET, neighbour, 0.5, "baseline")
+        apply_comp_penalty(h, 22.0, "baseline")
         self.assertEqual(h.comps, 0)
         self.assertIsNone(zip_region(None))
         self.assertEqual(zip_region("92543-1234"), "925")
@@ -94,6 +94,33 @@ class SeedTest(unittest.TestCase):
         self.assertTrue(np.allclose(shifted, [1.0, 0.0]))
         same = shift_vector(np.array([0.5, 0.5]), index, like=["missing"], dislike=[])
         self.assertTrue(np.allclose(same, [0.5, 0.5]))
+
+
+
+class SoldSeedTest(unittest.TestCase):
+    """ADR-0007: a sold home seeds recommendations on structured facts only."""
+
+    def test_IDX_REC_014_structured_profile_scores_price_beds_place_size_and_type_without_semantics(self):
+        twin = score_breakdown({**TARGET, "L_Type_": "Condominium"}, {**TARGET, "L_Type_": "Condominium"}, 0.9, STRUCTURED_PROFILE)
+        self.assertEqual(twin.total, 100)
+        self.assertEqual(twin.semantic, 0)
+        self.assertNotIn("reads alike", " ".join(twin.notes))
+        near = score_breakdown(TARGET, {**TARGET, "L_SystemPrice": 600_000, "L_Keyword2": 4, "L_City": "San Jacinto", "L_Zip": "92582", "LM_Int2_3": 1_800}, 0.0, STRUCTURED_PROFILE)
+        self.assertEqual((near.price, near.beds, near.city, near.region, near.size, near.type), (18, 10, 0, 10, 10, 0))
+        far = score_breakdown(TARGET, {**TARGET, "L_SystemPrice": 2_000_000}, 0.0, STRUCTURED_PROFILE)
+        self.assertEqual(far.price, 0)
+        self.assertIn("price differs by 300%", far.notes)
+        self.assertNotIn(STRUCTURED_PROFILE, PROFILES, "the pairwise evaluation and --profile are unchanged")
+        self.assertEqual(score_breakdown(TARGET, TARGET, 0.5, "baseline").type, 0)
+
+    def test_IDX_REC_015_a_sale_becomes_seed_facts_with_the_close_price_as_the_price(self):
+        facts = sold_seed_facts({"ListingKey": 9002, "City": "Pasadena", "PostalCode": "91101", "ClosePrice": 840000.0, "CloseDate": "2026-08-12", "BedroomsTotal": 2.0, "LivingArea": 1100.0, "PropertySubType": "Condominium"})
+        self.assertEqual(facts["L_ListingID"], "sold:9002")
+        self.assertEqual((facts["L_SystemPrice"], facts["L_Keyword2"], facts["LM_Int2_3"], facts["L_Type_"]), (840_000, 2, 1_100, "Condominium"))
+        self.assertEqual(facts["close_date"], "2026-08-12")
+        sparse = sold_seed_facts({"ListingKey": 1, "ClosePrice": 500000, "BedroomsTotal": None, "LivingArea": 0})
+        self.assertIsNone(sparse["L_Keyword2"])
+        self.assertIsNone(sparse["LM_Int2_3"])
 
 
 if __name__ == "__main__":

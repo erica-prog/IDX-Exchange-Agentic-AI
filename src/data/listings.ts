@@ -7,7 +7,7 @@ export const DEFAULT_PAGE_SIZE = 10;
 // Licensed MLS data: never return more than 50 rows from a single query.
 export const MAX_PAGE_SIZE = 50;
 
-// The sample dump stores amenity flags as "1"/"" rather than the handbook's
+// The sample dump stores amenity flags as "1"/"" rather than the documented
 // "True"/"False", so both spellings are accepted.
 const TRUE_FLAG_VALUES = ["True", "1"];
 
@@ -17,6 +17,8 @@ export interface SearchOptions {
 }
 
 export interface ActiveListing {
+  /** Absent or "active" for a listing for sale; "sold" for a closed sale shown as a home (see sold-homes.ts). */
+  status?: "active" | "sold";
   listingId: string;
   displayId: string;
   address: string;
@@ -63,6 +65,11 @@ export interface SearchResult {
 export interface BuiltQuery {
   sql: string;
   params: Array<string | number>;
+}
+
+/** A LIKE pattern matching the text anywhere, with the wildcard characters in it escaped. */
+export function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
 function normalizePaging({ page = 1, limit = DEFAULT_PAGE_SIZE }: SearchOptions) {
@@ -138,6 +145,31 @@ export function buildActiveListingsQuery(
     sql += " AND StoriesTotal = ?";
     params.push(filters.stories);
   }
+  if (filters.minLotSqft != null) {
+    sql += " AND LotSizeSquareFeet >= ?";
+    params.push(filters.minLotSqft);
+  }
+  if (filters.minYearBuilt != null) {
+    sql += " AND YearBuilt >= ?";
+    params.push(filters.minYearBuilt);
+  }
+  if (filters.maxYearBuilt != null) {
+    sql += " AND YearBuilt <= ?";
+    params.push(filters.maxYearBuilt);
+  }
+  if (filters.schoolDistrict) {
+    sql += " AND HighSchoolDistrict LIKE ?";
+    params.push(likePattern(filters.schoolDistrict));
+  }
+  if (filters.fireplace) {
+    sql += " AND FireplaceYN IN (?, ?)";
+    params.push(...TRUE_FLAG_VALUES);
+  }
+  if (filters.newConstruction) {
+    sql += " AND NewConstructionYN IN (?, ?)";
+    params.push(...TRUE_FLAG_VALUES);
+  }
+  // waterfront and basement: the active feed has no such columns; the search agent says so.
 
   sql += " ORDER BY L_SystemPrice ASC, id ASC LIMIT ? OFFSET ?";
   params.push(limit, offset);
@@ -271,6 +303,26 @@ export async function getListingDetails(listingId: string): Promise<ListingDetai
     yearBuilt: toNumberOrNull(row.YearBuilt),
     photoUrl: firstPhotoUrl(row.L_Photos),
   };
+}
+
+/** How many active listings the feed has statewide and in one city (the coverage check before a sold-homes pivot). */
+export interface ListingCoverage {
+  city: string | null;
+  inCity: number;
+  statewide: number;
+}
+
+export function buildCoverageQuery(city: string | null): BuiltQuery {
+  return {
+    sql: "SELECT COUNT(*) AS statewide, COALESCE(SUM(L_City = ?), 0) AS in_city FROM rets_property WHERE L_Status = 'Active'",
+    params: [city ?? ""],
+  };
+}
+
+export async function countActiveListings(city: string | null): Promise<ListingCoverage> {
+  const { sql, params } = buildCoverageQuery(city);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return { city, inCity: city ? Number(rows[0]?.in_city ?? 0) : 0, statewide: Number(rows[0]?.statewide ?? 0) };
 }
 
 export interface CityListingCount {

@@ -54,7 +54,7 @@ function harness(): Harness {
     const city = (opts?.filters?.city as string | undefined) ?? "Irvine";
     return { listings: ["7", "8"].map((id) => listing(id, city, 1_200_000)), matches: [{ listingId: "7", score: 0.5, why: "a yard for the kids", matchedTerms: ["yard"] }, { listingId: "8", score: 0.45, matchedTerms: [] }], filtered: Boolean(opts?.filters?.city) };
   };
-  const engine: RecommendFn = async () => ({ seedKind: "listing", profile: "handbook", candidates: 1, dataThrough: "2026-08-14", items: [] });
+  const engine: RecommendFn = async () => ({ seedKind: "listing", profile: "baseline", candidates: 1, dataThrough: "2026-08-14", items: [] });
   Object.assign(h, {
     search,
     semantic,
@@ -63,6 +63,10 @@ function harness(): Harness {
     byIds: async (ids: readonly string[]) => ids.map((id) => listing(id, id.startsWith("m") ? "Malibu" : (h.searches.at(-1)?.city as string | undefined) ?? "Mountain House", 1_000_000)),
     details: async (id: string): Promise<ListingDetails | null> => ({ ...listing(id, id.startsWith("m") ? "Malibu" : (h.searches.at(-1)?.city as string | undefined) ?? "Mountain House", 1_000_000), remarks: "Nice.", yearBuilt: 1990 }),
     recommendation: { engine },
+    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
+    lastSales: async () => new Map(),
+    sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
     market: {
       dataThrough: async () => "2026-08-14",
       stats: async (city: string) => { h.markets.push(city); return stats(city); },
@@ -257,7 +261,8 @@ describe("debug brief 2026-10-23", () => {
     assert.match(third.reply, /1-3 beds/);
     assert.equal(third.trace.context?.cityBefore, "Los Angeles");
     assert.equal(third.trace.context?.cityAfter, "Los Angeles");
-    assert.deepEqual(third.trace.tools?.map((t) => t.name), ["search_listings"]);
+    // The search, then the lookup of earlier sales of the shown listings (the "Last sold" notes, ADR-0007).
+    assert.deepEqual(third.trace.tools?.map((t) => t.name), ["search_listings", "last_sales"]);
     assert.equal(third.trace.tools?.[0]?.args.maxBeds, 3);
   });
 
@@ -284,8 +289,10 @@ describe("debug brief 2026-10-23", () => {
     assert.ok(!record.includes("u\""), "the raw user id is hashed");
     assert.equal(turn.trace.context?.cityBefore, null);
     assert.equal(turn.trace.context?.cityAfter, "Glendale");
-    // A description plus filters is a hybrid search: the filters travel on the tool call, the query text does not.
-    const tool = turn.trace.tools?.[0];
+    // A description plus filters is a hybrid search: the coverage check first, then the semantic search,
+    // whose filters travel on the tool call while the query text does not.
+    assert.equal(turn.trace.tools?.[0]?.name, "listing_coverage");
+    const tool = turn.trace.tools?.[1];
     assert.equal(tool?.name, "semantic_search");
     assert.deepEqual([tool?.args.city, tool?.args.maxPrice, tool?.args.beds], ["Glendale", 1_500_000, 3]);
     assert.ok(!("query" in (tool?.args ?? {})));
@@ -295,3 +302,39 @@ describe("debug brief 2026-10-23", () => {
     assert.match(market.trace.context?.focusAfter ?? "", /^market/);
   });
 });
+
+describe("sold-homes plan S0: the review of the Pasadena turn", () => {
+  test("IDX-REV-015 a search verb naming a new city starts from that message's filters (Irvine 3-bed $1.5M -> 'search for homes at Pasadena')", async () => {
+    const h = harness();
+    await orchestrate("u", "3 bed homes in Irvine under 1.5m", h);
+    assert.equal(h.searches.at(-1)?.beds, 3);
+    const turn = await orchestrate("u", "search for homes at Pasadena", h);
+    assert.deepEqual(turn.trace.context?.filtersAfter, { city: "Pasadena" });
+    assert.ok(!turn.trace.tools?.some((t) => t.name === "search_listings" && (t.args.beds != null || t.args.maxPrice != null)), JSON.stringify(turn.trace.tools));
+    assert.ok(!/3\+ beds|\$1,500,000/.test(turn.reply), turn.reply);
+    // A bare constraint still refines the current search, as ADR-0005 says.
+    await orchestrate("v", "3 bed homes in Irvine under 1.5m", h);
+    await orchestrate("v", "what about Glendale", h);
+    assert.deepEqual([h.searches.at(-1)?.city, h.searches.at(-1)?.beds], ["Glendale", 3]);
+  });
+
+  test("IDX-REV-016 a relaxed result names every relaxation applied, and 'no max' is offered only when a cap exists", async () => {
+    const h = harness();
+    h.search = async (filters, opts) => {
+      h.searches.push(filters as Record<string, unknown>);
+      const fits = (filters.beds ?? 0) <= 2 && (filters.maxPrice ?? Infinity) >= 1_950_000;
+      return { listings: fits ? [listing("r1", filters.city ?? "Irvine", 1_790_000)] : [], page: opts.page ?? 1, limit: 5 };
+    };
+    const turn = await orchestrate("u", "3 bed homes in Irvine under 1.5m", h);
+    assert.match(turn.reply, /Here's the closest, with 2\+ beds and the budget raised to \$1,950,000/);
+    const h2 = harness();
+    h2.search = async (filters, opts) => {
+      h2.searches.push(filters as Record<string, unknown>);
+      return { listings: [], page: opts.page ?? 1, limit: 5 };
+    };
+    const none = await orchestrate("w", "3 bed condos in Irvine", h2);
+    assert.match(none.reply, /couldn't find any active listings/);
+    assert.ok(!none.reply.includes("no max"), none.reply);
+  });
+});
+

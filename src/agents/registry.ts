@@ -1,9 +1,11 @@
-// The agent registry the handbook's orchestrator names (Week 9), with the
+// The agent registry the orchestrator dispatches through, with the
 // semantic-search agent alongside. The orchestrator dispatches by intent
 // through this table; follow-up handling (more, #2, why, undo) stays in
 // src/orchestrator because it spans every agent.
 
-import type { CityListingCount } from "../data/listings.js";
+import type { ActiveListing, CityListingCount, ListingCoverage } from "../data/listings.js";
+import type { LastSale } from "../data/sold-homes.js";
+import type { SoldDeps } from "./property-search/sold.js";
 import type { UserSession } from "../memory/session.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
@@ -19,6 +21,10 @@ export interface AgentDeps {
   market?: MarketDeps;
   recommendation?: RecommendationDeps;
   asOf?: () => Promise<string | null>;
+  coverage?: (city: string | null) => Promise<ListingCoverage>;
+  sold?: SoldDeps;
+  lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+  byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
 }
 
 export interface RegisteredAgent {
@@ -31,13 +37,22 @@ export interface RegisteredAgent {
 export const AGENT_REGISTRY = {
   propertySearchAgent: {
     name: "propertySearchAgent",
-    description: "Queries rets_property with structured filters; answer-first, relaxes on zero results.",
-    intents: ["search"],
-    run: (session, interp, deps) => propertySearchAgent(session, interp, { search: deps.search, asOf: deps.asOf, cities: deps.cities }),
+    description: "Searches homes for sale with structured filters (answer-first, relaxes on zero results), and homes that sold with the same filters plus a time window; a city with no listings pivots to its sales.",
+    intents: ["search", "sold_search"],
+    run: (session, interp, deps) =>
+      propertySearchAgent(session, interp, {
+        search: deps.search,
+        asOf: deps.asOf,
+        cities: deps.cities,
+        coverage: deps.coverage,
+        sold: deps.sold,
+        lastSales: deps.lastSales,
+        ...(deps.byIds ? { activeByIds: deps.byIds } : {}),
+      }),
   },
   marketStatsAgent: {
     name: "marketStatsAgent",
-    description: "Aggregates california_sold: snapshots, comparisons, rankings, comps, price checks.",
+    description: "Aggregates closed sales: snapshots, comparisons, rankings, recent sales, price checks.",
     intents: ["market", "comps", "price_check"],
     run: (session, interp, deps) => marketAgent(session, interp, deps.market),
   },

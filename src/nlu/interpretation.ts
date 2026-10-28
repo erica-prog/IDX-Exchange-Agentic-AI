@@ -5,6 +5,7 @@ import type { PropertyFilters } from "./property-filters.js";
 
 export type Intent =
   | "search" // structured listing search (city, budget, beds, type ...)
+  | "sold_search" // homes that sold, with the same filters plus a window ("3 bed homes that sold in Pasadena")
   | "describe" // free-text description ranked by embedding similarity
   | "hybrid" // both: hard filters plus a description
   | "market" // statistics from closed sales
@@ -25,7 +26,7 @@ export type Intent =
   | "mixed" // a search and a market question in one message
   | "unknown";
 
-export type QuestionSlot = "city" | "budget" | "type" | "confirm_city" | "listing" | "comps_offer";
+export type QuestionSlot = "city" | "budget" | "type" | "confirm_city" | "listing" | "comps_offer" | "sold_city" | "similar_sales";
 
 export interface Reference {
   /** 1-based position in the last shown list; -1 means "the last one". */
@@ -103,6 +104,14 @@ export interface Interpretation {
   needsConfirmation?: { city: string };
   /** "Which cities have homes under $3M?": a discovery across cities, not a search in one. */
   discoverCities?: boolean;
+  /** A search verb naming a different city ("search for homes at Pasadena"): start from this message's filters only. */
+  freshSearch?: boolean;
+  /** Sold search: how far back to look ("in the last 3 months"); twelve months when absent. */
+  soldWindow?: { months: number; label: string };
+  /** Sold search: sales like this home ("what did homes like #2 sell for?"). */
+  similarTo?: Reference;
+  /** Mixed message whose listing half asks for homes that sold. */
+  soldListings?: boolean;
   /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
   feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
   reasoning: string;

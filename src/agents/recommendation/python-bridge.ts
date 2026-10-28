@@ -28,7 +28,8 @@ export interface RecommendItem {
 }
 
 export interface RecommendResult {
-  seedKind: "listing" | "criteria";
+  /** "sold": a closed sale seeded the list, scored on structured facts only (ADR-0007). */
+  seedKind: "listing" | "criteria" | "sold";
   seedId?: string;
   profile: string;
   candidates: number;
@@ -44,9 +45,9 @@ export function parseRecommendJson(raw: string): RecommendResult {
   const results = Array.isArray(data.results) ? (data.results as Array<Record<string, unknown>>) : [];
   const seed = (data.seed ?? {}) as Record<string, unknown>;
   return {
-    seedKind: seed.kind === "criteria" ? "criteria" : "listing",
+    seedKind: seed.kind === "criteria" ? "criteria" : seed.kind === "sold" ? "sold" : "listing",
     ...(typeof seed.id === "string" ? { seedId: seed.id } : {}),
-    profile: typeof data.profile === "string" ? data.profile : "handbook",
+    profile: typeof data.profile === "string" ? data.profile : "baseline",
     candidates: Number(data.candidates ?? 0),
     dataThrough: typeof data.data_through === "string" ? data.data_through : null,
     ...(typeof data.error === "string" ? { error: data.error } : {}),
@@ -73,7 +74,7 @@ export function parseRecommendJson(raw: string): RecommendResult {
 }
 
 export async function runRecommend(request: RecommendRequest): Promise<RecommendResult> {
-  const args = ["-m", "idx.cli.recommend", "--top-k", String(request.topK ?? 5), "--profile", request.profile ?? process.env.IDX_RECOMMEND_PROFILE ?? "handbook"];
+  const args = ["-m", "idx.cli.recommend", "--top-k", String(request.topK ?? 5), "--profile", request.profile ?? process.env.IDX_RECOMMEND_PROFILE ?? "baseline"];
   if (request.seedId) args.push("--seed", request.seedId);
   else args.push("--criteria", JSON.stringify(request.criteria ?? {}));
   if (request.filters && Object.keys(request.filters).length) args.push("--filters", JSON.stringify(request.filters));

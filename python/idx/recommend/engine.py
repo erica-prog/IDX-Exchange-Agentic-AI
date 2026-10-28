@@ -1,12 +1,16 @@
 """The recommendation engine: candidates -> hybrid rank -> comp validation -> JSON.
 
-Seeds: a listing (vector from the cache, facts from rets_property) or the user's
-criteria (text embedded through the query cache, price/beds/city from filters).
+Seeds: a listing (vector from the cache, facts from rets_property), the user's
+criteria (text embedded through the query cache, price/beds/city from filters), or
+a sold home (`sold:<ListingKey>`, facts from california_sold, no vector: it has no
+description, so it is scored with the structured profile; ADR-0007).
 Feedback ("more like #1, less like #3") shifts the seed vector without a new
 embedding call (a Rocchio update).
 """
 
 from __future__ import annotations
+
+import datetime as dt
 
 import numpy as np
 from sqlalchemy import bindparam, text
@@ -15,12 +19,19 @@ from sqlalchemy.engine import Engine
 from idx.embeddings.search import best_sentence, candidate_ids, cosine_scores, mmr, query_vector
 from idx.embeddings.store import EmbeddingIndex
 from idx.recommend.comps import get_data_through, validate_with_comps
-from idx.recommend.score import PROFILES, apply_comp_penalty, score_breakdown
+from idx.recommend.score import PROFILES, STRUCTURED_PROFILE, apply_comp_penalty, score_breakdown
 
 FACTS_SQL = text(
     """SELECT L_ListingID, L_City, L_Zip, L_SystemPrice, L_Keyword2, LM_Int2_3, L_Type_
        FROM rets_property WHERE L_Status = 'Active' AND L_ListingID IN :ids"""
 ).bindparams(bindparam("ids", expanding=True))
+
+SOLD_PREFIX = "sold:"
+SOLD_FACTS_SQL = text(
+    """SELECT ListingKey, City, PostalCode, ClosePrice, CloseDate, BedroomsTotal, LivingArea, PropertySubType
+       FROM california_sold WHERE ListingKey = :key AND CloseDate <= :today
+       ORDER BY CloseDate DESC LIMIT 1"""
+)
 
 FEEDBACK_WEIGHT = 0.5
 COMP_SHORTLIST = 10
@@ -43,6 +54,30 @@ def load_facts(engine: Engine, ids: list[str]) -> dict[str, dict]:
                     "L_Type_": r.L_Type_,
                 }
     return out
+
+
+def sold_seed_facts(row: dict) -> dict:
+    """A sale as seed facts in the listing vocabulary: the close price stands in for a price."""
+    beds, sqft = row.get("BedroomsTotal"), row.get("LivingArea")
+    return {
+        "L_ListingID": f"{SOLD_PREFIX}{int(row['ListingKey'])}",
+        "L_City": row.get("City"),
+        "L_Zip": row.get("PostalCode"),
+        "L_SystemPrice": int(row["ClosePrice"]) if row.get("ClosePrice") else None,
+        "L_Keyword2": int(beds) if beds else None,
+        "LM_Int2_3": int(sqft) if sqft else None,
+        "L_Type_": row.get("PropertySubType"),
+        "close_date": str(row.get("CloseDate")) if row.get("CloseDate") else None,
+    }
+
+
+def load_sold_seed(engine: Engine, seed_id: str) -> dict | None:
+    key = seed_id[len(SOLD_PREFIX):]
+    if not (key.isascii() and key.isdigit()):
+        return None
+    with engine.connect() as conn:
+        row = conn.execute(SOLD_FACTS_SQL, {"key": int(key), "today": dt.date.today().isoformat()}).mappings().first()
+    return sold_seed_facts(dict(row)) if row else None
 
 
 def criteria_seed(criteria: dict, vector: np.ndarray) -> tuple[dict, np.ndarray]:
@@ -89,15 +124,24 @@ def recommend(
     like: list[str] | None = None,
     dislike: list[str] | None = None,
     top_k: int = 5,
-    profile: str = "handbook",
+    profile: str = "baseline",
     with_comps: bool = True,
 ) -> dict:
     if profile not in PROFILES:
-        profile = "handbook"
+        profile = "baseline"
     exclude = set(exclude or ())
     like, dislike = list(like or ()), list(dislike or ())
+    seed_vec: np.ndarray | None
 
-    if seed_id:
+    if seed_id and seed_id.startswith(SOLD_PREFIX):
+        seed_facts = load_sold_seed(engine, seed_id)
+        if not seed_facts:
+            return {"error": f"no recorded sale for {seed_id}", "results": []}
+        seed_vec = None
+        profile = STRUCTURED_PROFILE
+        exclude.add(seed_id[len(SOLD_PREFIX):])  # the same home, if it is listed again
+        seed_kind = "sold"
+    elif seed_id:
         if seed_id not in index.listing_ids:
             return {"error": f"listing {seed_id} is not in the index", "results": []}
         seed_vec = index.listing_matrix[index.listing_ids.index(seed_id)].astype(np.float64)
@@ -111,7 +155,8 @@ def recommend(
         seed_facts, seed_vec = criteria_seed(criteria or {}, np.asarray(query_vector(text_for_vec), dtype=np.float64))
         seed_kind = "criteria"
     if like or dislike:
-        seed_vec = shift_vector(seed_vec, index, like, dislike)
+        if seed_vec is not None:
+            seed_vec = shift_vector(seed_vec, index, like, dislike)
         exclude.update(dislike)
 
     allowed = candidate_ids(filters or {})
@@ -121,7 +166,7 @@ def recommend(
     ids = [index.listing_ids[i] for i in keep]
     matrix = index.listing_matrix[keep]
     facts = load_facts(engine, ids)
-    sims = cosine_scores(seed_vec, matrix)
+    sims = cosine_scores(seed_vec, matrix) if seed_vec is not None else np.zeros(len(ids))
 
     breakdowns: dict[str, object] = {}
     relevance = np.zeros(len(ids))
@@ -152,12 +197,14 @@ def recommend(
     rest = [i for i in np.argsort(-relevance) if i not in set(shortlist) and relevance[i] >= 0]
     pool = shortlist + rest[: max(0, top_k - len(shortlist))] if top_k > len(shortlist) else shortlist
     short_ids = [ids[i] for i in pool]
-    ranked = mmr(seed_vec, short_ids, matrix[pool], top_k, lam=0.75, relevance=relevance[pool])
+    # With relevance given, MMR only uses the vectors to keep near-duplicates apart.
+    query = seed_vec if seed_vec is not None else np.zeros(matrix.shape[1])
+    ranked = mmr(query, short_ids, matrix[pool], top_k, lam=0.75, relevance=relevance[pool])
 
     results = []
     for lid, rel in ranked:
         b = breakdowns[lid]
-        why = best_sentence(seed_vec, index, lid)
+        why = best_sentence(seed_vec, index, lid) if seed_vec is not None else None
         results.append(
             {
                 "listing_id": lid,

@@ -28,9 +28,9 @@ const SEARCH_VERBS =
 const PREFIX =
   /^\s*(?:(?:hi|hello|hey)[,!.\s]+)?(?:(?:i|we)(?:'m|'re| am| are| would| 'd)?\s+(?:looking|searching|hoping|trying)\s+(?:for|to\s+find)|(?:can|could)\s+you\s+(?:find|show)(?:\s+me)?|(?:please\s+)?(?:find|show|get|give)\s+(?:me|us)?|i\s+(?:want|need)(?:\s+to\s+(?:find|see))?|we\s+(?:want|need)|any)\s+/i;
 
-export function descriptiveWordCount(text: string): number {
+export function descriptiveWordCount(text: string, covered: ReadonlySet<string> = new Set()): number {
   const words = text.toLowerCase().match(/[a-z][a-z'+-]*/g) ?? [];
-  return words.filter((w) => DESCRIPTIVE.has(w)).length;
+  return words.filter((w) => DESCRIPTIVE.has(w) && !covered.has(w)).length;
 }
 
 export function looksLikeSearch(text: string): boolean {
@@ -55,9 +55,10 @@ export function requestedFeatures(description: string): string[] {
  * The part of the message worth embedding: the request minus the opener.
  * Returns null when the message has no descriptive content.
  */
-export function extractDescription(text: string, hasStructuredFilters: boolean): string | null {
+export function extractDescription(text: string, hasStructuredFilters: boolean, covered: ReadonlySet<string> = new Set()): string | null {
   const trimmed = text.replace(/\s+/g, " ").trim();
-  const descriptive = descriptiveWordCount(trimmed);
+  // Words a structured filter already enforces ("fireplace", "waterfront") do not make a request descriptive.
+  const descriptive = descriptiveWordCount(trimmed, covered);
   const words = trimmed.split(" ").length;
   const quoted = /["“”]/.test(trimmed) && /\b(?:like|feels?|vibe)\b/i.test(trimmed);
 

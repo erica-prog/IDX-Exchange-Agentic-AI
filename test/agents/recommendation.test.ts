@@ -54,7 +54,7 @@ function harness(): Harness {
     return {
       seedKind: request.seedId ? "listing" : "criteria",
       ...(request.seedId ? { seedId: request.seedId } : {}),
-      profile: "handbook",
+      profile: "baseline",
       candidates: 99,
       dataThrough: "2026-08-14",
       items: pool.slice(0, 5).map((id, i) => ({
@@ -74,6 +74,10 @@ function harness(): Harness {
     byIds: async (ids: readonly string[]) => ids.map((id) => listing(id)),
     details: async (id: string): Promise<ListingDetails | null> => ({ ...listing(id), remarks: "A quiet home.", yearBuilt: 1985 }),
     recommendation: { engine },
+    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
+    lastSales: async () => new Map(),
+    sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
     market: {
       dataThrough: async () => "2026-08-14",
       stats: async (city: string) => stats(city),
@@ -90,7 +94,7 @@ function harness(): Harness {
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
 describe("agent registry", () => {
-  test("IDX-REC-010 the registry names the handbook agents and routes each intent to one agent", () => {
+  test("IDX-REC-010 the registry names the three agents and routes each intent to one agent", () => {
     assert.deepEqual(Object.keys(AGENT_REGISTRY), ["propertySearchAgent", "marketStatsAgent", "recommendationAgent", "semanticSearchAgent"]);
     assert.equal(agentFor("search")?.name, "propertySearchAgent");
     assert.equal(agentFor("market")?.name, "marketStatsAgent");
@@ -184,7 +188,7 @@ describe("recommendationAgent in conversation", () => {
     assert.match(why.reply, /description that matched best: "quiet and tranquil community"/);
     assert.match(why.reply, /12 similar sales suggest about \$415,000; the asking price is in line with comps \(-1\.2%\)/);
     const generic = await orchestrate("u", "why?", h);
-    assert.match(generic.reply, /Hybrid score \(handbook profile\)/);
+    assert.match(generic.reply, /Hybrid score \(baseline profile\)/);
   });
 
   test("IDX-REC-025 'more' pages the recommendations excluding what was shown; 'cheaper' re-recommends within a cap", async () => {
@@ -217,7 +221,7 @@ describe("recommendationAgent in conversation", () => {
 
   test("IDX-REC-027 the engine's error surfaces plainly and a reset forgets the recommendation", async () => {
     const h = harness();
-    h.recommendation = { engine: async () => ({ seedKind: "listing", profile: "handbook", candidates: 0, dataThrough: null, items: [], error: "listing 2 is no longer active" }) };
+    h.recommendation = { engine: async () => ({ seedKind: "listing", profile: "baseline", candidates: 0, dataThrough: null, items: [], error: "listing 2 is no longer active" }) };
     await orchestrate("u", "homes in Hemet under 500k", h);
     const turn = await orchestrate("u", "more like #2", h);
     assert.match(turn.reply, /I couldn't build recommendations from that: listing 2 is no longer active/);

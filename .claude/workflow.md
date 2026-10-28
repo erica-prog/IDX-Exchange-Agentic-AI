@@ -47,7 +47,7 @@ runs checks and the real interface and never edits.
 ## Adoption record
 
 Approach: preserve and complement existing standards (the ADRs, plans, and
-docs written during the training project remain the owners).
+docs written while building the agent remain the owners).
 Workflow selection: default routing for development tasks, as recorded in
 `CLAUDE.md` (selected by the user on 2026-10-23 when asking for this setup).
 

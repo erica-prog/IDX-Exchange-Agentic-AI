@@ -25,6 +25,19 @@ export interface PropertyFilters {
   maxDaysOnMarket: number | null;
   /** "single story" -> 1. */
   stories: number | null;
+  /** "on at least half an acre" -> 21780 (lot size in square feet). */
+  minLotSqft: number | null;
+  /** "built after 2000" -> 2001; "built since 1990" -> 1990. */
+  minYearBuilt: number | null;
+  /** "built before 1960" -> 1959. */
+  maxYearBuilt: number | null;
+  /** "in the Pasadena Unified school district" -> "Pasadena Unified" (matched as a substring). */
+  schoolDistrict: string | null;
+  fireplace: "True" | null;
+  /** Sold homes only: the active feed has no waterfront or basement flag. */
+  waterfront: "True" | null;
+  basement: "True" | null;
+  newConstruction: "True" | null;
 }
 
 export interface ParsedPropertyQuery extends PropertyFilters {
@@ -110,6 +123,74 @@ const PROPERTY_TYPES: ReadonlyArray<{
 
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 
+const SQFT_PER_ACRE = 43_560;
+// "on half an acre", "at least 1 acre", "a 2-acre lot", "an acre lot"
+const LOT_ACRES_PATTERN = /\b(?:on\s+(?:a\s+)?)?(?:at\s+least\s+|over\s+|more\s+than\s+|min(?:imum)?\s+(?:of\s+)?)?(\d+(?:\.\d+)?|half\s+an?|a\s+quarter|an?|one|two|three|five|ten)\s*[- ]?\s*acres?\b(?:\s+lot)?/i;
+// "a 10,000 sq ft lot", "lot over 8000 sqft", "lot size of 7,500 square feet"
+const LOT_SQFT_PATTERN =
+  /\b(\d[\d,]*)\s*(?:sq\.?\s*ft\.?|sqft|square\s+(?:feet|foot))\s+lot\b|\blot(?:\s+size)?\s+(?:of\s+|over\s+|above\s+|at\s+least\s+|bigger\s+than\s+|larger\s+than\s+)?(\d[\d,]*)\s*(?:sq\.?\s*ft\.?|sqft|square\s+(?:feet|foot))/i;
+const YEAR_AFTER_PATTERN = /\b(?:built\s+(?:after|in\s+or\s+after)|newer\s+than|constructed\s+after)\s+((?:19|20)\d{2})\b/i;
+const YEAR_SINCE_PATTERN = /\b(?:built|constructed)\s+(?:since|from)\s+((?:19|20)\d{2})\b/i;
+const YEAR_BEFORE_PATTERN = /\b(?:built\s+(?:before|prior\s+to)|older\s+than|constructed\s+before)\s+((?:19|20)\d{2})\b/i;
+const YEAR_DECADE_PATTERN = /\bbuilt\s+in\s+the\s+((?:19|20)\d0)s\b/i;
+const YEAR_EXACT_PATTERN = /\bbuilt\s+in\s+((?:19|20)\d{2})\b(?!s)/i;
+const YEAR_RECENT_PATTERN = /\b(?:built|constructed)\s+(?:in\s+)?(?:the\s+)?(?:last|past)\s+(\d{1,2}|five|ten|twenty)\s+years\b/i;
+/** "in the Pasadena Unified school district", "zoned for Walnut Valley Unified", "in Irvine USD". */
+export const SCHOOL_DISTRICT_PATTERN =
+  /\b(?:in|for|within|zoned\s+for)\s+(?:the\s+)?([a-z][a-z.'-]*(?:\s+[a-z][a-z.'-]*){0,2}?)\s+(unified|usd|school\s+district)\b(?:\s+school\s+district)?/i;
+const YEAR_WORDS: Record<string, number> = { five: 5, ten: 10, twenty: 20 };
+
+function titleCase(text: string): string {
+  return text.trim().replace(/\s+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+}
+
+function parseLot(query: string): { minLotSqft: number | null; rest: string } {
+  const sqft = query.match(LOT_SQFT_PATTERN);
+  if (sqft) {
+    const value = Number((sqft[1] ?? sqft[2] ?? "").replace(/,/g, ""));
+    return { minLotSqft: Number.isFinite(value) && value > 0 ? value : null, rest: query.replace(sqft[0], " ") };
+  }
+  const acres = query.match(LOT_ACRES_PATTERN);
+  if (acres) {
+    const raw = acres[1]!.toLowerCase().replace(/\s+/g, " ");
+    const amount = raw.startsWith("half") ? 0.5 : raw === "a quarter" ? 0.25 : raw === "a" || raw === "an" ? 1 : COUNT_WORDS[raw] ?? (raw === "ten" ? 10 : Number(raw));
+    if (Number.isFinite(amount) && amount > 0) return { minLotSqft: Math.round(amount * SQFT_PER_ACRE), rest: query.replace(acres[0], " ") };
+  }
+  return { minLotSqft: null, rest: query };
+}
+
+function parseYearBuilt(query: string): { minYearBuilt: number | null; maxYearBuilt: number | null } {
+  const thisYear = new Date().getFullYear();
+  const decade = query.match(YEAR_DECADE_PATTERN);
+  if (decade) return { minYearBuilt: Number(decade[1]), maxYearBuilt: Number(decade[1]) + 9 };
+  const exact = query.match(YEAR_EXACT_PATTERN);
+  if (exact) return { minYearBuilt: Number(exact[1]), maxYearBuilt: Number(exact[1]) };
+  const recent = query.match(YEAR_RECENT_PATTERN);
+  const after = query.match(YEAR_AFTER_PATTERN);
+  const since = query.match(YEAR_SINCE_PATTERN);
+  const before = query.match(YEAR_BEFORE_PATTERN);
+  const recentYears = recent ? YEAR_WORDS[recent[1]!.toLowerCase()] ?? Number(recent[1]) : null;
+  const min = after ? Number(after[1]) + 1 : since ? Number(since[1]) : recentYears ? thisYear - recentYears : null;
+  const max = before ? Number(before[1]) - 1 : null;
+  return { minYearBuilt: min, maxYearBuilt: max };
+}
+
+function parseSchoolDistrict(query: string): string | null {
+  const match = query.match(SCHOOL_DISTRICT_PATTERN);
+  if (!match) return null;
+  const name = titleCase(match[1]!.replace(/^the\s+/i, ""));
+  return /unified|usd/i.test(match[2]!) ? `${name} Unified` : name;
+}
+
+/** The text with lot-size and school-district phrases removed, for finding the city ("Walnut Valley Unified" is not Walnut). */
+export function withoutLocationPhrases(text: string): string {
+  return parseLot(text).rest.replace(SCHOOL_DISTRICT_PATTERN, " ");
+}
+
+function hasFlag(query: string, pattern: RegExp, negation: RegExp): boolean {
+  return pattern.test(query) && !negation.test(query);
+}
+
 function parseNumber(value: string | undefined): number | null {
   if (!value) return null;
   const word = COUNT_WORDS[value.toLowerCase()];
@@ -167,7 +248,7 @@ function parseCity(query: string): string | null {
   // a hard-coded city list. Only a plain alphabetic comma-delimited segment
   // is considered, so constraint phrases are not mistaken for locations.
   const ignoredSegment =
-    /\b(?:need|want|show|find|looking|maybe|something|homes?|houses?|property|properties|beds?|bedrooms?|bd|br|baths?|bathrooms?|ba|pool|view|hoa|under|below|above|over|budget|price|prices|max|maximum|min|minimum|limit|limits|upper|lower|cap|range|remove|drop|change|make|actually|instead|cheaper|expensive|million|thousand|condo|townhome|townhouse|family|sqft|any|anything|no|none|preferences?|whatever|either|yes|yeah|ok|okay|sure|thanks|thank|hi|hello|hey|more|next|reset|help|please|one|two|three|four|five|six|buying|renting|buy|rent|i|am|would|like)\b/i;
+    /\b(?:need|want|show|find|looking|maybe|something|homes?|houses?|property|properties|beds?|bedrooms?|bd|br|baths?|bathrooms?|ba|pool|view|hoa|under|below|above|over|budget|price|prices|max|maximum|min|minimum|limit|limits|upper|lower|cap|range|remove|drop|change|make|actually|instead|cheaper|expensive|million|thousand|condos?|townhomes?|townhouses?|family|sqft|any|anything|no|none|preferences?|whatever|either|yes|yeah|ok|okay|sure|thanks|thank|hi|hello|hey|more|next|reset|help|please|one|two|three|four|five|six|buying|renting|buy|rent|i|am|would|like)\b/i;
   const candidate = query
     .split(/[,;]/)
     .map((segment) => segment.trim())
@@ -226,7 +307,10 @@ export async function parsePropertyQuery(
   const bathsMatch = query.match(
     /\b(\d+(?:\.\d+)?|one|two|three|four|five)\s*[- ]?\s*(?:ba|baths?|bathrooms?)\b/i,
   );
-  const sqftMatch = query.match(
+  // The lot is parsed first and removed, so "a 10,000 sq ft lot" is not read as living area.
+  const lot = parseLot(query);
+  const year = parseYearBuilt(query);
+  const sqftMatch = lot.rest.match(
     /\b([\d,.]+)\s*(?:sq\.?\s*ft\.?|sqft|square\s+(?:feet|foot))\b/i,
   );
   const propertyType = PROPERTY_TYPES.find(({ pattern }) =>
@@ -234,7 +318,7 @@ export async function parsePropertyQuery(
   );
 
   return {
-    city: parseCity(query),
+    city: parseCity(withoutLocationPhrases(query)),
     minPrice,
     maxPrice,
     noMaxPrice,
@@ -250,6 +334,14 @@ export async function parsePropertyQuery(
     garage: /\b(?:\d+[- ]car\s+)?garage\b/i.test(query) && !/\b(?:no|without)\s+(?:a\s+)?garage\b/i.test(query) ? "True" : null,
     maxDaysOnMarket: parseListingAge(query),
     stories: /\b(?:single[\s-]?(?:story|storey|level|floor)|one[\s-]?(?:story|storey|level)|no\s+stairs|ranch[\s-]?style)\b/i.test(query) ? 1 : null,
+    minLotSqft: lot.minLotSqft,
+    minYearBuilt: year.minYearBuilt,
+    maxYearBuilt: year.maxYearBuilt,
+    schoolDistrict: parseSchoolDistrict(query),
+    fireplace: hasFlag(query, /\bfireplaces?\b/i, /\b(?:no|without|not)\s+(?:a\s+|an\s+|the\s+)?fireplaces?\b/i) ? "True" : null,
+    waterfront: hasFlag(query, /\b(?:waterfront|lakefront|oceanfront|beachfront|bayfront|riverfront|on\s+the\s+water)\b/i, /\b(?:no|not)\s+(?:on\s+the\s+)?water/i) ? "True" : null,
+    basement: hasFlag(query, /\bbasements?\b/i, /\b(?:no|without|not)\s+(?:a\s+|an\s+|the\s+)?basements?\b/i) ? "True" : null,
+    newConstruction: hasFlag(query, /\b(?:new(?:ly)?[\s-](?:construction|builds?|built)|brand[\s-]new\s+(?:homes?|houses?|builds?|construction|condos?|townhomes?))\b/i, /\b(?:no|not)\s+new\s+construction\b/i) ? "True" : null,
     monthlyBudget,
     transaction: RENT_PATTERN.test(query) && !BUY_PATTERN.test(query) ? "rent" : BUY_PATTERN.test(query) && !RENT_PATTERN.test(query) ? "buy" : null,
   };

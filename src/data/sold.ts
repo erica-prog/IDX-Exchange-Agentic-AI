@@ -255,7 +255,7 @@ export interface MarketStats extends MarketAggregateRow {
 
 // PropertySubType in california_sold uses the same vocabulary as L_Type_ in
 // rets_property, so the parser's property types map straight across.
-const SOLD_TYPES: Record<string, string[]> = {
+export const SOLD_TYPES: Record<string, string[]> = {
   SingleFamilyResidence: ["SingleFamilyResidence"],
   Condominium: ["Condominium"],
   Townhouse: ["Townhouse"],
@@ -292,6 +292,77 @@ export async function getSoldDataThrough(): Promise<string> {
   );
   cachedDataThrough = rows[0]?.data_through ? String(rows[0].data_through) : new Date().toISOString().slice(0, 10);
   return cachedDataThrough;
+}
+
+let cachedDataFrom: string | null = null;
+
+/** The earliest real close date (the dump starts 2026-03-31), cached per process. */
+export async function getSoldDataFrom(): Promise<string> {
+  if (cachedDataFrom) return cachedDataFrom;
+  const [rows] = await getPool().query<RowDataPacket[]>("SELECT MIN(CloseDate) AS data_from FROM california_sold WHERE CloseDate >= '2000-01-01'");
+  cachedDataFrom = rows[0]?.data_from ? String(rows[0].data_from) : "2000-01-01";
+  return cachedDataFrom;
+}
+
+const MONTH_INDEX: Record<string, number> = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+
+function capitalizeMonth(name: string): string {
+  return name.charAt(0).toUpperCase() + name.slice(1).toLowerCase();
+}
+
+function iso(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function monthStart(year: number, month: number): string {
+  return iso(new Date(Date.UTC(year, month, 1)));
+}
+
+function monthEnd(year: number, month: number): string {
+  return iso(new Date(Date.UTC(year, month + 1, 0)));
+}
+
+export interface ResolvedWindow {
+  window: MarketWindow;
+  /** The window was cut to the data's real span. */
+  clamped: boolean;
+  /** For a named period: what the user called it, resolved to calendar dates. */
+  named: string | null;
+}
+
+/**
+ * A sold-homes window the data can honour: named months and seasons resolve to
+ * calendar dates in the data's year, and every window is cut to the real span
+ * (`dataFrom`..`dataThrough`), so the reply never claims "the last 12 months"
+ * over four and a half months of sales.
+ */
+export function resolveSoldWindow(spec: { months?: number; label?: string }, dataThrough: string, dataFrom: string): ResolvedWindow {
+  const through = new Date(`${dataThrough}T00:00:00Z`);
+  const year = through.getUTCFullYear();
+  const label = spec.label?.toLowerCase() ?? "";
+  const clampTo = (start: string, end: string, named: string): ResolvedWindow => {
+    const s = start < dataFrom ? dataFrom : start;
+    const e = end > dataThrough ? dataThrough : end;
+    const months = Math.max(1, Math.round((new Date(`${e}T00:00:00Z`).getTime() - new Date(`${s}T00:00:00Z`).getTime()) / (30 * 86_400_000)));
+    return { window: { start: s, end: e, months }, clamped: s !== start || e !== end, named };
+  };
+  const inMonth = label.match(/^in (\w+)$/);
+  if (inMonth && MONTH_INDEX[inMonth[1]!.slice(0, 3)] != null) {
+    const m = MONTH_INDEX[inMonth[1]!.slice(0, 3)]!;
+    const y = m > through.getUTCMonth() ? year - 1 : year;
+    return clampTo(monthStart(y, m), monthEnd(y, m), `in ${capitalizeMonth(inMonth[1]!)}`);
+  }
+  const since = label.match(/^since (\w+)$/);
+  if (since && MONTH_INDEX[since[1]!.slice(0, 3)] != null) {
+    const m = MONTH_INDEX[since[1]!.slice(0, 3)]!;
+    const y = m > through.getUTCMonth() ? year - 1 : year;
+    return clampTo(monthStart(y, m), dataThrough, `since ${capitalizeMonth(since[1]!)}`);
+  }
+  if (/summer/.test(label)) return clampTo(monthStart(year, 5), monthEnd(year, 7), "this summer");
+  if (/spring/.test(label)) return clampTo(monthStart(year, 2), monthEnd(year, 4), "this spring");
+  const window = windowEndingAt(dataThrough, spec.months ?? DEFAULT_WINDOW_MONTHS);
+  if (window.start < dataFrom) return { window: { ...window, start: dataFrom }, clamped: true, named: null };
+  return { window, clamped: false, named: null };
 }
 
 export function windowEndingAt(dataThrough: string, months: number): MarketWindow {
@@ -482,7 +553,8 @@ export function buildCompsQuery(city: string, window: MarketWindow, options: Com
   if (options.sqftRange) segment.sqftRange = options.sqftRange;
   const { where, params } = scopeConditions({ cities: [city], segment }, window);
   const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(options.limit ?? DEFAULT_PAGE_SIZE)));
-  const sql = `SELECT ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
+  // DISTINCT: the dump repeats 326 sales as exact copies, which would show twice in a list.
+  const sql = `SELECT DISTINCT ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
     ListPrice, LivingArea, BedroomsTotal, BathroomsTotalInteger, DaysOnMarket,
     ROUND(ClosePrice / NULLIF(LivingArea, 0), 0) AS PricePerSqft
     FROM california_sold

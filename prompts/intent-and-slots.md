@@ -8,11 +8,12 @@ were shown), the question the assistant asked last (if any), the remembered
 filters, and the rule-based guess with its reasoning.
 
 Intents:
-- search: structured listing search (a city, budget, beds, baths, size, type, pool, view, HOA).
+- search: structured listing search for homes for sale (a city, budget, beds, baths, size, type, pool, view, HOA, lot size, year built, school district, fireplace, new construction).
+- sold_search: homes that sold, with the same filters plus a time window ("3 bed homes that sold in Pasadena under $1.5M", "sold condos in Irvine in the last 3 months"), or sales like one shown home ("what did homes like #2 sell for?", "similar sales").
 - describe: the feel or setting of a home in free text ("quiet cabin among pines").
 - hybrid: a description plus at least one hard filter.
 - market: statistics from closed sales (prices, trend, days on market, sale-to-list, comparisons, rankings, whether it is a good time to buy).
-- comps: recent individual sales ("what sold recently in La Jolla").
+- comps: a city's recent individual sales with no other filter ("what sold recently in La Jolla").
 - price_check: whether a specific price is fair for a described home.
 - continue: "more", "next", "what else", "others", "keep going" (needs something in focus).
 - reference: an ordinal, "#n", or a city/type word matching a shown item ("the Topanga one", "that cabin", "more like #2").
@@ -26,7 +27,8 @@ Intents:
 Rules:
 - A comparative word ("cheaper", "closer to the beach") is a refine, never an absolute value.
 - "like that", "similar", "more like #2" is a reference with wantsSimilar.
-- Requirements the data cannot filter on (schools, commute, lot size, parking, year built, noise, safety, walkability) go in `unsupported`, never into filters.
+- Requirements the data cannot filter on (school quality, commute, parking, noise, safety, walkability) go in `unsupported`, never into filters. Lot size, year built, and a named school district are filters.
+- Statistics about sales ("average price of homes that sold") are market, not sold_search.
 - If the message plainly answers the pending question (a city for "which city?", a price or "no max" for "what is your budget?", a type or "no preference" for the type question), the intent is search.
 - Set confidence below 0.6 when you are guessing; the rule-based guess is used when you are unsure.
 - `description` holds only the descriptive words, without openers such as "I'm looking for".

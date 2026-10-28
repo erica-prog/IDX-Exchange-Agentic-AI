@@ -349,7 +349,8 @@ export function renderComps(facts: MarketFacts, page = 1): string {
   const segment = facts.segmentLabel ? ` (${facts.segmentLabel})` : "";
   if (!comps.length) return `I don't have recent closed sales${segment} for ${c.city}${facts.window.explicit ? ` in ${facts.window.label}` : ""}.`;
   const heading = page > 1 ? `*More sales in ${c.city}${segment}*` : `*Recent sales in ${c.city}${segment}*`;
-  return [heading, ...comps.map(formatSoldComp), "", 'Say "more" for older sales, or "how\'s the market there" for the summary.'].join("\n");
+  // Numbered so "#2" opens the sale (ADR-0007); the ids in the focus are `sold:<ListingKey>`.
+  return [heading, ...comps.map((c, i) => `#${i + 1} ${formatSoldComp(c)}`), "", 'Say "#2" for a sale\'s details, "more" for older sales, or "how\'s the market there" for the summary.'].join("\n");
 }
 
 export function renderMarketFacts(facts: MarketFacts): string {
@@ -373,7 +374,7 @@ export function renderMarketFacts(facts: MarketFacts): string {
 export function provenanceFromFacts(facts: MarketFacts): string[] {
   const lines: string[] = [];
   for (const c of facts.cities) {
-    lines.push(`Closed residential sales in california_sold for ${c.city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}${c.first ? `, ${c.first} to ${c.last}` : ""} (${c.n.toLocaleString("en-US")} sales).`);
+    lines.push(`Closed residential sales for ${c.city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}${c.first ? `, ${c.first} to ${c.last}` : ""} (${c.n.toLocaleString("en-US")} sales).`);
   }
   if (facts.ranking) lines.push(`Cities ranked by ${METRICS[facts.ranking.by].label}, ${facts.ranking.order === "asc" ? "lowest" : "highest"} first, requiring at least ${facts.ranking.minSales} sales each.`);
   lines.push(`Window: ${facts.window.start} to ${facts.window.end}; the data is a historical snapshot ending ${facts.window.dataThrough}, so windows are measured back from that date, not from today.`);

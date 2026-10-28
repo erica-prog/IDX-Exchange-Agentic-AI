@@ -100,6 +100,7 @@ describe("market narration with grounding", () => {
     assert.match(turn.reply, /^\*Pasadena leans toward sellers\.\*/);
     assert.equal(llm.calls.filter((c) => c.kind === "text").length, 1);
     const why = await orchestrate("u", "why?", { llm, knownCities: async () => KNOWN_CITIES });
-    assert.match(why.reply, /california_sold for Pasadena/);
+    assert.match(why.reply, /Closed residential sales for Pasadena/);
+    assert.ok(!why.reply.includes("california_sold"), "no table names in replies");
   });
 });

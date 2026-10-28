@@ -1,6 +1,6 @@
-"""Hybrid similarity: structured facts plus embedding similarity (handbook Week 7).
+"""Hybrid similarity: structured facts plus embedding similarity.
 
-`calculate_similarity_score` is the handbook's rubric exactly. `score_breakdown`
+`calculate_similarity_score` is the original rubric, kept as written. `score_breakdown`
 returns the same points itemized, for the "why this one?" explanation, and adds
 a tuned profile whose "same city" points are spent on region and size tiers,
 because 42 of the 100 sample listings are alone in their city.
@@ -10,7 +10,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-PROFILES = ("handbook", "tuned")
+PROFILES = ("baseline", "tuned")
+# For a seed with no description to embed (a sold home, ADR-0007): price, size, beds, type and place only.
+# Not in PROFILES, so the pairwise evaluation and the --profile flag are unchanged.
+STRUCTURED_PROFILE = "structured"
 
 
 def calculate_similarity_score(target: dict, candidate: dict, sem_sim: float) -> float:
@@ -39,13 +42,14 @@ class Breakdown:
     city: float = 0.0
     region: float = 0.0
     size: float = 0.0
+    type: float = 0.0
     semantic: float = 0.0
     comps: float = 0.0
     notes: list[str] = field(default_factory=list)
 
     @property
     def total(self) -> float:
-        return round(self.price + self.beds + self.city + self.region + self.size + self.semantic + self.comps, 2)
+        return round(self.price + self.beds + self.city + self.region + self.size + self.type + self.semantic + self.comps, 2)
 
     def to_dict(self) -> dict:
         return {
@@ -54,6 +58,7 @@ class Breakdown:
             "city": self.city,
             "region": self.region,
             "size": self.size,
+            "type": self.type,
             "semantic": round(self.semantic, 2),
             "comps": self.comps,
             "total": self.total,
@@ -86,13 +91,64 @@ def zip_region(zip_code: object) -> str | None:
     return text[:3] if len(text) >= 3 and text[:3].isdigit() else None
 
 
-def score_breakdown(target: dict, candidate: dict, sem_sim: float, profile: str = "handbook") -> Breakdown:
+def structured_breakdown(target: dict, candidate: dict) -> Breakdown:
+    """Out of 100: price 30 (relative, so a $400k and a $4M seed are treated alike), beds 20,
+    city 20 (region 10), size 20, type 10. No semantic part: the seed has no description."""
+    b = Breakdown()
+    tp, cp = target.get("L_SystemPrice"), candidate.get("L_SystemPrice")
+    if tp and cp:
+        ratio = abs(tp - cp) / tp
+        if ratio <= 0.10:
+            b.price = 30
+            b.notes.append("price within 10% of that sale")
+        elif ratio <= 0.25:
+            b.price = 18
+            b.notes.append("price within 25% of that sale")
+        elif ratio <= 0.50:
+            b.price = 8
+            b.notes.append("price within 50% of that sale")
+        else:
+            b.notes.append(f"price differs by {ratio:.0%}")
+    else:
+        b.notes.append("no price to compare")
+    tb, cb = target.get("L_Keyword2"), candidate.get("L_Keyword2")
+    if tb is not None and cb is not None:
+        if tb == cb:
+            b.beds = 20
+            b.notes.append("same bed count")
+        elif abs(tb - cb) == 1:
+            b.beds = 10
+            b.notes.append("one bedroom apart")
+    if target.get("L_City") is not None and target.get("L_City") == candidate.get("L_City"):
+        b.city = 20
+        b.notes.append("same city")
+    elif zip_region(target.get("L_Zip")) and zip_region(target.get("L_Zip")) == zip_region(candidate.get("L_Zip")):
+        b.region = 10
+        b.notes.append("same region (ZIP prefix)")
+    ts, cs = target.get("LM_Int2_3"), candidate.get("LM_Int2_3")
+    if ts and cs:
+        size_ratio = abs(ts - cs) / ts
+        if size_ratio <= 0.10:
+            b.size = 20
+            b.notes.append("size within 10%")
+        elif size_ratio <= 0.25:
+            b.size = 10
+            b.notes.append("size within 25%")
+    if target.get("L_Type_") and target.get("L_Type_") == candidate.get("L_Type_"):
+        b.type = 10
+        b.notes.append("same type")
+    return b
+
+
+def score_breakdown(target: dict, candidate: dict, sem_sim: float, profile: str = "baseline") -> Breakdown:
+    if profile == STRUCTURED_PROFILE:
+        return structured_breakdown(target, candidate)
     b = Breakdown()
     _price_points(target, candidate, b)
     same_beds = target.get("L_Keyword2") is not None and target.get("L_Keyword2") == candidate.get("L_Keyword2")
     same_city = target.get("L_City") is not None and target.get("L_City") == candidate.get("L_City")
 
-    if profile == "handbook":
+    if profile == "baseline":
         if same_beds:
             b.beds = 15
             b.notes.append("same bed count")

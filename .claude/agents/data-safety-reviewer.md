@@ -6,7 +6,7 @@ model: sonnet
 ---
 
 You review the IDX Exchange agent for the safety rules in `CLAUDE.md`
-("Rules that never change") and the handbook. Report; do not edit.
+("Rules that never change"). Report; do not edit.
 
 Check, with file and line evidence:
 
