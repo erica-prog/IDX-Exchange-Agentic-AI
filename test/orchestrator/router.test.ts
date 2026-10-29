@@ -316,3 +316,26 @@ describe("router rules: sold homes after review", () => {
   }
 });
 
+// "Active listings" switches back to homes for sale from any context; words may sit between the home noun and "sold".
+const SOLD_LA_VIEW: Ctx = { focus: { kind: "listings", mode: "sold", city: "Los Angeles", filters: { city: "Los Angeles", view: "True" }, itemIds: ["sold:1"] }, lastIntent: "sold_search", city: "Los Angeles" };
+const LA_SEARCH: Ctx = { focus: { kind: "listings", mode: "search", city: "Los Angeles", filters: { city: "Los Angeles", beds: 3 } }, lastIntent: "search", city: "Los Angeles" };
+
+const forSaleFixtures: Fixture[] = [
+  { id: "IDX-RTR-16P", text: "what are the active listings in Los Angeles?", ctx: SOLD_LA_VIEW, intent: "search", check: (i) => { assert.equal(i.freshSearch, true); assert.equal(i.noMaxPrice, true); } },
+  { id: "IDX-RTR-16Q", text: "what are the active listings in Los Angeles?", ctx: MARKET, intent: "search", check: (i) => assert.equal(i.freshSearch, true) },
+  { id: "IDX-RTR-16R", text: "what are the active listings in Los Angeles?", ctx: LA_SEARCH, intent: "search", check: (i) => assert.equal(i.freshSearch, undefined) },
+  { id: "IDX-RTR-16S", text: "homes with a view that sold in Pasadena", intent: "sold_search", check: (i) => assert.deepEqual([i.filters.view, i.filters.city], ["True", "Pasadena"]) },
+  { id: "IDX-RTR-16T", text: "condos under 1m that sold in Irvine", intent: "sold_search", check: (i) => assert.equal(i.filters.maxPrice, 1_000_000) },
+  { id: "IDX-RTR-16U", text: "homes in Pasadena sold for over asking", intent: "market" },
+];
+
+describe("router rules: back to homes for sale", () => {
+  for (const fixture of forSaleFixtures) {
+    test(`${fixture.id} "${fixture.text}" -> ${fixture.intent}`, async () => {
+      const interp = await classifyByRules(fixture.text, { session: sessionWith(fixture.ctx), knownCities: KNOWN_CITIES });
+      assert.equal(interp.intent, fixture.intent, `got ${interp.intent} (${interp.reasoning})`);
+      fixture.check?.(interp);
+    });
+  }
+});
+

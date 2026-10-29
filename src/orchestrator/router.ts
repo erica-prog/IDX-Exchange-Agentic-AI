@@ -23,7 +23,7 @@ import {
   RESUME_PATTERN,
   YES_PATTERN,
 } from "../nlu/commands.js";
-import { CITY_DISCOVERY, extractDescription, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
+import { CITY_DISCOVERY, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
 import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
@@ -260,7 +260,13 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   const previousCity = session.city ?? focus?.city ?? undefined;
   // ... or a different city with its own constraints ("condos in Irvine with no HOA" after a Hemet search); a bare city still refines.
   const ownConstraints = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive");
-  const freshSearch = Boolean((SEARCH_ACTION.test(resolvedText) || ownConstraints) && namesCity && filters.city && previousCity && filters.city !== previousCity);
+  // "What are the active listings in Los Angeles?" after a sold list or a market answer: back to homes for sale, without the sold list's filters.
+  const switchesToActive = FOR_SALE_NOW.test(resolvedText) && ((focus?.kind === "listings" && focus.mode === "sold") || focus?.kind === "market" || focus?.kind === "comps");
+  // "What are the active listings in Los Angeles?" asks for everything listed: no budget question first.
+  if (FOR_SALE_NOW.test(resolvedText) && /\b(?:all|every|what(?:'s| are| is)|which|list|everything)\b/i.test(resolvedText) && !parsed.maxPrice && !parsed.monthlyBudget) {
+    interp.noMaxPrice = true;
+  }
+  const freshSearch = Boolean(((SEARCH_ACTION.test(resolvedText) || ownConstraints) && namesCity && filters.city && previousCity && filters.city !== previousCity) || switchesToActive);
 
   // Sold homes as homes (D10-B): "3 bed homes that sold in Pasadena", or a recent-sales question with filters.
   // A bare "what sold recently in La Jolla" stays the market agent's recent-sales list; statistics stay market questions;
@@ -268,7 +274,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   const aroundSize = /\b(?:around|about|roughly|approximately|close\s+to|near)\s+[\d,]+\s*(?:sq|square)/i.test(resolvedText);
   const constrained = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive" && !(k === "sqft" && aroundSize));
   const soldWords = SOLD_HOMES_PATTERN.test(resolvedText);
-  if ((soldWords || (compsish && constrained)) && !SOLD_STATISTICS_PATTERN.test(resolvedText) && !PRICE_CHECK_PATTERN.test(resolvedText) && !(conjunction && marketish && !soldWords)) {
+  if ((soldWords || (compsish && constrained)) && !FOR_SALE_NOW.test(resolvedText) && !SOLD_STATISTICS_PATTERN.test(resolvedText) && !PRICE_CHECK_PATTERN.test(resolvedText) && !(conjunction && marketish && !soldWords)) {
     const window = parseWindow(resolvedText);
     return { ...interp, intent: "sold_search", confidence: 0.85, ...(window ? { soldWindow: window } : {}), ...(freshSearch ? { freshSearch: true } : {}), reasoning: "asks for homes that sold" };
   }

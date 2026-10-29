@@ -5,7 +5,7 @@
 
 /** Explicitly about sold homes: a home noun next to "sold" or "closed". */
 export const SOLD_HOMES_PATTERN =
-  /\b(?:homes?|houses?|condos?|condominiums?|townhomes?|townhouses?|properties|places|ones|cabins?|lofts?|listings)\s+(?:that\s+|which\s+)?(?:have\s+|has\s+|had\s+|were\s+|was\s+)?(?:recently\s+|just\s+|already\s+)?(?:sold|closed)\b(?!\s+for\b)|\b(?:recently\s+)?(?:sold|closed)\s+(?:\d+[\s-]*(?:bd|br|beds?|bedrooms?)\s+)?(?:(?:single[\s-]*family|detached|luxury|new|cheap|affordable|waterfront)\s+)?(?:homes?|houses?|condos?|townhomes?|townhouses?|properties|listings)\b/i;
+  /\b(?:homes?|houses?|condos?|condominiums?|townhomes?|townhouses?|properties|places|ones|cabins?|lofts?|listings)\s+(?:(?:with|without|in|near|on|under|over|above|below|at|around|from|up\s+to)\b[^,.?!;]{0,40}?\s+)?(?:that\s+|which\s+)?(?:have\s+|has\s+|had\s+|were\s+|was\s+)?(?:recently\s+|just\s+|already\s+)?(?:sold|closed)\b(?!\s+for\b)|\b(?:recently\s+)?(?:sold|closed)\s+(?:\d+[\s-]*(?:bd|br|beds?|bedrooms?)\s+)?(?:(?:single[\s-]*family|detached|luxury|new|cheap|affordable|waterfront)\s+)?(?:homes?|houses?|condos?|townhomes?|townhouses?|properties|listings)\b/i;
 
 /** Sales like one home: comps for a specific listing rather than a whole city. */
 export const SIMILAR_SALES_PATTERN =

@@ -38,7 +38,10 @@ export function looksLikeSearch(text: string): boolean {
 }
 
 /** Verbs only: "find", "show me", "looking for". Nouns such as "condos" do not count. */
-export const SEARCH_ACTION = /\b(?:find|show|search|looking\s+for|look\s+for|browse|for\s+sale|get\s+me|list|pull\s+up|check|try|switch\s+to|instead)\b/i;
+export const SEARCH_ACTION = /\b(?:find|show|search|looking\s+for|look\s+for|browse|for\s+sale|get\s+me|list|pull\s+up|check|try|switch\s+to|instead|active\s+listings?|on\s+the\s+market|currently\s+(?:listed|available|for\s+sale)|available\s+(?:homes?|houses?|listings?|now))\b/i;
+
+/** Words that ask for homes for sale now: after a sold list or a market answer they switch back to listings. */
+export const FOR_SALE_NOW = /\b(?:active\s+listings?|for\s+sale(?:\s+now)?|on\s+the\s+market|currently\s+(?:listed|available|for\s+sale)|available\s+(?:homes?|houses?|listings?|now)|still\s+available|listed\s+now)\b/i;
 
 /** "which cities have homes under $3M": discovery across cities rather than a search in one. */
 export const CITY_DISCOVERY = /\b(?:which|what)\s+(?:california\s+)?(?:cities|towns|areas|places)\b|\bwhere\s+(?:can|could)\s+i\s+(?:find|get|buy|afford)\b|\bwhere\s+(?:are|is)\s+there\b/i;

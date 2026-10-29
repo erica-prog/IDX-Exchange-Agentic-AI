@@ -14,7 +14,7 @@ import { MemorySessionStore, useSessionStore } from "../../src/memory/session.js
 import type { PropertyFilters } from "../../src/nlu/property-filters.js";
 import { orchestrate, type OrchestratorDeps, type TurnResult } from "../../src/orchestrator/orchestrate.js";
 
-const CITIES = ["Pasadena", "Irvine", "Glendale", "La Jolla", "Hemet", "Walnut"];
+const CITIES = ["Pasadena", "Irvine", "Glendale", "La Jolla", "Hemet", "Walnut", "Los Angeles"];
 const AGENT_NAMES = ["Agent Example", "Buyer Person", "Listing Office Inc", "Buyer Office LLC"];
 
 function active(id: string, city: string, price: number, extra: Partial<ActiveListing> = {}): ActiveListing {
@@ -366,6 +366,24 @@ describe("sold homes: the review's fixes", () => {
     assert.equal(ask.trace.context?.pendingAfter, "similar_sales");
     const picked = await orchestrate("u", "#2", h);
     assert.match(picked.reply, /^Sales similar to 9002 Sold Street, Pasadena/);
+  });
+});
+
+describe("sold homes: back to homes for sale", () => {
+  test("IDX-SOLD-025 'what are the active listings in Los Angeles?' after a sold list with a view returns every listing for sale, with no sold filter carried over", async () => {
+    const h = harness();
+    await orchestrate("u", "homes that sold in Los Angeles with a view", h);
+    const turn = await orchestrate("u", "what are the active listings in Los Angeles?", h);
+    assert.equal(turn.interpretation.intent, "search");
+    assert.match(turn.reply, /^Here's what I found for homes in Los Angeles \(asking prices\):/);
+    assert.ok(!/What price range/.test(turn.reply), "no budget question when everything listed was asked for");
+    assert.deepEqual(h.activeSearches.at(-1), { city: "Los Angeles" });
+    assert.equal(turn.trace.context?.focusAfter, "listings:search Los Angeles");
+    // From a market answer the same question is a listing search too.
+    await orchestrate("v", "how's the market in Pasadena?", h);
+    const fromMarket = await orchestrate("v", "what are the active listings in Los Angeles?", h);
+    assert.equal(fromMarket.interpretation.intent, "search");
+    assert.match(fromMarket.reply, /^Here's what I found for homes in Los Angeles/);
   });
 });
 
