@@ -26,7 +26,9 @@ const SEARCH_VERBS =
   /\b(?:find|show|search|looking\s+for|look\s+for|need|want|any|browse|homes?|houses?|condos?|listings?|properties|property|place|for\s+sale|something|somewhere|anywhere)\b/i;
 
 const PREFIX =
-  /^\s*(?:(?:hi|hello|hey)[,!.\s]+)?(?:(?:i|we)(?:'m|'re| am| are| would| 'd)?\s+(?:looking|searching|hoping|trying)\s+(?:for|to\s+find)|(?:can|could)\s+you\s+(?:find|show)(?:\s+me)?|(?:please\s+)?(?:find|show|get|give)\s+(?:me|us)?|i\s+(?:want|need)(?:\s+to\s+(?:find|see))?|we\s+(?:want|need)|any)\s+/i;
+  /^\s*(?:(?:hi|hello|hey)[,!.\s]+)?(?:(?:i|we)(?:'m|'re| am| are| would| 'd)?\s+(?:looking|searching|hoping|trying)\s+(?:for|to(?:\s+find)?)|(?:can|could)\s+you\s+(?:find|show)(?:\s+me)?|(?:please\s+)?(?:find|show|get|give)\s+(?:me|us)?|(?:i|we)(?:'d|\s+would)?\s+(?:want|need|like)(?:\s+to(?:\s+(?:find|see))?)?|any)\s+/i;
+// An opener ending in "to" ("I want to", "we'd like to") is stripped with the "to": a leftover
+// "to wake up ..." lowers the whole-listing cosine enough to drop a real match under the floor.
 
 export function descriptiveWordCount(text: string, covered: ReadonlySet<string> = new Set()): number {
   const words = text.toLowerCase().match(/[a-z][a-z'+-]*/g) ?? [];
