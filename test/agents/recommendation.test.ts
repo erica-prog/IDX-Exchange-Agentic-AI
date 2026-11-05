@@ -94,8 +94,9 @@ function harness(): Harness {
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
 describe("agent registry", () => {
-  test("IDX-REC-010 the registry names the three agents and routes each intent to one agent", () => {
-    assert.deepEqual(Object.keys(AGENT_REGISTRY), ["propertySearchAgent", "marketStatsAgent", "recommendationAgent", "semanticSearchAgent"]);
+  test("IDX-REC-010 the registry names the agents and routes each intent to one agent", () => {
+    assert.deepEqual(Object.keys(AGENT_REGISTRY), ["propertySearchAgent", "marketStatsAgent", "recommendationAgent", "semanticSearchAgent", "ragAgent"]);
+    assert.equal(agentFor("knowledge")?.name, "ragAgent");
     assert.equal(agentFor("search")?.name, "propertySearchAgent");
     assert.equal(agentFor("market")?.name, "marketStatsAgent");
     assert.equal(agentFor("comps")?.name, "marketStatsAgent");

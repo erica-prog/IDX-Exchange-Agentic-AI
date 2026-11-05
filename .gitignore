@@ -13,3 +13,5 @@ __pycache__/
 document/
 *-openclaw-backup.tar.gz
 docs/
+knowledge/raw/
+knowledge/text/

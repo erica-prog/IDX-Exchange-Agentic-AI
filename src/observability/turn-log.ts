@@ -37,6 +37,8 @@ export interface ToolCall {
   args: Record<string, unknown>;
   ms: number;
   ok: boolean;
+  /** Sanitized facts about the result (ids and scores), when the tool picks any. */
+  result?: Record<string, unknown>;
 }
 
 /** Wraps a data function so each call is appended to `calls` with sanitized arguments. */
@@ -45,12 +47,13 @@ export function traced<A extends unknown[], R>(
   fn: (...args: A) => Promise<R>,
   pick: (...args: A) => Record<string, unknown>,
   calls: ToolCall[],
+  pickResult?: (result: R) => Record<string, unknown>,
 ): (...args: A) => Promise<R> {
   return async (...args: A) => {
     const started = Date.now();
     try {
       const result = await fn(...args);
-      calls.push({ name, args: pick(...args), ms: Date.now() - started, ok: true });
+      calls.push({ name, args: pick(...args), ms: Date.now() - started, ok: true, ...(pickResult ? { result: pickResult(result) } : {}) });
       return result;
     } catch (error) {
       calls.push({ name, args: pick(...args), ms: Date.now() - started, ok: false });

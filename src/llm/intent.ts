@@ -10,7 +10,7 @@ import type { LlmProvider } from "./provider.js";
 
 const INTENTS: Intent[] = [
   "search", "sold_search", "describe", "hybrid", "market", "comps", "price_check", "continue", "reference", "refine",
-  "explain", "undo", "reset", "help", "smalltalk", "mixed", "unknown",
+  "explain", "knowledge", "undo", "reset", "help", "smalltalk", "mixed", "unknown",
 ];
 
 const PROMPT_PATH = fileURLToPath(new URL("../../prompts/intent-and-slots.md", import.meta.url));
@@ -87,6 +87,12 @@ export async function classifyWithLlm(
     reasoning: value.reasoning || "model classification",
   };
   if (value.secondary && INTENTS.includes(value.secondary)) interp.secondary = value.secondary;
+  // The model only names the intent; the retriever still needs the question, and a mixed reading needs a city to pair it with.
+  if ((interp.intent === "knowledge" || interp.secondary === "knowledge") && !interp.knowledge) interp.knowledge = { query: message.trim() };
+  if (interp.intent === "mixed" && interp.secondary === "knowledge" && !interp.market?.scope.cities.length) {
+    interp.intent = "knowledge";
+    interp.secondary = undefined;
+  }
   if (value.description && (value.intent === "describe" || value.intent === "hybrid")) interp.description = value.description;
   if (value.unsupported?.length) {
     interp.refinement = { ...(interp.refinement ?? { remove: [], unsupported: [] }), unsupported: value.unsupported };

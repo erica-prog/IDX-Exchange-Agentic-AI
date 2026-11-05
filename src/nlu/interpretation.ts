@@ -15,6 +15,7 @@ export type Intent =
   | "reference" // "#2", "the second one", "the Topanga one"
   | "refine" // "cheaper", "with a pool", "what about Glendale"
   | "explain" // "why?", "what is that based on?"
+  | "knowledge" // "what does DOM mean?", "which column holds the HOA fee?", "how do you compute the trend?" (ADR-0008)
   | "undo" // "never mind the pool", "go back"
   | "negotiate" // "can I offer less than asking?"
   | "recommend" // "recommend something like #2", "what else would I like?"
@@ -68,6 +69,15 @@ export interface MarketQuestion {
   sqft?: number;
 }
 
+export interface KnowledgeAsk {
+  /** The question as the retriever should see it (a resolved "that" becomes the metric's name). */
+  query: string;
+  /** The metric id when the question names one this assistant computes ("what does sale-to-list mean?"). */
+  metric?: string;
+  /** True when the term came from the conversation focus rather than the message. */
+  deictic?: boolean;
+}
+
 export interface Interpretation {
   intent: Intent;
   confidence: number;
@@ -114,6 +124,8 @@ export interface Interpretation {
   soldListings?: boolean;
   /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
   feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
+  /** A definitional question (ADR-0008): the term asked about, or none when "what does that mean?" found nothing in focus. */
+  knowledge?: KnowledgeAsk;
   reasoning: string;
 }
 

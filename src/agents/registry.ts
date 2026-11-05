@@ -9,6 +9,8 @@ import type { SoldDeps } from "./property-search/sold.js";
 import type { UserSession } from "../memory/session.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
+import { ragAgent } from "./knowledge/agent.js";
+import type { KnowledgeFn } from "./knowledge/python-bridge.js";
 import { marketAgent, type MarketDeps } from "./market-analytics/agent.js";
 import { propertySearchAgent, type AgentReply, type SearchFn } from "./property-search/agent.js";
 import { recommendationAgent, type RecommendationDeps } from "./recommendation/agent.js";
@@ -25,6 +27,8 @@ export interface AgentDeps {
   sold?: SoldDeps;
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
+  /** Retrieval over the knowledge index (ADR-0008). */
+  knowledge?: KnowledgeFn;
 }
 
 export interface RegisteredAgent {
@@ -67,6 +71,12 @@ export const AGENT_REGISTRY = {
     description: "Ranks listings by how their descriptions read, with SQL pre-filters for hybrid requests.",
     intents: ["describe", "hybrid"],
     run: (session, interp, deps) => semanticAgent(session, interp, { semantic: deps.semantic, asOf: deps.asOf }),
+  },
+  ragAgent: {
+    name: "ragAgent",
+    description: "Answers definitional questions (terms, metrics, statuses, fields, columns, this assistant's methods, its saved summaries) from indexed source documents, with citations (Week 8, ADR-0008).",
+    intents: ["knowledge"],
+    run: (session, interp, deps) => ragAgent(session, interp, { knowledge: deps.knowledge }),
   },
 } as const satisfies Record<string, RegisteredAgent>;
 

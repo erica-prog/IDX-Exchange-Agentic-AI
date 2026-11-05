@@ -1,0 +1,50 @@
+# Golden questions for the knowledge agent (ADR-0008, D20). "expected" are chunk ids (glob patterns allowed);
+# a question is a hit when any expected chunk is in the top 3. "needle" is text the prescribed pipeline's
+# 600-character window must contain to count as a hit. "abstain" questions must return no answer.
+# "kind": sample (week 8's three), paraphrase (shares no content words with the chunk), acronym, summary, field, method, plain.
+{"id": "KB-001", "kind": "sample", "query": "What does DOM mean?", "expected": ["primer:8:row-dom", "primer:8:days-on-market-dom", "metric:dom"], "needle": "Days on Market"}
+{"id": "KB-002", "kind": "sample", "query": "What columns are in california_sold?", "expected": ["schema:columns:california_sold"], "needle": "california_sold"}
+{"id": "KB-003", "kind": "sample", "query": "What is a list-to-close ratio?", "expected": ["method:sale-to-list-and-list-to-close", "metric:sale_to_list", "primer:3:list-price-vs-close-price-why-the-difference-matters-2"], "needle": "sale-to-list ratio"}
+{"id": "KB-004", "kind": "acronym", "query": "what is CDOM", "expected": ["primer:8:row-cdom"], "needle": "Cumulative Days on Market"}
+{"id": "KB-005", "kind": "acronym", "query": "BOM?", "expected": ["primer:7:row-back-on-market", "primer:2:when-deals-fall-through"], "needle": "Back on Market"}
+{"id": "KB-006", "kind": "acronym", "query": "what does PMI stand for", "expected": ["primer:5:down-payment"], "needle": "PMI"}
+{"id": "KB-007", "kind": "acronym", "query": "explain SFR", "expected": ["primer:9:row-single-family", "primer:9:analyst-note"], "needle": "SFR"}
+{"id": "KB-008", "kind": "acronym", "query": "what is an MLS", "expected": ["primer:1:what-is-an-mls", "primer:1:where-the-data-comes-from-the-mls"], "needle": "Multiple Listing Service"}
+{"id": "KB-009", "kind": "acronym", "query": "HOA fee field", "expected": ["trestle:AssociationFee", "schema:rets_property:associationfee", "schema:california_sold:associationfee-coverage"], "needle": "AssociationFee"}
+{"id": "KB-010", "kind": "paraphrase", "query": "how long a home sits before someone agrees to buy it", "expected": ["primer:8:row-dom", "primer:8:days-on-market-dom", "metric:dom", "method:days-on-market-as-this-assistant-counts-it"], "needle": "Days on Market", "no_shared_words": true}
+{"id": "KB-011", "kind": "paraphrase", "query": "the gap between what a seller asked and what the buyer actually paid", "expected": ["primer:3:list-price-vs-close-price-why-the-difference-matters", "primer:3:list-price-vs-close-price-why-the-difference-matters-2", "metric:sale_to_list", "primer:3:row-listprice", "primer:3:row-closeprice"], "needle": "ClosePrice", "no_shared_words": true}
+{"id": "KB-012", "kind": "paraphrase", "query": "a deal collapsed and the property is available again", "expected": ["primer:2:when-deals-fall-through", "primer:7:row-back-on-market"], "needle": "Back on Market", "no_shared_words": true}
+{"id": "KB-013", "kind": "paraphrase", "query": "money the purchaser puts up front from their own pocket", "expected": ["primer:5:down-payment"], "needle": "down payment", "no_shared_words": true}
+{"id": "KB-014", "kind": "paraphrase", "query": "neutral third party holding the funds until everything is settled", "expected": ["primer:2:stage-3-purchase-agreement-escrow"], "needle": "Escrow", "no_shared_words": true}
+{"id": "KB-015", "kind": "paraphrase", "query": "conditions that let a buyer walk away from the contract", "expected": ["primer:2:stage-3-purchase-agreement-escrow", "primer:2:when-deals-fall-through"], "needle": "Contingencies", "no_shared_words": true}
+{"id": "KB-016", "kind": "paraphrase", "query": "why can't I use pending records when averaging prices", "expected": ["primer:7:analyst-note", "primer:7:row-pending"], "needle": "Pending", "no_shared_words": true}
+{"id": "KB-017", "kind": "paraphrase", "query": "which brokerage closes the most volume", "expected": ["primer:4:commission-structure-and-agent-fields"], "needle": "brokerage", "no_shared_words": true}
+{"id": "KB-018", "kind": "plain", "query": "difference between list price and close price", "expected": ["primer:3:list-price-vs-close-price-why-the-difference-matters", "primer:3:list-price-vs-close-price-why-the-difference-matters-2", "primer:3:row-listprice", "primer:3:row-closeprice"], "needle": "ClosePrice"}
+{"id": "KB-019", "kind": "plain", "query": "what does Withdrawn status mean", "expected": ["primer:7:row-withdrawn"], "needle": "Withdrawn"}
+{"id": "KB-020", "kind": "plain", "query": "how is DOM interpreted, what counts as high", "expected": ["primer:8:how-to-interpret-dom"], "needle": "60+ days"}
+{"id": "KB-021", "kind": "plain", "query": "what is a condo", "expected": ["primer:9:row-condo"], "needle": "Condo"}
+{"id": "KB-022", "kind": "plain", "query": "how do real estate commissions get paid", "expected": ["primer:4:how-agent-fees-are-actually-paid", "primer:4:commission-structure-and-agent-fields"], "needle": "commission"}
+{"id": "KB-023", "kind": "plain", "query": "what is the difference between the listings dataset and the sold dataset", "expected": ["primer:6:row-listings-dataset", "primer:6:row-sold-dataset", "primer:6:listings-dataset-vs-sold-dataset", "primer:2:stage-4-close"], "needle": "Sold dataset"}
+{"id": "KB-024", "kind": "plain", "query": "what is a median sale price", "expected": ["metric:median_price"], "needle": "median"}
+{"id": "KB-025", "kind": "field", "query": "which column holds the HOA fee", "expected": ["schema:rets_property:associationfee", "schema:california_sold:associationfee-coverage", "trestle:AssociationFee"], "needle": "AssociationFee"}
+{"id": "KB-026", "kind": "field", "query": "what is the ListingKey field", "expected": ["trestle:ListingKey", "schema:california_sold:listingkey", "trestle:resource"], "needle": "ListingKey"}
+{"id": "KB-027", "kind": "field", "query": "what does the StandardStatus field contain", "expected": ["trestle:StandardStatus"], "needle": "StandardStatus"}
+{"id": "KB-028", "kind": "field", "query": "which rets_property column is bedrooms", "expected": ["schema:rets_property:l-keyword2"], "needle": "L_Keyword2"}
+{"id": "KB-029", "kind": "field", "query": "what columns does rets_property have", "expected": ["schema:columns:rets_property", "schema:columns:rets_property-2"], "needle": "rets_property"}
+{"id": "KB-030", "kind": "field", "query": "what is the YearBuilt field in Trestle", "expected": ["trestle:YearBuilt"], "needle": "YearBuilt"}
+{"id": "KB-031", "kind": "method", "query": "how do you compute the trend", "expected": ["method:price-trend", "metric:trend"], "needle": "trend"}
+{"id": "KB-032", "kind": "method", "query": "how do you decide it's a seller's market", "expected": ["method:market-verdict"], "needle": "seller's market"}
+{"id": "KB-033", "kind": "method", "query": "why do you exclude the last month", "expected": ["method:complete-months-and-the-partial-last-month", "method:price-trend"], "needle": "partial"}
+{"id": "KB-034", "kind": "method", "query": "how far back do your numbers go", "expected": ["method:time-windows", "method:where-the-market-numbers-come-from"], "needle": "August 14"}
+{"id": "KB-035", "kind": "summary", "query": "what did your Pasadena summary say", "expected": ["summary:pasadena-*"], "needle": "Pasadena market summary"}
+{"id": "KB-036", "kind": "summary", "query": "your summary of Irvine", "expected": ["summary:irvine-*"], "needle": "Irvine market summary"}
+{"id": "KB-037", "kind": "summary", "query": "what did you say about La Jolla", "expected": ["summary:la-jolla-*"], "needle": "La Jolla market summary"}
+{"id": "KB-038", "kind": "summary", "query": "your San Diego summary", "expected": ["summary:san-diego-*"], "needle": "San Diego market summary"}
+{"id": "KB-039", "kind": "plain", "query": "what is price per square foot", "expected": ["metric:ppsf"], "needle": "price per sq ft"}
+{"id": "KB-040", "kind": "plain", "query": "what is escrow", "expected": ["primer:2:stage-3-purchase-agreement-escrow"], "needle": "Escrow"}
+{"id": "KB-041", "kind": "abstain", "query": "what is the weather tomorrow", "abstain": true}
+{"id": "KB-042", "kind": "abstain", "query": "define quantum entanglement", "abstain": true}
+{"id": "KB-043", "kind": "abstain", "query": "who won the world cup in 2022", "abstain": true}
+{"id": "KB-044", "kind": "abstain", "query": "how do I bake sourdough bread", "abstain": true}
+{"id": "KB-045", "kind": "abstain", "query": "what is the capital of Australia", "abstain": true}
+{"id": "KB-046", "kind": "abstain", "query": "recommend a good sci-fi novel", "abstain": true}

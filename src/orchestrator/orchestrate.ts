@@ -24,7 +24,10 @@ import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import { hasFilters } from "../nlu/interpretation.js";
 import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, type TurnRecord } from "../observability/turn-log.js";
 import { formatDateLabel, formatListingDetails, formatSoldComp, formatSoldHomeDetails, percentOfList, relistedNote } from "../presentation/property-cards.js";
+import { ragAgent } from "../agents/knowledge/agent.js";
+import { runKnowledgeSearch, type KnowledgeFn } from "../agents/knowledge/python-bridge.js";
 import { defaultTrend, marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
+import type { MarketFacts } from "../agents/market-analytics/facts.js";
 import { explainRecommendation, recommendationAgent, type RecommendationDeps } from "../agents/recommendation/agent.js";
 import { agentFor } from "../agents/registry.js";
 import {
@@ -61,6 +64,8 @@ export interface OrchestratorDeps {
   sold?: SoldDeps;
   /** The latest earlier sale of active listings, for "Last sold ..." notes. */
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+  /** Retrieval over the knowledge index for definitional questions (ADR-0008). */
+  knowledge?: KnowledgeFn;
   llm?: LlmProvider;
   now?: () => number;
 }
@@ -102,6 +107,14 @@ function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps
     semantic: traced("semantic_search", deps.semantic ?? semanticSearch, (_query, opts) => compact({ ...(opts?.filters ?? {}), seedId: opts?.seedId, excluded: opts?.exclude?.length, terms: opts?.terms?.length, topK: opts?.topK }), calls),
     details: traced("listing_details", deps.details ?? getListingDetails, (listingId) => ({ listingId }), calls),
     byIds: traced("listings_by_id", deps.byIds ?? getActiveListingsByIds, (ids) => ({ ids: [...ids] }), calls),
+    // The question text never lands in the trace; the chunk ids and scores do (AC-K12).
+    knowledge: traced(
+      "knowledge_search",
+      deps.knowledge ?? runKnowledgeSearch,
+      (_query, opts) => compact({ topK: opts?.topK, sources: opts?.sources?.join(",") }),
+      calls,
+      (r) => ({ abstain: r.abstain, chunks: r.hits.map((h) => h.chunkId), scores: r.hits.map((h) => Number(h.score.toFixed(3))), stale: r.stale.length }),
+    ),
     market: {
       ...m,
       stats: traced("market_stats", m.stats ?? getMarketStats, (city, window, segment) => compact({ city, ...windowArgs(window), ...(segment ?? {}) }), calls),
@@ -662,7 +675,28 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
     case "comps":
     case "price_check":
       return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "marketStatsAgent" };
+    case "knowledge":
+      return { reply: await agentFor("knowledge")!.run(session, interp, deps), agent: "ragAgent" };
     case "mixed": {
+      if (interp.secondary === "knowledge") {
+        // "What is sale-to-list in Pasadena?": the definition, then the city's current figure with its own source line.
+        const [definition, market] = await Promise.all([ragAgent(session, interp, { knowledge: deps.knowledge }), marketAgent(session, { ...interp, intent: "market" }, deps.market)]);
+        const city = market.focus?.city ?? interp.market?.scope.cities[0];
+        // The figure is historical: the header carries the data date, never "now".
+        const through = (market.facts as MarketFacts | undefined)?.window?.dataThrough;
+        const header = city ? `*In ${city}${through ? `, sales through ${formatDateLabel(through) ?? through}` : ", from closed sales"}*\n` : "";
+        return {
+          reply: {
+            reply: `${definition.reply}\n\n${header}${market.reply}`,
+            summary: `${definition.summary}; ${market.summary}`,
+            focus: market.focus,
+            provenance: [...definition.provenance, ...market.provenance],
+            pendingQuestion: market.pendingQuestion ?? null,
+            facts: market.facts,
+          },
+          agent: "mixed",
+        };
+      }
       const listingIntent: Interpretation = { ...interp, intent: interp.soldListings ? "sold_search" : interp.description ? (hasFilters(interp.filters) ? "hybrid" : "describe") : "search" };
       const marketIntent: Interpretation = { ...interp, intent: interp.secondary === "comps" ? "comps" : "market" };
       const [listings, market] = await Promise.all([

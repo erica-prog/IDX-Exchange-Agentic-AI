@@ -25,7 +25,9 @@ import {
 } from "../nlu/commands.js";
 import { CITY_DISCOVERY, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
+import { NOW_QUESTION, parseKnowledgeQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
+import { isMetricId, METRICS } from "../agents/market-analytics/metrics.js";
 import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
 import { parsePropertyQuery, withoutLocationPhrases, type PropertyFilters } from "../nlu/property-filters.js";
 import { SIMILAR_SALES_PATTERN, SOLD_HOMES_PATTERN, SOLD_STATISTICS_PATTERN } from "../nlu/sold.js";
@@ -129,8 +131,12 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   }
 
   if (CONTINUE_PATTERN.test(text)) return { ...base, intent: "continue", confidence: 0.95, reasoning: "continuation word" };
+  // "And now?" after a saved summary or a snapshot: the live numbers for that city.
+  if (NOW_QUESTION.test(text) && focus?.kind === "market" && focus.city) {
+    return { ...base, intent: "market", confidence: 0.9, market: { metrics: [], scope: { cities: [focus.city] }, depth: "quick" }, reasoning: "asks for the current numbers of the market in focus" };
+  }
   if (EXPLAIN_PATTERN.test(text)) return { ...base, intent: "explain", confidence: 0.95, reasoning: "asked for the basis" };
-  if (RECALL_PATTERN.test(text)) return { ...base, intent: "recall", confidence: 0.95, reasoning: "asked for a recap" };
+  if (RECALL_PATTERN.test(text) && !SAVED_SUMMARY.test(text)) return { ...base, intent: "recall", confidence: 0.95, reasoning: "asked for a recap" };
   if (RESUME_PATTERN.test(text)) return { ...base, intent: "resume", confidence: 0.95, reasoning: "asked to resume an earlier search" };
 
   const undo = parseUndo(text);
@@ -208,6 +214,34 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     ...(unsupported.length ? { unsupported } : {}),
   };
   if (cityInfo.unknown) interp.unknownCity = { raw: cityInfo.unknown, suggestions: suggestCities(cityInfo.unknown, knownCities) };
+
+  // Definitional questions (ADR-0008) come before the market rules: "what does days on market mean?" is not a snapshot.
+  // A hard filter other than the city or a type word ("what is a 3 bed condo in Irvine") is still a search.
+  const knowledgeQ = parseKnowledgeQuestion(resolvedText);
+  const constrainedBeyondCity = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive" && k !== "type");
+  if (knowledgeQ && !constrainedBeyondCity && !reference && !SIMILAR_SALES_PATTERN.test(resolvedText)) {
+    if (knowledgeQ.form === "deictic") {
+      const metric = focus?.kind === "market" ? focus.market?.metrics.find(isMetricId) : undefined;
+      const knowledge = metric ? { query: `what does ${METRICS[metric].label} mean`, metric, deictic: true } : { query: "", deictic: true };
+      return { ...interp, intent: "knowledge", confidence: 0.85, knowledge, filters: {}, unknownCity: undefined, reasoning: metric ? `asks what the last metric (${metric}) means` : "asks what that means with no term in focus" };
+    }
+    const market = await parseMarketQuestion(resolvedText, knownCities, undefined);
+    const metric = market.metrics.find(isMetricId);
+    // The whole question goes to the retriever (a bare "DOM" embeds poorly); a city phrase is removed when the figure is asked too.
+    const city = filters.city ?? market.scope.cities[0] ?? (metric && focus?.kind === "market" ? focus.city : undefined);
+    const query = city ? resolvedText.replace(new RegExp(`\\s+(?:in|for|at|around)\\s+${city}(?=\\s*[?.!]*\\s*$)`, "i"), "") : resolvedText;
+    // "What's a good price in Pasadena?": a city with no metric word is a figure or a listing, not a term; the later rules decide.
+    const figureNotTerm = knowledgeQ.form === "what_is" && Boolean(city) && !metric;
+    if (metric && city) {
+      // "What is sale-to-list in Pasadena?", or "what does DOM mean?" after a Pasadena snapshot: the definition plus the city's current figure.
+      interp.market = { metrics: [metric], scope: { cities: [city] }, depth: "quick" };
+      return { ...interp, intent: "mixed", secondary: "knowledge", confidence: 0.85, knowledge: { query, metric }, filters: { city }, reasoning: "a definition plus the city's current figure" };
+    }
+    // The reasoning names the form only: --debug prints it, and the subject is the user's own words.
+    if (!figureNotTerm) {
+      return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query, ...(metric ? { metric } : {}) }, filters: {}, unknownCity: undefined, reasoning: `asks what a term, field, or method means (form: ${knowledgeQ.form})` };
+    }
+  }
 
   if (CITY_DISCOVERY.test(resolvedText) && !MARKET_PATTERN.test(resolvedText) && !COMPS_PATTERN.test(resolvedText) && (hasFilters(filters) || looksLikeSearch(resolvedText))) {
     const { city: _named, ...rest } = filters;

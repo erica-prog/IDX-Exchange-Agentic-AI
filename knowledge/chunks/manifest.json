@@ -1,0 +1,75 @@
+{
+ "built_at": "2026-11-05T02:28:51+00:00",
+ "chunks": {
+  "method.jsonl": {
+   "path": "knowledge/chunks/method.jsonl",
+   "sha256": "2dc1ab6f1fd7f200"
+  },
+  "primer.jsonl": {
+   "path": "knowledge/chunks/primer.jsonl",
+   "sha256": "525ddc6b823ecde8"
+  },
+  "schema.jsonl": {
+   "path": "knowledge/chunks/schema.jsonl",
+   "sha256": "5af25c32b5c735c7"
+  },
+  "summaries.jsonl": {
+   "path": "knowledge/chunks/summaries.jsonl",
+   "sha256": "2294c1cb479867f5"
+  },
+  "trestle.jsonl": {
+   "path": "knowledge/chunks/trestle.jsonl",
+   "sha256": "c700e0f5e642f1c1"
+  }
+ },
+ "sources": {
+  "columns": {
+   "path": "knowledge/text/columns.json",
+   "sha256": "a198cc796a7605be"
+  },
+  "method": {
+   "path": "knowledge/method.md",
+   "sha256": "2397d0b0ee66b4db"
+  },
+  "metrics": {
+   "path": "knowledge/text/metrics.json",
+   "sha256": "7aee660ad0c01cf3"
+  },
+  "primer": {
+   "path": "knowledge/text/primer.txt",
+   "sha256": "b440a3ff0fcde8b0"
+  },
+  "schema_doc": {
+   "path": "docs/data-schema.md",
+   "sha256": "277eb0ac9f7e071c"
+  },
+  "summary:glendale-2026-11-04.md": {
+   "path": "knowledge/summaries/glendale-2026-11-04.md",
+   "sha256": "c3d5e823771232bf"
+  },
+  "summary:irvine-2026-11-04.md": {
+   "path": "knowledge/summaries/irvine-2026-11-04.md",
+   "sha256": "b73d5466a9b7fe2c"
+  },
+  "summary:la-jolla-2026-11-04.md": {
+   "path": "knowledge/summaries/la-jolla-2026-11-04.md",
+   "sha256": "e9a6c26f57c401e6"
+  },
+  "summary:orange-2026-11-04.md": {
+   "path": "knowledge/summaries/orange-2026-11-04.md",
+   "sha256": "babd1b1bfdae0fdc"
+  },
+  "summary:pasadena-2026-11-04.md": {
+   "path": "knowledge/summaries/pasadena-2026-11-04.md",
+   "sha256": "0fa117ef51f8ece4"
+  },
+  "summary:san-diego-2026-11-04.md": {
+   "path": "knowledge/summaries/san-diego-2026-11-04.md",
+   "sha256": "d93a9651333b8c0f"
+  },
+  "trestle": {
+   "path": "knowledge/text/trestle.txt",
+   "sha256": "e9e43b99d28b0a55"
+  }
+ }
+}

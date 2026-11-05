@@ -15,6 +15,7 @@ missing, discover from code and tests and say the source was unavailable.
 | Conversation behavior | Router, orchestrator, agents, reply text | `docs/conversation-design.md`, ADR-0005; else `test/orchestrator/*.test.ts` |
 | Market statistics | `src/data/sold.ts`, `src/agents/market-analytics/`, `src/presentation/market-*` | `docs/market-analytics.md`, `docs/data-schema.md`; else `src/agents/market-analytics/metrics.ts` |
 | Embeddings and recommendations | `python/idx/`, `src/agents/semantic-search/`, `src/agents/recommendation/` | `docs/semantic-search.md`, `docs/recommendation.md`, ADR-0004, ADR-0006 |
+| Knowledge agent (RAG) | `python/idx/knowledge/`, `src/agents/knowledge/`, `src/nlu/knowledge-question.ts`, `src/llm/knowledge-narrator.ts`, `knowledge/`, `eval/knowledge/` | `docs/knowledge-agent.md`, ADR-0008, `docs/plans/knowledge-rag-plan.md` |
 | Data and quirks | Any SQL or data mapping | `docs/data-schema.md`; `db/` dumps and `db/migrations/` |
 | Requirements and plans | Planning, acceptance criteria | `docs/plans/<topic>-plan.md` (AC-ids), `docs/debug.md` for the reviewed brief |
 | Decisions | Significant tradeoffs | `docs/decisions/ADR-000N-*.md`; write with `/write-adr` |

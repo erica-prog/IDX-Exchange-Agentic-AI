@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { closePool } from "../data/db.js";
-import { installMarketNarrator } from "../llm/market-narrator.js";
+import { installNarrators } from "../llm/narrators.js";
 import { createLlmFromEnv } from "../llm/openai.js";
 import { llmMode } from "../llm/provider.js";
 import { FileSessionStore, useSessionStore } from "../memory/session.js";
@@ -46,7 +46,7 @@ if (!/^[\w+:.@-]{1,128}$/.test(userId)) {
 
 useSessionStore(new FileSessionStore(process.env.IDX_SESSION_DIR ?? fileURLToPath(new URL("../../.sessions", import.meta.url))));
 
-if (llmMode() === "on") installMarketNarrator();
+if (llmMode() === "on") installNarrators();
 
 try {
   const { reply, welcome, interpretation, agent, trace } = await orchestrate(userId, message, { llm: createLlmFromEnv() });

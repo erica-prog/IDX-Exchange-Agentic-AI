@@ -14,7 +14,11 @@
     "eval:semantic": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_semantic",
     "chat": "tsx src/app/cli.ts --debug --user local:dev --message",
     "test:ids": "tsx scripts/test-ids.ts",
-    "eval:recommend": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_recommend"
+    "eval:recommend": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_recommend",
+    "knowledge:chunks": "tsx scripts/knowledge/export-metrics.ts && PYTHONPATH=python venv/bin/python -m idx.cli.chunk_knowledge",
+    "knowledge:summaries": "tsx scripts/knowledge/summaries.ts",
+    "index:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.index_knowledge",
+    "eval:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_knowledge"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

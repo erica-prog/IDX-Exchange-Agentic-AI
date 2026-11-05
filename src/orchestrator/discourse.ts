@@ -91,6 +91,7 @@ export const HELP_TEXT = [
   "• Recent sales: \"what sold recently in La Jolla?\", or with filters: \"3 bed homes that sold in Pasadena under $1.5M\". Then \"#2\" for the sale, \"similar sales\", or \"more like #2\" for homes for sale like it.",
   "• More filters: lot size (\"on half an acre\"), year built (\"built after 2000\"), school district (\"in the Pasadena Unified school district\"), fireplace.",
   "• Negotiating: after \"#2\", ask \"can I offer less than asking?\" for the evidence.",
+  "• Definitions: \"what does DOM mean?\", \"which column holds the HOA fee?\", \"how do you compute the trend?\", \"what did your Pasadena summary say?\".",
   "• Follow-ups: \"more\", \"#2\", \"more like that\", \"why?\", \"never mind the pool\", \"reset\".",
   "• Memory: \"what did we talk about?\" for a recap, \"pick up where we left off\" to resume an earlier search.",
 ].join("\n");

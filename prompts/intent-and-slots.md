@@ -19,6 +19,7 @@ Intents:
 - reference: an ordinal, "#n", or a city/type word matching a shown item ("the Topanga one", "that cabin", "more like #2").
 - refine: a relative change to the shown results ("cheaper", "bigger", "with a pool", "what about Glendale", "how about condos").
 - explain: "why?", "what is that based on?", "where do those numbers come from?".
+- knowledge: a definitional question about a real-estate term, metric, status, data field, or column, how the assistant computes a number, or one of its saved market summaries ("what does DOM mean?", "define escrow", "which column holds the HOA fee?", "how do you compute the trend?", "what did your Pasadena summary say?"). A question naming both a term and a city ("what is sale-to-list in Pasadena?") is mixed with secondary knowledge.
 - undo: "never mind the pool", "go back", "forget the budget".
 - reset, help, smalltalk.
 - mixed: a listing request and a market question in one message.
@@ -42,3 +43,5 @@ Examples:
 - "is 1.2 million reasonable for a 3 bed in Irvine" → {"intent":"price_check","confidence":0.9}
 - "near good schools" → {"intent":"refine","confidence":0.8,"unsupported":["school quality"]}
 - "what's the weather" → {"intent":"unknown","confidence":0.9}
+- "what is a list-to-close ratio?" → {"intent":"knowledge","confidence":0.9}
+- "what is the median price in Pasadena?" → {"intent":"market","confidence":0.9}
