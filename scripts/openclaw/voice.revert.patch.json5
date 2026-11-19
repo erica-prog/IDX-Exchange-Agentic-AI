@@ -1,0 +1,7 @@
+// Reverts scripts/openclaw/voice.patch.json5: null deletes a path, so the runtime defaults apply again
+// (no pinned transcription model, no transcript echo, Auto-TTS off).
+// Apply: openclaw config patch --file scripts/openclaw/voice.revert.patch.json5   then restart the gateway
+{
+  tools: { media: { models: null, audio: null } },
+  tts: { auto: null, mode: null, provider: null, providers: { elevenlabs: null } },
+}

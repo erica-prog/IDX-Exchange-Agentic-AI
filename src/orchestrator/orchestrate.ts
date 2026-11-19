@@ -46,6 +46,8 @@ import { semanticAgent, semanticSearch, type SemanticFn } from "../agents/semant
 import { similarSalesFilters, type SoldDeps } from "../agents/property-search/sold.js";
 import { describeCandidates, HELP_TEXT, nothingToContinue, resolveReference } from "./discourse.js";
 import { classify } from "./router.js";
+import { AUDIO_OFFER, voiceEnabled } from "../channels/whatsapp/voice.js";
+import { SPOKEN_HELP, SPOKEN_OFFER, toSpoken } from "../presentation/spoken.js";
 
 export interface OrchestratorDeps {
   search?: SearchFn;
@@ -66,6 +68,8 @@ export interface OrchestratorDeps {
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
   /** Retrieval over the knowledge index for definitional questions (ADR-0008). */
   knowledge?: KnowledgeFn;
+  /** The inbound message was a voice note: answer aloud too unless the user turned audio off. */
+  voiceInput?: boolean;
   llm?: LlmProvider;
   now?: () => number;
 }
@@ -74,6 +78,10 @@ export interface TurnResult {
   reply: string;
   /** A one-time introduction for a brand-new conversation; shown before the reply. */
   welcome?: string;
+  /** Asked once per user: whether they want voice notes beside the written replies. */
+  audioOffer?: string;
+  /** The script to speak for this reply; absent means text only. */
+  spoken?: string;
   interpretation: Interpretation;
   session: UserSession;
   agent: string;
@@ -677,6 +685,33 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "marketStatsAgent" };
     case "knowledge":
       return { reply: await agentFor("knowledge")!.run(session, interp, deps), agent: "ragAgent" };
+    case "audio": {
+      const current = session.prefs?.audio;
+      const prefs = (audio: "on" | "off") => ({ sessionChanges: { prefs: { ...session.prefs, audio, audioAsked: true } } });
+      switch (interp.audio) {
+        case "on":
+          return { reply: plain('Audio is on. I\'ll send a voice note with each answer. Say "audio off" for text only.', "turned voice notes on", prefs("on")), agent: "orchestrator" };
+        case "off":
+          return { reply: plain('Audio is off. You\'ll get text only. Say "audio on" to hear the answers again.', "turned voice notes off", prefs("off")), agent: "orchestrator" };
+        case "once":
+          return {
+            reply: plain(session.discourse.lastSpoken ? "Here is that answer as a voice note." : "There's nothing to read out yet. Ask me something first.", "read the last answer aloud"),
+            agent: "orchestrator",
+          };
+        default:
+          return {
+            reply: plain(
+              current === "on"
+                ? 'Audio is on: each answer comes with a voice note. Say "audio off" for text only.'
+                : current === "off"
+                  ? 'Audio is off: answers are text only. Say "audio on" to hear them.'
+                  : 'Audio is not set. Say "audio on" for a voice note with each answer, or "audio off" for text only.',
+              "said whether voice notes are on",
+            ),
+            agent: "orchestrator",
+          };
+      }
+    }
     case "mixed": {
       if (interp.secondary === "knowledge") {
         // "What is sale-to-list in Pasadena?": the definition, then the city's current figure with its own source line.
@@ -758,12 +793,19 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
 
   if (interp.intent === "reset") {
     const prior = session.discourse.prior;
+    const prefs = session.prefs;
     clearSession(userId);
-    session = updateSession(userId, { ...freshSession(now(), prior), conversationStep: step }, now());
+    // A reset clears the search, not the user's choice about voice notes.
+    session = updateSession(userId, { ...freshSession(now(), prior, prefs), conversationStep: step }, now());
     const reply = "Okay, starting fresh. Tell me a city, a budget, or describe the home you want.";
-    const trace: TurnRecord = { ts: new Date().toISOString(), user: hashUser(userId), intent: "reset", confidence: 1, source: "rules", agent: "orchestrator", ms: Date.now() - started, ok: true, context: turnContext(before, session), tools: calls };
+    // Someone who listens instead of reading must hear that the reset happened.
+    const speakReset = voiceEnabled() && (prefs?.audio === "on" || (deps.voiceInput === true && prefs?.audio !== "off"));
+    const trace: TurnRecord = {
+      ts: new Date().toISOString(), user: hashUser(userId), intent: "reset", confidence: 1, source: "rules", agent: "orchestrator", ms: Date.now() - started, ok: true, context: turnContext(before, session), tools: calls,
+      ...(voiceEnabled() ? { audio: { spoken: speakReset, chars: speakReset ? reply.length : 0, voiceIn: deps.voiceInput === true, pref: prefs?.audio ?? ("unset" as const) } } : {}),
+    };
     logTurn(trace);
-    return { reply, interpretation: interp, session, agent: "orchestrator", trace };
+    return { reply, ...(speakReset ? { spoken: toSpoken(reply) } : {}), interpretation: interp, session, agent: "orchestrator", trace };
   }
 
   let outcome: Outcome;
@@ -810,6 +852,28 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const final = updateSession(userId, { ...otherChanges, conversationStep: step, discourse }, now());
 
   const narrated = await narrateIfEnabled(reply.reply, { agent, interpretation: interp, session: final, llm: deps.llm, facts: reply.facts });
+
+  // Voice notes (plan D31-A, D33): the script is built from the reply that is actually sent, so every spoken
+  // figure is a written one. Spoken when the user chose audio, or sent a voice note and has not turned audio off.
+  const voice = voiceEnabled() && ok;
+  const pref = final.prefs?.audio;
+  const once = interp.intent === "audio" && interp.audio === "once";
+  const offer = voice && pref == null && !final.prefs?.audioAsked && interp.intent !== "audio";
+  let script = once
+    ? before.discourse.lastSpoken ?? ""
+    : toSpoken(narrated.text, interp.intent === "help" || interp.intent === "smalltalk" ? { override: SPOKEN_HELP } : {});
+  const speak = voice && script.length > 0 && (once || (interp.audio !== "off" && (pref === "on" || (deps.voiceInput === true && pref !== "off"))));
+  // Someone who cannot read cannot read the offer either: when they spoke, the offer is spoken too.
+  if (speak && offer) script = `${script} ${SPOKEN_OFFER}`;
+  const afterVoice = updateSession(
+    userId,
+    {
+      ...(offer ? { prefs: { ...final.prefs, audioAsked: true } } : {}),
+      discourse: { ...final.discourse, audioOffered: offer, ...(interp.intent === "audio" ? {} : { lastSpoken: script }) },
+    },
+    now(),
+  );
+
   const trace: TurnRecord = {
     ts: new Date().toISOString(),
     user: hashUser(userId),
@@ -822,10 +886,20 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     ...(narrated.usage ? { llm: narrated.usage } : {}),
     context: turnContext(before, final),
     tools: calls,
+    ...(voice ? { audio: { spoken: speak, chars: speak ? script.length : 0, voiceIn: deps.voiceInput === true, pref: pref ?? ("unset" as const) } } : {}),
   };
   logTurn(trace);
   const text = [narrated.text, hint].filter(Boolean).join("\n\n");
-  return { reply: text, ...(welcome ? { welcome } : {}), interpretation: interp, session: final, agent, trace };
+  return {
+    reply: text,
+    ...(welcome ? { welcome } : {}),
+    ...(offer ? { audioOffer: AUDIO_OFFER } : {}),
+    ...(speak ? { spoken: script } : {}),
+    interpretation: interp,
+    session: afterVoice,
+    agent,
+    trace,
+  };
 }
 
 export type { Focus };

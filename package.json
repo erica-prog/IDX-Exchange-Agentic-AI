@@ -18,7 +18,8 @@
     "knowledge:chunks": "tsx scripts/knowledge/export-metrics.ts && PYTHONPATH=python venv/bin/python -m idx.cli.chunk_knowledge",
     "knowledge:summaries": "tsx scripts/knowledge/summaries.ts",
     "index:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.index_knowledge",
-    "eval:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_knowledge"
+    "eval:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_knowledge",
+    "voice:check": "tsx scripts/voice/spoken-check.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

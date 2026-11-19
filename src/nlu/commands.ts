@@ -15,6 +15,33 @@ export const GREETING_PATTERN =
 export const CONTINUE_PATTERN =
   /^\s*(?:(?:show|give|send)\s+(?:me\s+)?)?(?:more|next(?:\s+(?:page|five|5|ones?|batch))?|what\s+else|any(?:thing)?\s+else|(?:any\s+)?others?|another\s+(?:page|five|5|batch)|keep\s+going|continue|more\s+(?:listings|homes|houses|results|options|matches|like\s+these|of\s+(?:these|those|them))|(?:the\s+)?rest)(?:\s+please)?\s*[.!?]*$/i;
 
+export type AudioCommand = "on" | "off" | "once" | "status";
+
+const AUDIO_NOUN = String.raw`(?:audio|voice(?:\s+notes?)?|sound|speech)`;
+const AUDIO_ON = new RegExp(
+  String.raw`^\s*(?:(?:turn|switch)\s+(?:the\s+)?${AUDIO_NOUN}\s+on|(?:turn|switch)\s+on\s+(?:the\s+)?${AUDIO_NOUN}|${AUDIO_NOUN}\s+on|(?:enable|start|use)\s+(?:the\s+)?${AUDIO_NOUN}|(?:yes[,\s]+)?(?:send|i\s+want|i'd\s+like|give\s+me)\s+(?:me\s+)?(?:the\s+)?(?:audio|voice\s+notes?)|read\s+(?:everything|all|(?:the\s+|your\s+)?(?:answers|replies))\s+(?:aloud|out\s+loud|to\s+me)|speak\s+(?:to\s+me|the\s+answers|your\s+answers)|i\s+(?:can'?t|cannot|can\s+not)\s+read)\s*(?:please)?\s*[.!]*$`,
+  "i",
+);
+const AUDIO_OFF = new RegExp(
+  String.raw`^\s*(?:(?:turn|switch)\s+(?:the\s+)?${AUDIO_NOUN}\s+off|(?:turn|switch)\s+off\s+(?:the\s+)?${AUDIO_NOUN}|${AUDIO_NOUN}\s+off|(?:disable|stop|no|mute)\s+(?:the\s+)?${AUDIO_NOUN}|text\s+only|just\s+text|no\s+more\s+voice\s+notes?)\s*(?:please)?\s*[.!]*$`,
+  "i",
+);
+const AUDIO_ONCE =
+  /^\s*(?:read\s+(?:that|this|it)(?:\s+(?:aloud|out\s+loud|to\s+me|out))?|say\s+(?:that|it)(?:\s+(?:aloud|out\s+loud|again))?|(?:send|give)\s+(?:me\s+)?(?:that|this|it)\s+as\s+(?:audio|a\s+voice\s+note)|(?:audio|voice\s+note)\s+(?:for|of)\s+(?:that|this)|speak\s+(?:that|it))\s*(?:please)?\s*[.!?]*$/i;
+const AUDIO_STATUS = /^\s*(?:is\s+(?:the\s+)?(?:audio|voice)\s+(?:on|off|enabled)|(?:audio|voice)\s*(?:status|\?))\s*[?.!]*$/i;
+/** A bare answer to "Want these answers as voice notes too?". Narrower than YES_PATTERN: "ok" is not a choice. */
+export const AUDIO_YES = /^\s*(?:yes|yeah|yep|yup|sure|please|yes\s+please|sure\s+thing)\s*[.!]*$/i;
+export const AUDIO_NO = /^\s*(?:no|nope|nah|no\s+thanks?|no\s+thank\s+you|not\s+now)\s*[.!]*$/i;
+
+/** "audio on", "audio off", "read that to me", "is audio on?": the user's choice about voice notes. */
+export function parseAudioCommand(text: string): AudioCommand | null {
+  if (AUDIO_STATUS.test(text)) return "status";
+  if (AUDIO_ONCE.test(text)) return "once";
+  if (AUDIO_OFF.test(text)) return "off";
+  if (AUDIO_ON.test(text)) return "on";
+  return null;
+}
+
 export const EXPLAIN_PATTERN =
   /^\s*(?:why\??|why(?:'s| is) that|how\s+(?:do|did|can)\s+you\s+(?:know|tell|get\s+that|figure)|what(?:'s| is|\s+are)\s+(?:that|those|these(?:\s+numbers)?)\s+based\s+on|where\s+(?:does|did|do)\s+(?:that|those(?:\s+numbers)?|these(?:\s+numbers)?|the\s+(?:data|numbers))\s+come\s+from|sources?\??|show\s+(?:me\s+)?(?:the\s+)?(?:data|numbers|evidence|sources?|math|workings?)|explain(?:\s+that)?|how\s+was\s+that\s+calculated)\s*[.!?]*$/i;
 

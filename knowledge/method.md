@@ -12,7 +12,7 @@ Aliases: data source, which table, sales data, closed sales
 
 Every market statistic is computed from closed residential sales in the
 california_sold table, which holds about 74,000 sales from 906 California
-cities between March 31 and August 14, 2026. The aggregates count sales
+communities between March 31 and August 14, 2026. The aggregates count sales
 with a recorded living area only, so a sale with no size is left out of
 every number, including the sales count. Sale prices come from ClosePrice;
 list prices from the final ListPrice; days on market from DaysOnMarket; size

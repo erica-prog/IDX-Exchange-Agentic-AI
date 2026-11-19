@@ -35,6 +35,27 @@ IDX_MSG
 - If the message itself contains a line that is exactly `IDX_MSG`, drop that
   line before sending.
 
+## Voice notes
+
+When the inbound message is a transcribed voice note (the body is an `[Audio]`
+block carrying a transcript), add `--voice` after the `--user` value and pass
+only the transcript text as the message, without the `[Audio]` marker or any
+label around it:
+
+```bash
+{baseDir}/scripts/run.sh --user 'whatsapp:+15551234567' --voice <<'IDX_MSG'
+<the transcript, verbatim>
+IDX_MSG
+```
+
+Never add `--voice` to a typed message. If the block also carries
+caption text (`User text:`), put the caption on its own line after the
+transcript. Run the command once, exactly as for a typed message, and reply
+with its stdout exactly; the gateway decides whether the reply is also spoken.
+If the transcript is empty or reports no speech, do not run the command; reply
+only: "I couldn't make out that voice note. Please try again or type your
+question."
+
 Run it as your first action, once per message. Do not read other files, search
 memory, run your own database queries, or ask a clarifying question first; the
 command asks its own questions when it needs to.
@@ -44,6 +65,10 @@ command asks its own questions when it needs to.
 - Your whole reply is the command's stdout, exactly as printed. No preamble,
   no summary, no sign-off. It is already formatted for WhatsApp (`*bold*`,
   at most 5 listings, short paragraphs).
+- The output may end with a `[[tts:text]]...[[/tts:text]]` block. Keep it
+  exactly as printed, at the very end: it is the spoken version of the reply
+  and the gateway turns it into a voice note. Never write, edit, shorten, or
+  remove such a block yourself, and never add any other `[[tts...]]` tag.
 - Do not add listings, prices, statistics, forecasts, or advice that are not
   in the output.
 - If the command exits non-zero, send its stdout (a short apology) once and do

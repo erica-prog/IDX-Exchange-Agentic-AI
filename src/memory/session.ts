@@ -99,6 +99,18 @@ export interface Discourse {
   /** Earlier conversations with this user, newest first (at most MAX_PRIOR_CONVERSATIONS). */
   prior: PriorConversation[];
   startedAt?: string;
+  /** The last reply ended with the audio offer, so a bare "yes" or "no" answers it. */
+  audioOffered?: boolean;
+  /** The spoken script of the last reply, for "read that to me" (never agent names or links). */
+  lastSpoken?: string;
+}
+
+/** What a user chose once and keeps across conversations and resets. */
+export interface UserPrefs {
+  /** Voice notes beside the written reply: on, off, or not chosen yet. */
+  audio?: "on" | "off";
+  /** The audio offer was shown; it is made once. */
+  audioAsked?: boolean;
 }
 
 export interface UserSession extends Partial<PropertyFilters> {
@@ -113,6 +125,7 @@ export interface UserSession extends Partial<PropertyFilters> {
   conversationStep: number;
   updatedAt?: number;
   discourse: Discourse;
+  prefs?: UserPrefs;
 }
 
 export const MAX_TURN_SUMMARIES = 12;
@@ -125,12 +138,13 @@ const FILTER_KEYS = [
   "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "waterfront", "basement", "newConstruction",
 ] as const;
 
-export function freshSession(now = Date.now(), prior: PriorConversation[] = []): UserSession {
+export function freshSession(now = Date.now(), prior: PriorConversation[] = [], prefs?: UserPrefs): UserSession {
   return {
     version: SESSION_VERSION,
     conversationStep: 0,
     updatedAt: now,
     discourse: { shownIds: [], history: [], turns: [], prior: prior.slice(0, MAX_PRIOR_CONVERSATIONS), startedAt: new Date(now).toISOString() },
+    ...(prefs && Object.keys(prefs).length ? { prefs } : {}),
   };
 }
 
@@ -231,13 +245,16 @@ export function getSession(userId: string, now = Date.now()): UserSession {
   // An expired conversation is condensed and carried forward, so the next one
   // can recall it ("what did we talk about?") or resume it.
   const carried: PriorConversation[] = [];
+  let prefs: UserPrefs | undefined;
   if (isCompatible(existing)) {
     const expired: UserSession = existing;
+    // Preferences outlive the conversation: nobody should have to turn audio on again every two hours.
+    prefs = expired.prefs;
     const summary = summarizeConversation(expired);
     if (summary) carried.push(summary);
     carried.push(...(expired.discourse.prior ?? []));
   }
-  const fresh = freshSession(now, carried);
+  const fresh = freshSession(now, carried, prefs);
   store.save(userId, fresh);
   return fresh;
 }

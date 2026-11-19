@@ -1,9 +1,9 @@
 {
- "built_at": "2026-11-05T02:28:51+00:00",
+ "built_at": "2026-11-19T00:59:19+00:00",
  "chunks": {
   "method.jsonl": {
    "path": "knowledge/chunks/method.jsonl",
-   "sha256": "2dc1ab6f1fd7f200"
+   "sha256": "49d69f86e2fac333"
   },
   "primer.jsonl": {
    "path": "knowledge/chunks/primer.jsonl",
@@ -29,7 +29,7 @@
   },
   "method": {
    "path": "knowledge/method.md",
-   "sha256": "2397d0b0ee66b4db"
+   "sha256": "7482fcce82d91992"
   },
   "metrics": {
    "path": "knowledge/text/metrics.json",
@@ -41,7 +41,7 @@
   },
   "schema_doc": {
    "path": "docs/data-schema.md",
-   "sha256": "277eb0ac9f7e071c"
+   "sha256": "8306c75f3de7ef82"
   },
   "summary:glendale-2026-11-04.md": {
    "path": "knowledge/summaries/glendale-2026-11-04.md",

@@ -20,6 +20,8 @@ export interface TurnRecord {
   context?: TurnContext;
   /** Every data tool the turn called, with its arguments (cities, windows, filters, ids). */
   tools?: ToolCall[];
+  /** Whether a voice note was produced: flags and a length, never the spoken text. */
+  audio?: { spoken: boolean; chars: number; voiceIn: boolean; pref: "on" | "off" | "unset" };
 }
 
 export interface TurnContext {

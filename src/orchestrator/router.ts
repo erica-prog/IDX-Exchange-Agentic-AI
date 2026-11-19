@@ -5,6 +5,8 @@ import type { LlmProvider } from "../llm/provider.js";
 import { classifyWithLlm } from "../llm/intent.js";
 import type { UserSession } from "../memory/session.js";
 import {
+  AUDIO_NO,
+  AUDIO_YES,
   CONTINUE_PATTERN,
   EXPLAIN_PATTERN,
   GREETING_PATTERN,
@@ -12,6 +14,7 @@ import {
   isDecline,
   NEGOTIATE_PATTERN,
   NO_PATTERN,
+  parseAudioCommand,
   parseEmbeddedReference,
   parseFeedback,
   parseReference,
@@ -104,6 +107,9 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (!text) return { ...base, intent: "unknown", confidence: 1, reasoning: "empty message" };
   if (RESET_PATTERN.test(text)) return { ...base, intent: "reset", confidence: 1, reasoning: "reset command" };
   if (HELP_PATTERN.test(text)) return { ...base, intent: "help", confidence: 1, reasoning: "help request" };
+  // Voice notes are the user's choice, whatever is in focus: "audio on", "audio off", "read that to me".
+  const audio = parseAudioCommand(text);
+  if (audio) return { ...base, intent: "audio", confidence: 0.95, audio, reasoning: `voice notes: ${audio}` };
 
   // "Do you mean Pasadena?" / "Would you like to see those sales?" answered with yes or no.
   const pendingConfirmation = session.discourse.pendingConfirmation;
@@ -128,6 +134,12 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       };
     }
     return { ...base, intent: "smalltalk", confirmation: "no", confidence: 0.95, reasoning: "declined the offer" };
+  }
+
+  // A bare yes or no right after the audio offer answers it, unless a real question is open.
+  if (session.discourse.audioOffered && !pendingConfirmation && !session.discourse.pendingQuestion) {
+    if (AUDIO_YES.test(text)) return { ...base, intent: "audio", confidence: 0.9, audio: "on", reasoning: "accepted the audio offer" };
+    if (AUDIO_NO.test(text)) return { ...base, intent: "audio", confidence: 0.9, audio: "off", reasoning: "declined the audio offer" };
   }
 
   if (CONTINUE_PATTERN.test(text)) return { ...base, intent: "continue", confidence: 0.95, reasoning: "continuation word" };

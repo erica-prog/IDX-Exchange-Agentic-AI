@@ -15,6 +15,7 @@ export type Intent =
   | "reference" // "#2", "the second one", "the Topanga one"
   | "refine" // "cheaper", "with a pool", "what about Glendale"
   | "explain" // "why?", "what is that based on?"
+  | "audio" // "audio on", "audio off", "read that to me": voice notes beside the written reply
   | "knowledge" // "what does DOM mean?", "which column holds the HOA fee?", "how do you compute the trend?" (ADR-0008)
   | "undo" // "never mind the pool", "go back"
   | "negotiate" // "can I offer less than asking?"
@@ -124,6 +125,8 @@ export interface Interpretation {
   soldListings?: boolean;
   /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
   feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
+  /** The user's choice about voice notes ("audio on", "audio off", "read that to me", "is audio on?"). */
+  audio?: "on" | "off" | "once" | "status";
   /** A definitional question (ADR-0008): the term asked about, or none when "what does that mean?" found nothing in focus. */
   knowledge?: KnowledgeAsk;
   reasoning: string;

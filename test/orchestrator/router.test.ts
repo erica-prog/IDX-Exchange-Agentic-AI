@@ -361,6 +361,16 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-17S", text: "and now?", ctx: MARKET, intent: "market", check: (i) => assert.deepEqual(i.market?.scope.cities, ["Pasadena"]) },
   { id: "IDX-RTR-17T", text: "the current numbers?", ctx: MARKET, intent: "market" },
   { id: "IDX-RTR-17U", text: "and now?", ctx: LISTINGS, intent: "unknown" },
+  // voice notes are the user's choice (plan D33): explicit commands anywhere, a bare yes or no only right after the offer
+  { id: "IDX-RTR-180", text: "audio on", intent: "audio", check: (i) => assert.equal(i.audio, "on") },
+  { id: "IDX-RTR-181", text: "turn off the voice notes please", ctx: LISTINGS, intent: "audio", check: (i) => assert.equal(i.audio, "off") },
+  { id: "IDX-RTR-182", text: "text only", ctx: MARKET, intent: "audio", check: (i) => assert.equal(i.audio, "off") },
+  { id: "IDX-RTR-183", text: "read that to me", ctx: MARKET, intent: "audio", check: (i) => assert.equal(i.audio, "once") },
+  { id: "IDX-RTR-184", text: "is audio on?", intent: "audio", check: (i) => assert.equal(i.audio, "status") },
+  { id: "IDX-RTR-185", text: "I can't read", intent: "audio", check: (i) => assert.equal(i.audio, "on") },
+  { id: "IDX-RTR-186", text: "yes", intent: "unknown", check: (i) => assert.equal(i.audio, undefined) },
+  { id: "IDX-RTR-187", text: "homes in Irvine with a sound system", intent: "search", check: (i) => assert.equal(i.audio, undefined) },
+  { id: "IDX-RTR-188", text: "read more about the Pasadena market", intent: "market", check: (i) => assert.equal(i.audio, undefined) },
 ];
 
 describe("router rules: back to homes for sale", () => {
