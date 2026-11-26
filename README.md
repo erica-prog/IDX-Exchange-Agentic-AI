@@ -374,6 +374,3 @@ eval/             golden sets for the evaluations
 test/, python/tests/   tests that mirror the source
 assets/screenshots/    the images in this README
 ```
-
-Design notes, decision records, and the test catalogues are kept in a local `docs/` folder that is not committed.
-`CLAUDE.md` and `.claude/` describe how the project is developed with Claude Code.
