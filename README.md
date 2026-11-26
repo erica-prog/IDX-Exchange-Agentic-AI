@@ -6,6 +6,11 @@ estate terms. Every answer says where its numbers came from.
 
 ![Searching for homes in the web chat](assets/screenshots/02-search-results.png)
 
+> **Access is by invitation.** The hosted web chat at **https://chat.idxagentteamchat.com** is limited to
+> invited team members. Each person gets their own username and password from the site administrator; there is no
+> public sign-up. To request access, or to reset a password, contact the administrator.
+> (Administrators: see "Everyday tasks" in [deploy/README.md](deploy/README.md) to add a person or change a password.)
+
 This README has two parts:
 
 - **[For real estate users](#for-real-estate-users)**: what you can ask, how to read an answer, and a guided tour
