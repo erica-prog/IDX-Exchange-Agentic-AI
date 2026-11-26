@@ -16,8 +16,21 @@ users="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../deploy" && pwd)/users.caddy"
 touch "$users"
 chmod 600 "$users"
 
-# caddy hash-password prompts for the password itself when no --plaintext is given.
-hash="$(docker run --rm -it caddy:2.10-alpine caddy hash-password | tr -d '\r' | tail -n 1)"
+# Ask here, where the prompts show, and hand the password to Caddy on its standard input: never on a command line,
+# never in a file. (Caddy's own prompt is invisible inside $( ), which made the script look stuck.)
+read -r -s -p "Password for ${name} (nothing shows as you type): " password
+printf '\n'
+read -r -s -p "Same password again: " again
+printf '\n'
+if [[ -z "$password" || "$password" != "$again" ]]; then
+  unset password again
+  printf 'The passwords were empty or did not match; nothing was changed.\n' >&2
+  exit 1
+fi
+unset again
+printf 'Hashing (a few seconds)...\n'
+hash="$(printf '%s\n' "$password" | docker run --rm -i caddy:2.10-alpine caddy hash-password | tr -d '\r' | tail -n 1)"
+unset password
 if [[ ! "$hash" =~ ^\$2[aby]\$ ]]; then
   printf 'No password hash came back; nothing was changed.\n' >&2
   exit 1

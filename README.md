@@ -246,6 +246,52 @@ whether the index is current.
 The OpenClaw skill is `skills/idx-assistant/` (`SKILL.md` and `scripts/run.sh`). Register it with your OpenClaw
 gateway and link a WhatsApp account there. Each message runs `run.sh`, which calls `src/app/cli.ts`.
 
+### Voice notes with ElevenLabs (text to speech)
+
+On WhatsApp the assistant can answer with a voice note as well as text, and it can understand voice notes people
+send. The OpenClaw gateway does both through ElevenLabs:
+
+- **Text to speech:** model `eleven_multilingual_v2`.
+- **Speech to text:** model `scribe_v2`. The gateway shows the person what it heard before the answer arrives.
+
+**How it works.** IDX writes the spoken script itself. It doesn't ask a model to summarize the reply. The script goes
+in a `[[tts:text]] … [[/tts:text]]` block at the end of the reply (`src/channels/whatsapp/voice.ts`). The gateway
+runs in `tagged` mode, which means:
+
+- The block is removed from the visible message, and only the block is spoken.
+- A reply without a block gets no audio.
+- The written reply is always sent in full.
+
+Each person chooses once in the chat, by replying `audio on` or `audio off`.
+
+**Set it up:**
+
+1. Create an ElevenLabs account and an API key. The Starter plan includes 30,000 credits a month.
+2. Make `ELEVENLABS_API_KEY` available to the OpenClaw gateway's environment. Keep the key out of this repository
+   and out of the patch file.
+3. Check, then apply, the voice settings, and restart the gateway:
+
+   ```sh
+   openclaw config patch --file scripts/openclaw/voice.patch.json5 --dry-run
+   openclaw config patch --file scripts/openclaw/voice.patch.json5
+   openclaw gateway restart
+   ```
+
+4. Confirm the gateway sees the key. The output of `openclaw models status` should include an `elevenlabs` line.
+5. Test it on WhatsApp: send `audio on`, then ask a question. The answer arrives as text followed by a voice note.
+
+**Control it:**
+
+| To | Do this |
+| --- | --- |
+| Limit how long a spoken reply can be | Set `IDX_SPOKEN_MAX` (600 characters by default). Synthesis uses credits per character, so a shorter limit makes the monthly credits last longer. |
+| Turn voice off for everyone | Set `IDX_VOICE=off`. This removes both the audio offer and the spoken block. The web chat always runs with voice off. |
+| Remove the gateway settings | `openclaw config patch --file scripts/openclaw/voice.revert.patch.json5`, then restart the gateway. |
+
+`npm run voice:check` checks the spoken scripts without calling ElevenLabs. It runs every agent's real reply against
+the live database and checks each spoken script: its length, that it has no markup or links, and that every figure
+it says also appears in the written reply. It needs MySQL, the Python venv, and the OpenAI key.
+
 ### Email
 
 Selected listings and market reports are sent through Gmail with `nodemailer`. Set `EMAIL_USER` and
@@ -262,7 +308,7 @@ Settings are read from `.env` at the repository root. The names are below; the v
 | `OPENAI_API_KEY` | Embeddings, and the optional chat model |
 | `IDX_LLM` | `off` (rules only), `fallback` (model only when the rules are unsure), or `on` (also rewrites replies, with every number checked) |
 | `IDX_CHAT_MODEL` | The chat model (default `gpt-4o-mini`) |
-| `IDX_VOICE`, `IDX_SPOKEN_MAX` | WhatsApp voice notes (on by default) and their maximum length |
+| `IDX_VOICE`, `IDX_SPOKEN_MAX` | WhatsApp voice notes (on by default) and their maximum length. The ElevenLabs key itself, `ELEVENLABS_API_KEY`, belongs to the OpenClaw gateway, not to this file; see [Voice notes with ElevenLabs](#voice-notes-with-elevenlabs-text-to-speech) |
 | `IDX_RECOMMEND_PROFILE` | The recommendation weighting (`baseline` by default) |
 | `IDX_SESSION_DIR`, `IDX_TURN_LOG`, `IDX_PYTHON` | Where sessions and the turn log go (`IDX_TURN_LOG=off` disables the log), and which Python to run |
 | `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_ALLOWED_RECIPIENTS`, `EMAIL_DAILY_TOTAL` | Email sending, its allowed recipients, and the daily cap |
