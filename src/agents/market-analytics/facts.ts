@@ -1,12 +1,38 @@
 // The facts record every market reply is rendered from. Numbers are computed
 // here; the template renderer and the optional LLM narrator only read them.
 
-import type { MarketAggregateRow, MarketStats, MarketWindow, SoldComp } from "../../data/sold.js";
+import type { ListingSample, MarketAggregateRow, MarketStats, MarketWindow, SoldComp } from "../../data/sold.js";
 import type { MarketQuestion } from "../../nlu/interpretation.js";
 import { METRICS, type MetricId } from "./metrics.js";
 import { monthLabel, summarizeTrend, type PriceTrend, type TrendMonth, type TrendReading } from "./trend.js";
 
-export type MarketVerdict = "seller" | "balanced" | "buyer";
+/**
+ * D59: a label only when the closed-sale signals agree. "seller" or "buyer" needs three signals one way and
+ * none the other; "leans_*" is one or two signals one way with the rest in the middle; "mixed" is signals
+ * pointing both ways; "balanced" is every signal in its middle band.
+ */
+export type MarketVerdict = "seller" | "leans_seller" | "balanced" | "leans_buyer" | "buyer" | "mixed";
+
+export type SignalLean = "seller" | "middle" | "buyer";
+export type SignalId = "sale_to_list" | "median_dom" | "over_asking" | "price_cut";
+
+export interface MarketSignal {
+  id: SignalId;
+  value: number;
+  lean: SignalLean;
+}
+
+/**
+ * The bands each closed-sale signal is read against (D59). Chosen from the spread across the 40 cities with
+ * the most sales (Mar-Aug 2026): the middle band holds most cities, the ends hold the clear cases (San Jose,
+ * Oakland at the seller end; Palm Desert, Indio at the buyer end).
+ */
+export const SIGNAL_BANDS: Record<SignalId, { seller: (v: number) => boolean; buyer: (v: number) => boolean; rule: string }> = {
+  sale_to_list: { seller: (v) => v >= 100.5, buyer: (v) => v < 98.5, rule: "sale-to-list at least 100.5% leans to sellers, under 98.5% to buyers" },
+  median_dom: { seller: (v) => v <= 14, buyer: (v) => v >= 40, rule: "a median of 14 days or fewer to contract leans to sellers, 40 or more to buyers" },
+  over_asking: { seller: (v) => v >= 45, buyer: (v) => v < 20, rule: "45% or more of sales above asking leans to sellers, under 20% to buyers" },
+  price_cut: { seller: (v) => v < 20, buyer: (v) => v >= 35, rule: "fewer than 20% of sales with a price cut leans to sellers, 35% or more to buyers" },
+};
 
 /** Recent complete months against the ones before them, for "cheaper?" and the brief verdict. */
 export interface Momentum {
@@ -26,12 +52,23 @@ export interface CityFacts {
   first: string | null;
   last: string | null;
   monthsCovered: number;
-  metrics: Partial<Record<MetricId, number | null>> & { p25?: number | null; p75?: number | null; min?: number | null; max?: number | null };
+  metrics: Partial<Record<MetricId, number | null>> & {
+      p25?: number | null;
+      p75?: number | null;
+      min?: number | null;
+      max?: number | null;
+      /** D59-D61: share of sales with a price cut, share under contract within 14 days, median days on market. */
+      price_cut_share?: number | null;
+      quick_sale_share?: number | null;
+      median_dom?: number | null;
+    };
   trend: TrendReading | null;
   months: TrendMonth[];
   momentum?: Momentum | null;
   /** Share of all sales this slice accounted for, prior vs recent months (percent). */
   share?: { prior: number; recent: number };
+  /** The closed-sale signals behind the verdict, in a fixed order (D59). */
+  signals?: MarketSignal[];
   verdict: MarketVerdict | null;
   flags: string[];
 }
@@ -66,8 +103,12 @@ export interface MarketFacts {
   ranking?: { by: MetricId; order: "asc" | "desc"; minSales: number; rows: RankingRow[] };
   priceCheck?: PriceCheckFacts;
   comps?: SoldComp[];
+  /** D63: the comparables for one home, with the rules used and how each sale differs from it. */
+  compSet?: { label: string; criteria: string; differences: string[]; enough: boolean; dataThrough?: string; nearest?: boolean };
   /** All types together, for a by-type comparison. */
   combined?: CityFacts;
+  /** The active-listing feed, for saying why supply can't be measured (D60). */
+  listingSample?: ListingSample | null;
   flags: string[];
 }
 
@@ -122,12 +163,39 @@ export function momentumFrom(rows: MarketAggregateRow[], dataThrough?: string): 
 
 export const LOW_VOLUME_SALES = 10;
 
-export function verdictFor(row: Pick<MarketAggregateRow, "listToClosePct" | "avgDaysOnMarket" | "soldCount">): MarketVerdict | null {
-  const ratio = row.listToClosePct;
-  const dom = row.avgDaysOnMarket;
-  if (ratio == null || dom == null || row.soldCount < LOW_VOLUME_SALES) return null;
-  if (ratio >= 101 || (ratio >= 100 && dom < 20)) return "seller";
-  if (ratio < 98 || dom > 45) return "buyer";
+export interface SignalInput {
+  soldCount: number;
+  listToClosePct: number | null;
+  medianDaysOnMarket?: number | null;
+  overAskingPct?: number | null;
+  priceCutPct?: number | null;
+}
+
+/** Each available closed-sale signal with the way it leans; fewer than 10 sales gives none. */
+export function marketSignals(row: SignalInput): MarketSignal[] {
+  if (row.soldCount < LOW_VOLUME_SALES) return [];
+  const values: Array<[SignalId, number | null | undefined]> = [
+    ["sale_to_list", row.listToClosePct],
+    ["median_dom", row.medianDaysOnMarket],
+    ["over_asking", row.overAskingPct],
+    ["price_cut", row.priceCutPct],
+  ];
+  return values.flatMap(([id, value]) => {
+    if (value == null || !Number.isFinite(value)) return [];
+    const band = SIGNAL_BANDS[id];
+    return [{ id, value, lean: band.seller(value) ? "seller" : band.buyer(value) ? "buyer" : "middle" } as MarketSignal];
+  });
+}
+
+/** D59: the label the signals support, or null with fewer than three signals (or fewer than 10 sales). */
+export function verdictFor(row: SignalInput): MarketVerdict | null {
+  const signals = marketSignals(row);
+  if (signals.length < 3) return null;
+  const sellers = signals.filter((s) => s.lean === "seller").length;
+  const buyers = signals.filter((s) => s.lean === "buyer").length;
+  if (sellers && buyers) return "mixed";
+  if (sellers) return sellers >= 3 ? "seller" : "leans_seller";
+  if (buyers) return buyers >= 3 ? "buyer" : "leans_buyer";
   return "balanced";
 }
 
@@ -163,8 +231,10 @@ export function cityFactsFrom(stats: MarketStats, trend: PriceTrend | null, mont
       dom: stats.avgDaysOnMarket,
       sale_to_list: stats.listToClosePct,
       over_asking_share: stats.overAskingPct,
+      price_cut_share: stats.priceCutPct ?? null,
+      quick_sale_share: stats.quickSalePct ?? null,
+      median_dom: stats.medianDaysOnMarket ?? null,
       sold_count: stats.soldCount,
-      inventory: stats.activeListings,
       trend: reading ? Number(reading.changePct.toFixed(1)) : null,
       p25: stats.quantiles.p25,
       p75: stats.quantiles.p75,
@@ -174,8 +244,19 @@ export function cityFactsFrom(stats: MarketStats, trend: PriceTrend | null, mont
     trend: reading,
     months,
     momentum,
-    verdict: verdictFor(stats),
+    signals: marketSignals(signalInput(stats)),
+    verdict: verdictFor(signalInput(stats)),
     flags,
+  };
+}
+
+function signalInput(stats: MarketStats): SignalInput {
+  return {
+    soldCount: stats.soldCount,
+    listToClosePct: stats.listToClosePct,
+    medianDaysOnMarket: stats.medianDaysOnMarket ?? null,
+    overAskingPct: stats.overAskingPct,
+    priceCutPct: stats.priceCutPct ?? null,
   };
 }
 

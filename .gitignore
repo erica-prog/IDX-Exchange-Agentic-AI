@@ -5,6 +5,7 @@ node_modules/
 .sessions/
 data/embeddings/
 data/logs/
+data/email-preview/
 dist/
 docs/
 coverage/
@@ -15,3 +16,7 @@ document/
 docs/
 knowledge/raw/
 knowledge/text/
+# Team deployment (deploy/README.md): settings, sign-ins and the data copy stay on the machines that use them.
+deploy/*.env
+deploy/users.caddy
+deploy/seed/

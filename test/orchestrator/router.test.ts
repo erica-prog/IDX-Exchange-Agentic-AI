@@ -48,7 +48,8 @@ const fixtures: Fixture[] = [
   { id: "IDX-RTR-004", text: "help", intent: "help" },
   { id: "IDX-RTR-005", text: "what can you do?", intent: "help" },
   { id: "IDX-RTR-006", text: "hi", intent: "smalltalk" },
-  { id: "IDX-RTR-007", text: "thanks!", intent: "smalltalk" },
+  // "thanks" gets the closing message since ADR-0009 (D44); it used to get the welcome text.
+  { id: "IDX-RTR-007", text: "thanks!", intent: "close", check: (i) => assert.equal(i.close, "soft") },
   { id: "IDX-RTR-008", text: "ok cool", intent: "smalltalk" },
   // continue
   { id: "IDX-RTR-010", text: "more", ctx: LISTINGS, intent: "continue" },
@@ -167,9 +168,12 @@ describe("router rules", () => {
 
   test("rule confidence is high for anchored commands and low for guesses", async () => {
     const command = await classifyByRules("reset", { session: sessionWith(), knownCities: KNOWN_CITIES });
-    const guess = await classifyByRules("what's the weather tomorrow", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    const guess = await classifyByRules("tell me a joke", { session: sessionWith(), knownCities: KNOWN_CITIES });
     assert.ok(command.confidence >= 0.9);
     assert.ok(guess.confidence < 0.6);
+    // The weather is recognized for what it is (critique of 2026-11-22), so it no longer needs the model.
+    const weather = await classifyByRules("what's the weather tomorrow", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.deepEqual([weather.intent, weather.outOfScope], ["unknown", "weather"]);
   });
 });
 
@@ -371,6 +375,22 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-186", text: "yes", intent: "unknown", check: (i) => assert.equal(i.audio, undefined) },
   { id: "IDX-RTR-187", text: "homes in Irvine with a sound system", intent: "search", check: (i) => assert.equal(i.audio, undefined) },
   { id: "IDX-RTR-188", text: "read more about the Pasadena market", intent: "market", check: (i) => assert.equal(i.audio, undefined) },
+  // email (ADR-0009): a request anywhere; goodbyes close; an agent's email address is not a request
+  { id: "IDX-RTR-190", text: "can you email me a summary of this?", ctx: MARKET, intent: "email", check: (i) => assert.deepEqual(i.email, { action: "unsupported" }) },
+  { id: "IDX-RTR-191", text: "send this conversation to my email", intent: "email", check: (i) => assert.equal(i.email?.action, "unsupported") },
+  { id: "IDX-RTR-192", text: "email me a market report for Pasadena", intent: "email", check: (i) => assert.deepEqual(i.email, { action: "request", kind: "report", city: "Pasadena" }) },
+  { id: "IDX-RTR-193", text: "email me a report", ctx: MARKET, intent: "email", check: (i) => assert.deepEqual([i.email?.kind, i.email?.city], ["report", "Pasadena"]) },
+  { id: "IDX-RTR-194", text: "email me a summary at pat@example.com and include #1 and #3", ctx: LISTINGS, intent: "email", check: (i) => { assert.equal(i.email?.action, "unsupported"); assert.ok(!i.resolvedText.includes("pat@example.com")); } },
+  { id: "IDX-RTR-195", text: "bye", ctx: MARKET, intent: "close", check: (i) => assert.equal(i.close, "hard") },
+  { id: "IDX-RTR-196", text: "no, that's all thanks", intent: "close", check: (i) => assert.equal(i.close, "hard") },
+  { id: "IDX-RTR-197", text: "ok thank you", ctx: LISTINGS, intent: "close", check: (i) => assert.equal(i.close, "soft") },
+  { id: "IDX-RTR-198", text: "pat@example.com", intent: "unknown", check: (i) => assert.equal(i.email, undefined) },
+  // With no draft waiting, "send" is not an approval of anything.
+  { id: "IDX-RTR-199", text: "send", ctx: LISTINGS, intent: "search", check: (i) => assert.equal(i.email, undefined) },
+  // Someone else emailing, or a document the assistant does not hold, is not a request for a summary.
+  { id: "IDX-RTR-200", text: "can the agent email me the disclosures?", ctx: LISTINGS, intent: "unknown", check: (i) => assert.equal(i.email, undefined) },
+  { id: "IDX-RTR-201", text: "no homes with a pool", ctx: LISTINGS, intent: "refine", check: (i) => assert.equal(i.email, undefined) },
+  { id: "IDX-RTR-202", text: "don't email me a summary", intent: "email", check: (i) => assert.equal(i.email?.action, "cancel") },
 ];
 
 describe("router rules: back to homes for sale", () => {
@@ -383,3 +403,171 @@ describe("router rules: back to homes for sale", () => {
   }
 });
 
+
+// --- Market report by email: wider phrasing (D74-D79) --------------------------------------------------------
+// Each phrasing is checked fresh and with Pasadena's market on screen. A report request names its city, or takes
+// the city on screen, or asks; a bare "this" follows what is on screen; nothing else turns into an email.
+
+type EmailExpect = { kind: "report"; city?: string; address?: string } | { kind: "listing" } | { action: "unsupported" | "clarify" } | { not: Intent };
+
+interface EmailPhrase {
+  id: string;
+  text: string;
+  fresh: EmailExpect;
+  market: EmailExpect;
+}
+
+const report = (city?: string, address?: string): EmailExpect => ({ kind: "report", ...(city ? { city } : {}), ...(address ? { address } : {}) });
+const onScreen = report("Pasadena");
+
+const emailPhrases: EmailPhrase[] = [
+  { id: "IDX-RTR-203", text: "email me the Pasadena market report", fresh: report("Pasadena"), market: onScreen },
+  { id: "IDX-RTR-204", text: "email me this", fresh: { action: "clarify" }, market: onScreen },
+  { id: "IDX-RTR-205", text: "email it to me", fresh: { action: "clarify" }, market: onScreen },
+  { id: "IDX-RTR-206", text: "can you email that?", fresh: { action: "clarify" }, market: onScreen },
+  { id: "IDX-RTR-207", text: "send this report to my email", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-208", text: "send me the market analysis by email", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-209", text: "email me the stats", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-210", text: "email me the numbers for San Diego", fresh: report("San Diego"), market: report("San Diego") },
+  { id: "IDX-RTR-211", text: "can I get the Pasadena market snapshot by email", fresh: report("Pasadena"), market: onScreen },
+  { id: "IDX-RTR-212", text: "I'd like a market overview of Irvine emailed to me", fresh: report("Irvine"), market: report("Irvine") },
+  { id: "IDX-RTR-213", text: "send me an email with the market breakdown", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-214", text: "share the market data via email", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-215", text: "email me the full analysis", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-216", text: "email me a report on San Diego home prices", fresh: report("San Diego"), market: report("San Diego") },
+  { id: "IDX-RTR-217", text: "mail me the report", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-218", text: "send the report to pat@example.com", fresh: report(undefined, "pat@example.com"), market: report("Pasadena", "pat@example.com") },
+  { id: "IDX-RTR-219", text: "forward this to my inbox", fresh: { action: "clarify" }, market: onScreen },
+  { id: "IDX-RTR-220", text: "shoot me an email with the stats", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-221", text: "I want this report emailed to me", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-222", text: "a market report by email please", fresh: report(), market: onScreen },
+  { id: "IDX-RTR-223", text: "email me how the market is doing in Pasadena", fresh: report("Pasadena"), market: onScreen },
+  { id: "IDX-RTR-224", text: "can you send the Pasadena numbers to my email", fresh: report("Pasadena"), market: onScreen },
+  { id: "IDX-RTR-225", text: "email me the Pasadena market summary", fresh: report("Pasadena"), market: onScreen },
+  // Not a report by email: these keep what they meant before.
+  { id: "IDX-RTR-226", text: "what's the market report for Pasadena", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-227", text: "show me the full analysis for Pasadena", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-228", text: "is the data current?", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-229", text: "send me more homes", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-230", text: "share some insights on Irvine", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-231", text: "can the agent email me the disclosures?", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-232", text: "drop the price filter", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-233", text: "what does the report say about days on market", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-234", text: "I need homes with good data on schools sent over", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-235", text: "export", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-236", text: "send me a copy of the disclosure", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-237", text: "how is the snapshot computed", fresh: { not: "email" }, market: { not: "email" } },
+  { id: "IDX-RTR-238", text: "my email is pat@example.com", fresh: { not: "email" }, market: { not: "email" } },
+  // The removed summary keeps its reply, even with a market on screen (D75).
+  { id: "IDX-RTR-239", text: "email me a summary of this conversation", fresh: { action: "unsupported" }, market: { action: "unsupported" } },
+  { id: "IDX-RTR-240", text: "email me a summary", fresh: { action: "unsupported" }, market: { action: "unsupported" } },
+];
+
+function expectEmail(interp: Interpretation, want: EmailExpect, where: string): void {
+  const got = `${interp.intent} ${JSON.stringify(interp.email ?? null)} (${interp.reasoning})`;
+  if ("not" in want) return assert.notEqual(interp.intent, want.not, `${where}: ${got}`);
+  assert.equal(interp.intent, "email", `${where}: ${got}`);
+  if ("action" in want) return assert.equal(interp.email?.action, want.action, `${where}: ${got}`);
+  assert.equal(interp.email?.action, "request", `${where}: ${got}`);
+  assert.equal(interp.email?.kind, want.kind, `${where}: ${got}`);
+  if (want.kind === "report") {
+    assert.equal(interp.email?.city, want.city, `${where}: city ${got}`);
+    assert.equal(interp.email?.address, want.address, `${where}: address ${got}`);
+  }
+}
+
+describe("router rules: market report by email, wider phrasing (D74-D79)", () => {
+  for (const p of emailPhrases) {
+    test(`${p.id} "${p.text}"`, async () => {
+      expectEmail(await classifyByRules(p.text, { session: sessionWith(), knownCities: KNOWN_CITIES }), p.fresh, "fresh");
+      expectEmail(await classifyByRules(p.text, { session: sessionWith(MARKET), knownCities: KNOWN_CITIES }), p.market, "Pasadena market on screen");
+    });
+  }
+
+  test("IDX-RTR-241 a bare 'email me this' follows what is on screen: a home open or a list gives the listing email", async () => {
+    const opened = sessionWith(LISTINGS);
+    opened.discourse.lastReferencedId = "b";
+    expectEmail(await classifyByRules("email me this", { session: opened, knownCities: KNOWN_CITIES }), { kind: "listing" }, "home open");
+    expectEmail(await classifyByRules("can you email that?", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES }), { kind: "listing" }, "list shown");
+    // A report word still means the report, with the list's city.
+    expectEmail(await classifyByRules("email me the stats", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES }), { kind: "report" }, "list shown, stats");
+  });
+});
+
+// Review of D74-D79: lines that mention email but are not asking for one stay what they are.
+describe("router rules: email mentioned, not asked for (review of D74-D79)", () => {
+  const notEmail: Array<[string, string, Intent | null]> = [
+    ["IDX-RTR-242", "Show me 3 bed homes in Irvine under 900k and email me when something new comes up", "unknown"],
+    ["IDX-RTR-243", "Email me when a new home hits the market", "unknown"],
+    ["IDX-RTR-244", "Can I email them?", null],
+    ["IDX-RTR-245", "Can I email this agent?", null],
+    ["IDX-RTR-246", "The seller mailed me the disclosures, is 123 Main fair for Irvine?", null],
+    ["IDX-RTR-247", "The agent told me by email the price dropped, is that a good deal?", null],
+    ["IDX-RTR-248", "I'd rather talk by email", null],
+    ["IDX-RTR-249", "email me the HOA documents", null],
+    ["IDX-RTR-250", "email me the price history", null],
+    ["IDX-RTR-251", "email me the tax records", null],
+  ];
+  for (const [id, text, intent] of notEmail) {
+    test(`${id} "${text}" is not an email request`, async () => {
+      for (const ctx of [undefined, LISTINGS, MARKET]) {
+        const i = await classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+        assert.notEqual(i.intent, "email", `${i.intent} ${JSON.stringify(i.email)} (${i.reasoning})`);
+        if (intent) assert.equal(i.intent, intent);
+      }
+    });
+  }
+
+  test("IDX-RTR-252 alerts on new listings are answered as not available, not as a report", async () => {
+    const i = await classifyByRules("Email me when a new home hits the market", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(i.outOfScope, "alerts");
+    const j = await classifyByRules("can you set up email alerts for Irvine?", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(j.outOfScope, "alerts");
+  });
+
+  test("IDX-RTR-253 a report word outweighs a listing word: 'the home price analysis' is the market report", async () => {
+    const i = await classifyByRules("Email me the home price analysis", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES });
+    assert.deepEqual([i.intent, i.email?.kind], ["email", "report"]);
+    const homes = await classifyByRules("Send those homes to my email, the market moves fast", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES });
+    assert.deepEqual([homes.intent, homes.email?.kind], ["email", "listing"], "homes named and no strong report word: the listings");
+  });
+
+  test("IDX-RTR-254 a school district or place phrase is not read as a city for the report", async () => {
+    const i = await classifyByRules("email me the report for homes in Walnut Valley Unified", { session: sessionWith(), knownCities: [...KNOWN_CITIES, "Walnut"] });
+    assert.equal(i.email?.kind, "report");
+    assert.equal(i.email?.city, undefined, "asked, not guessed");
+  });
+});
+
+// D80: a term the reference material explains is a definition question in any phrasing and on any screen.
+describe("router rules: definition questions by named term (D80)", () => {
+  const contexts: Array<[string, Ctx | undefined]> = [["fresh", undefined], ["market on screen", MARKET], ["after a listing search", LISTINGS]];
+  const definitions: Array<[string, string, string]> = [
+    ["IDX-RTR-255", "What does days on market mean?", "days on market"],
+    ["IDX-RTR-256", "What is List Price vs. Close Price?", "List Price vs. Close Price"],
+    ["IDX-RTR-257", "What are the property types?", "property types"],
+    ["IDX-RTR-258", "What is the The Transaction Lifecycle?", "Transaction Lifecycle"],
+  ];
+  for (const [id, text, subject] of definitions) {
+    test(`${id} "${text}" is a definition, not data`, async () => {
+      for (const [where, ctx] of contexts) {
+        const i = await classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+        assert.ok(i.intent === "knowledge" || (i.intent === "mixed" && i.secondary === "knowledge"), `${where}: ${i.intent} (${i.reasoning})`);
+        assert.ok(i.knowledge?.query.toLowerCase().includes(subject.toLowerCase()), `${where}: query ${i.knowledge?.query}`);
+        assert.doesNotMatch(i.knowledge?.query ?? "", /\bthe the\b/i, "a repeated word is read once");
+      }
+    });
+  }
+  test("IDX-RTR-260 review of D80: data phrases named in the reference material stay requests for homes or figures", async () => {
+    for (const text of ["what are the active listings", "what are the new listings", "what are the pending sales", "what is the asking price", "what is the square footage", "what is the price range", "what is the median price"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+    }
+  });
+  test("IDX-RTR-259 'the' before a data question still means data: the median price, the trend, and the condos stay market or search", async () => {
+    for (const text of ["what is the median price in Pasadena", "what is the trend in Pasadena", "what are the condos in Irvine", "what's the market like in San Diego"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+    }
+  });
+});

@@ -1,0 +1,39 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-chat",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "web:server"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "email-preview",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8791",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "data/email-preview"
+      ],
+      "port": 8791
+    },
+    {
+      "name": "web-chat-check",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "IDX_WEB_PORT=8792",
+        "npm",
+        "run",
+        "web:server"
+      ],
+      "port": 8792
+    }
+  ]
+}

@@ -120,6 +120,8 @@ function harness(): Harness {
       ranking: async () => [],
       comps: async (city: string, _w: unknown, o: { limit: number }): Promise<SoldComp[]> =>
         Array.from({ length: Math.min(o.limit, 5) }, (_, i) => ({ listingKey: 7001 + i, address: `${7001 + i} Comp Road`, city, closeDate: "2026-08-10", closePrice: 2_000_000, listPrice: 1_990_000, livingArea: 1_800, beds: 3, baths: 2, daysOnMarket: 12, pricePerSqft: 1_111 })),
+      qualifiedComps: async (subject: { city: string }, _w: unknown, _r: unknown, limit = 5): Promise<SoldComp[]> =>
+        Array.from({ length: Math.min(limit, 5) }, (_, i) => ({ listingKey: 7001 + i, address: `${7001 + i} Comp Road`, city: subject.city, closeDate: "2026-08-10", closePrice: 2_000_000, listPrice: 1_990_000, livingArea: 1_800, beds: 3, baths: 2, daysOnMarket: 12, pricePerSqft: 1_111 })),
       knownCities: async () => CITIES,
     },
   });
@@ -172,12 +174,12 @@ describe("sold homes: the Pasadena pivot and sold searches", () => {
     const list = await orchestrate("u", "homes that sold in Pasadena", h);
     for (const name of AGENT_NAMES) assert.ok(!list.reply.includes(name), `${name} in the list`);
     const turn = await orchestrate("u", "#2", h);
-    assert.match(turn.reply, /^#2 \*9002 Sold Street, Pasadena\* \(sold, not for sale\)/);
-    assert.match(turn.reply, /\*Sale:\* Sold Aug 12, 2026 for \$800,000, 102\.6% of the \$780,000 final list price\. Originally listed at \$800,000\. Listed Jul 1, 2026, in contract Jul 15, 2026\./);
-    assert.match(turn.reply, /Pool: no\. View: not reported\. Fireplace: yes\./);
+    assert.match(turn.reply, /^\*\*#2 9002 Sold Street, Pasadena\*\* \(sold, not for sale\)/);
+    assert.match(turn.reply, /\* \*\*Sale:\*\* Sold Aug 12, 2026 for \$800,000, 102\.6% of the \$780,000 final list price\. Originally listed at \$800,000\. Listed Jul 1, 2026, in contract Jul 15, 2026\./);
+    assert.match(turn.reply, /\*\*Pool:\*\* no\. \*\*View:\*\* not reported\. \*\*Fireplace:\*\* yes\./);
     assert.ok(!turn.reply.includes("Basement"), "unreported rare flags are omitted");
-    assert.match(turn.reply, /Map: https:\/\/www\.google\.com\/maps\?q=34\.100000,-118\.100000/);
-    assert.match(turn.reply, /\*Representation:\* Listed by Agent Example \(Listing Office Inc\)\. Buyer represented by Buyer Person \(Buyer Office LLC\)\./);
+    assert.match(turn.reply, /\* \*\*Map:\*\* \[View on Google Maps\]\(https:\/\/www\.google\.com\/maps\?q=34\.100000,-118\.100000\)/);
+    assert.match(turn.reply, /\* \*\*Representation:\*\* Listed by Agent Example \(Listing Office Inc\)\. Buyer represented by Buyer Person \(Buyer Office LLC\)\./);
     // Sale 9002 closed after active listing 9002 went on the market (Mar 1): it is this listing's own closing, and the feed predates it.
     assert.match(turn.reply, /Still in the listing feed at \$1,200,000 asking, but the feed \(Apr 28, 2026\) predates this sale; it may no longer be available\./);
     assert.ok(!turn.reply.includes("Listed again"));
@@ -217,7 +219,7 @@ describe("sold homes: the Pasadena pivot and sold searches", () => {
     assert.match(comps.reply, /#2 2026-08-10: 7002 Comp Road/);
     assert.deepEqual(comps.session.discourse.focus?.itemIds.slice(0, 2), ["sold:7001", "sold:7002"]);
     const turn = await orchestrate("u", "#2", h);
-    assert.match(turn.reply, /^#2 \*7002 Sold Street, La Jolla\* \(sold, not for sale\)/);
+    assert.match(turn.reply, /^\*\*#2 7002 Sold Street, La Jolla\*\* \(sold, not for sale\)/);
   });
 
   test("IDX-SOLD-015 an active listing that sold before says when and for how much, on the card and in its details", async () => {
@@ -225,7 +227,7 @@ describe("sold homes: the Pasadena pivot and sold searches", () => {
     const list = await orchestrate("u", "3 bed homes in Irvine under 1.5m", h);
     // 101 sold before it went on the market (an earlier sale); 102's sale closed after its on-market date (its own closing).
     assert.match(list.reply, /MLS# MLS101\nLast sold Nov 2, 2025 for \$1,650,000 \(sale price\), before this listing\./);
-    assert.match(list.reply, /MLS# MLS102\nRecorded as closed Jun 30, 2026 for \$880,000 \(sale price\); the listing feed \(Apr 28, 2026\) predates that sale, so it may no longer be available\./);
+    assert.match(list.reply, /MLS# MLS102\nSold Jun 30, 2026 for \$880,000 \(sale price\), after this listing went on the market\. The listing is historical: its asking price is an old one, and I can't confirm a newer listing\./);
     const opened = await orchestrate("u", "#1", h);
     assert.match(opened.reply, /Last sold Nov 2, 2025 for \$1,650,000 \(sale price\), before this listing\./);
   });
@@ -318,7 +320,7 @@ describe("sold homes: the review's fixes", () => {
     assert.match(turn.reply, /#1 \*9003 Sold Street, Pasadena\*/);
     assert.match(turn.reply, /HOA fee not recorded:\n\n#2 \*9001 Sold Street, Pasadena\*/);
     const second = await orchestrate("u", "#2", h);
-    assert.match(second.reply, /^#2 \*9001 Sold Street/);
+    assert.match(second.reply, /^\*\*#2 9001 Sold Street/);
   });
 
   test("IDX-SOLD-021 a sold list's price cap does not become an asking cap on recommendations; likes on a sale-seeded list are explained", async () => {

@@ -19,14 +19,20 @@
     "knowledge:summaries": "tsx scripts/knowledge/summaries.ts",
     "index:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.index_knowledge",
     "eval:knowledge": "PYTHONPATH=python venv/bin/python -m idx.cli.evaluate_knowledge",
-    "voice:check": "tsx scripts/voice/spoken-check.ts"
+    "voice:check": "tsx scripts/voice/spoken-check.ts",
+    "email:flush": "tsx scripts/email/flush.ts",
+    "email:preview": "tsx scripts/email/preview.ts",
+    "web": "bash scripts/web/start.sh",
+    "web:server": "tsx src/app/web.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^6.4.24",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
   },
   "dependencies": {
-    "mysql2": "^3.24.5"
+    "mysql2": "^3.24.5",
+    "nodemailer": "^6.10.1"
   }
 }

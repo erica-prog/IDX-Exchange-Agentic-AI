@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
+import { bathsFromFeed } from "../../src/data/listings.js";
 import { after, before, describe, test } from "node:test";
 
 import { closePool, getPool } from "../../src/data/db.js";
 import {
   firstPhotoUrl,
+  listingPhotoUrls,
   buildActiveListingsQuery,
   MAX_PAGE_SIZE,
   searchActiveListings,
   type ActiveListing,
 } from "../../src/data/listings.js";
 import { buildSoldCompsQuery, getSoldComps } from "../../src/data/sold.js";
-import { formatListingDetails, formatPropertyCard } from "../../src/presentation/property-cards.js";
+import { formatListingDetails, listingDescription, formatPropertyCard } from "../../src/presentation/property-cards.js";
 
 function placeholderCount(sql: string): number {
   return sql.split("?").length - 1;
@@ -49,7 +51,7 @@ describe("buildActiveListingsQuery", () => {
       "L_SystemPrice <= ?",
       "L_Keyword2 >= ?",
       "L_Keyword2 <= ?",
-      "LM_Dec_3 >= ?",
+      "(LM_Dec_3 - 0.5 * LEAST(COALESCE(BathroomsHalf, 0), LM_Dec_3)) >= ?",
       "LM_Int2_3 >= ?",
       "L_Type_ = ?",
       "PoolPrivateYN IN (?, ?)",
@@ -201,4 +203,35 @@ test("details card shows the first https photo URL with the expiry caveat, else 
   assert.equal(firstPhotoUrl(JSON.stringify(["http://insecure.example/1.jpg", "https://ok.example/2.jpg"])), "https://ok.example/2.jpg");
   assert.equal(firstPhotoUrl("not json"), null);
   assert.equal(firstPhotoUrl(JSON.stringify(["javascript:alert(1)"])), null);
+});
+
+test("IDX-DATA-020 a half bath counts as half: the feed's total of 3 with one half bath is 2.5 baths", () => {
+  assert.equal(bathsFromFeed("3.0", 1), 2.5);
+  assert.equal(bathsFromFeed("3.0", 0), 3);
+  assert.equal(bathsFromFeed("3.0", null), 3);
+  assert.equal(bathsFromFeed("2.0", 2), 1);
+  assert.equal(bathsFromFeed("1.0", 4), 1, "an impossible half count is ignored");
+  assert.equal(bathsFromFeed(null, 1), null);
+});
+
+
+test("IDX-DATA-021 gallery photos preserve feed order and exclude unsafe or duplicate URLs", () => {
+  assert.deepEqual(listingPhotoUrls(JSON.stringify(["https://photos.example/first.jpg", "javascript:alert(1)", "http://photos.example/plain.jpg", null, "https://photos.example/second.jpg", "https://photos.example/first.jpg", "https://bad.example/a b.jpg"])), ["https://photos.example/first.jpg", "https://photos.example/second.jpg"]);
+  for (const raw of [null, "", "not json", "{}", "[]"]) assert.deepEqual(listingPhotoUrls(raw), []);
+});
+
+
+test("IDX-DATA-022 descriptions keep the original full text and shorten previews at a word boundary", () => {
+  const full = "A spacious home with a garden. ".repeat(30) + "The final sentence remains available.";
+  const description = listingDescription({ remarks: full })!;
+  assert.equal(description.full, full);
+  assert.ok(description.preview.length <= 600);
+  assert.ok(description.preview.endsWith("..."));
+  const prefix = description.preview.slice(0, -3);
+  assert.ok(full.startsWith(prefix));
+  assert.match(full.slice(prefix.length), /^\s/);
+  const short = "A home with two bedrooms.\n\nAn enclosed garden.";
+  assert.deepEqual(listingDescription({ remarks: short }), { preview: short, full: short });
+  assert.equal(listingDescription({ remarks: null }), undefined);
+  assert.deepEqual(listingDescription({ remarks: "x".repeat(600) }), { preview: "x".repeat(600), full: "x".repeat(600) });
 });

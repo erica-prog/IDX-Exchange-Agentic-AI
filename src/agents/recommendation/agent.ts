@@ -4,7 +4,7 @@
 
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
-import { isSoldHome } from "../../data/sold-homes.js";
+import { isSoldHome, isSoldId, type LastSale } from "../../data/sold-homes.js";
 import type { Focus, RecommendationState, UserSession } from "../../memory/session.js";
 import type { Interpretation, Reference } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
@@ -20,6 +20,22 @@ export interface RecommendationDeps {
   /** Listings currently shown, for resolving "#2" without a database call. */
   shown?: ActiveListing[];
   page?: number;
+  /** The latest recorded sale of each listing: a home that closed after it was listed is not recommended as for sale. */
+  lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+}
+
+/** How far a recommendation may be from the home it is "like" and still be called similar. */
+export const SIMILAR_PRICE_BAND = 0.3;
+export const SIMILAR_SIZE_BAND = 0.4;
+export const SIMILAR_BEDS_APART = 1;
+/** Candidates asked from the ranking engine, so that filtering still leaves a page. */
+const CANDIDATE_POOL = 20;
+
+function comparable(seed: ActiveListing, home: ActiveListing): boolean {
+  if (seed.price > 0 && Math.abs(home.price - seed.price) / seed.price > SIMILAR_PRICE_BAND) return false;
+  if (seed.beds != null && home.beds != null && Math.abs(home.beds - seed.beds) > SIMILAR_BEDS_APART) return false;
+  if (seed.sqft && home.sqft && Math.abs(home.sqft - seed.sqft) / seed.sqft > SIMILAR_SIZE_BAND) return false;
+  return true;
 }
 
 const CRITERIA_FIELDS = ["city", "minPrice", "maxPrice", "beds", "sqft", "type"] as const;
@@ -171,13 +187,33 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     exclude,
     like: [...like],
     dislike: [...dislike],
-    topK: WHATSAPP_MAX_CARDS,
+    topK: CANDIDATE_POOL,
   });
   if (result.error) return { reply: `I couldn't build recommendations from that: ${result.error}.`, summary: "recommendation error", provenance: [] };
 
   const listings = await (deps.byIds ?? getActiveListingsByIds)(result.items.map((i) => i.listingId));
   const byId = new Map(listings.map((l) => [l.listingId, l]));
-  const ordered = result.items.filter((i) => byId.has(i.listingId)).slice(0, WHATSAPP_MAX_CARDS);
+  // Hard limits first, ranking second: the engine's score never overrides them.
+  let ranked = result.items.filter((i) => byId.has(i.listingId));
+  // 1. A home with a closing recorded after it was listed is not for sale, whatever the older listing feed says.
+  const sales = deps.lastSales ? await deps.lastSales(ranked.map((i) => i.listingId)).catch(() => new Map<string, LastSale>()) : new Map<string, LastSale>();
+  const soldSince = ranked.filter((i) => {
+    const sale = sales.get(i.listingId);
+    const onMarket = byId.get(i.listingId)!.onMarketDate;
+    return sale != null && onMarket != null && sale.closeDate >= onMarket;
+  });
+  ranked = ranked.filter((i) => !soldSince.includes(i));
+  // 2. "Like this home" means near its price, bedrooms, and size; the user's own filters already went to the engine.
+  const seedHome = "seedId" in seed ? shownNow.find((l) => l.listingId === seed.seedId) ?? (isSoldId(seed.seedId) ? undefined : (await (deps.byIds ?? getActiveListingsByIds)([seed.seedId]))[0]) : undefined;
+  const beforeBands = ranked.length;
+  if (seedHome && !isSoldHome(seedHome)) ranked = ranked.filter((i) => comparable(seedHome, byId.get(i.listingId)!));
+  const tooDifferent = beforeBands - ranked.length;
+  // The engine's order is kept (its score already favours the same city); homes elsewhere are called out below.
+  const ordered = ranked.slice(0, WHATSAPP_MAX_CARDS);
+  const leftOut = [
+    soldSince.length ? `${soldSince.length} ${soldSince.length === 1 ? "home was" : "homes were"} left out because a later sale is on record` : null,
+    tooDifferent ? `${tooDifferent} ${tooDifferent === 1 ? "was" : "were"} left out for being more than ${Math.round(SIMILAR_PRICE_BAND * 100)}% away in price, more than one bedroom apart, or more than ${Math.round(SIMILAR_SIZE_BAND * 100)}% away in size` : null,
+  ].filter(Boolean).join("; ");
   const asOf = await (deps.asOf ?? getListingsAsOf)();
   // A criteria seed's label already states the filters; a listing seed shows the scope it was kept within.
   const scopeText = "seedId" in seed ? describeFilters(filters).replace(/^homes(?:,\s*|$)/, "") : "";
@@ -185,7 +221,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
 
   if (ordered.length === 0) {
     return {
-      reply: page > 1 ? `That's every recommendation I have${scope}.` : `I couldn't find active listings to recommend${scope}. Loosen a filter or say "reset".`,
+      reply: page > 1 ? `That's every recommendation I have${scope}.` : leftOut ? `I couldn't find active listings close enough to ${seed.label} to recommend${scope}: ${leftOut}. Tell me what may differ (a higher budget, another city, fewer bedrooms) and I'll look again.` : `I couldn't find active listings to recommend${scope}. Loosen a filter or say "reset".`,
       summary: "no recommendations",
       provenance: [],
       focus: focus && focus.mode === "recommend" ? focus : undefined,
@@ -200,11 +236,13 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   const likeNote = structuredSeed && (interp.feedback?.like?.length ?? 0) > 0 ? 'Likes do not change a ranking built from a sale\'s facts; "not #3" still removes one. ' : "";
   const prefix = `${feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : ""}${likeNote}`;
   const window = ordered[0]?.comps.window;
-  const topOther = ordered[0] && seedCity && byId.get(ordered[0].listingId)?.city !== seedCity
-    ? `The closest match is in ${byId.get(ordered[0].listingId)!.city}; say "same city only" to stay in ${seedCity}${structuredSeed ? " (if anything is for sale there)" : ""}.`
+  const inCity = seedCity ? ordered.filter((i) => byId.get(i.listingId)!.city === seedCity).length : ordered.length;
+  const topOther = seedCity && inCity < ordered.length
+    ? `${inCity === 0 ? `None of these is in ${seedCity}` : `Only ${inCity} of these ${inCity === 1 ? "is" : "are"} in ${seedCity}`}; the rest are the closest matches in other cities; say "same city only" to stay in ${seedCity}${structuredSeed ? " (if anything is for sale there)" : ""}.`
     : null;
   const footer = [
     topOther,
+    leftOut ? `Not shown: ${leftOut}.` : null,
     `${result.seedKind === "sold" ? "Match scores compare price, size, bedrooms, type and location only, because a sold home has no description to compare." : `Match scores blend price, beds, city and how the description reads (${result.profile} profile).`} Comps are sales within 20% of each home's size${window ? `, ${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : ""} (sale prices); asking prices are shown on the cards.`,
     'Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".',
     listingsSourceLine(asOf),

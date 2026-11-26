@@ -74,6 +74,7 @@ function harness(): Harness {
       trend: async () => null,
       ranking: async () => [],
       comps: async (_c: string, _w: unknown, o: { limit: number }): Promise<SoldComp[]> => { h.comps += 1; return Array.from({ length: Math.min(o.limit, 5) }, (_, i) => ({ listingKey: i, address: `${i} Sold`, city: "Hemet", closeDate: "2026-07-01", closePrice: 400_000, listPrice: 399_000, livingArea: 1_400, beds: 3, baths: 2, daysOnMarket: 10, pricePerSqft: 285 })); },
+      qualifiedComps: async (subject: { city: string }, _w: unknown, _r: unknown, limit = 5): Promise<SoldComp[]> => { h.comps += 1; return Array.from({ length: Math.min(limit, 5) }, (_, i) => ({ listingKey: i, address: `${i} Sold`, city: subject.city, closeDate: "2026-07-01", closePrice: 400_000, listPrice: 399_000, livingArea: 1_400, beds: 3, baths: 2, daysOnMarket: 10, pricePerSqft: 285 })); },
       knownCities: async () => CITIES,
     },
   });
@@ -160,10 +161,10 @@ describe("review regressions: confirmations, recall, onboarding, numbering", () 
     await orchestrate("u", "homes in Hemet under 500k", h);
     await orchestrate("u", "#2", h);
     const offer = await orchestrate("u", "can I offer less?", h);
-    assert.match(offer.reply, /Would you like to see those comparable sales\?/);
+    assert.match(offer.reply, /Would you like to see those comparable sales, with how each one differs\?/);
     const yes = await orchestrate("u", "yes, please", h);
     assert.equal(yes.interpretation.intent, "comps");
-    assert.match(yes.reply, /Recent sales in/);
+    assert.match(yes.reply, /^\*Sales most like /);
   });
 
   test("IDX-REV-007 'What was the last conversation?' and 'What did we talk about?' both recap; recaps use plain words", async () => {

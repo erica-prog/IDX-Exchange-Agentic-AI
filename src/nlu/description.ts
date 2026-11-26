@@ -30,6 +30,8 @@ const PREFIX =
 // An opener ending in "to" ("I want to", "we'd like to") is stripped with the "to": a leftover
 // "to wake up ..." lowers the whole-listing cosine enough to drop a real match under the floor.
 
+const NOT_A_DESCRIPTION = /#\s?\d|\b(?:e-?mail|phone|contact|agent|realtor|broker|seller|weather|forecast|buy|purchase|offer|tour|showing|schedule)\b/i;
+
 export function descriptiveWordCount(text: string, covered: ReadonlySet<string> = new Set()): number {
   const words = text.toLowerCase().match(/[a-z][a-z'+-]*/g) ?? [];
   return words.filter((w) => DESCRIPTIVE.has(w) && !covered.has(w)).length;
@@ -60,6 +62,9 @@ export function requestedFeatures(description: string): string[] {
  * The part of the message worth embedding: the request minus the opener.
  * Returns null when the message has no descriptive content.
  */
+/** A money amount in digits or words ("$1m", "900k", "a million"): a price, never a description (D101). */
+const MONEY_MENTION = /\$\s*\d|\b\d[\d,.]*\s*(?:k|thousand|m|mm|mil|million)\b|\b(?:a|one|two|three|four|five|half\s+a)\s+million\b/i;
+
 export function extractDescription(text: string, hasStructuredFilters: boolean, covered: ReadonlySet<string> = new Set()): string | null {
   const trimmed = text.replace(/\s+/g, " ").trim();
   // Words a structured filter already enforces ("fireplace", "waterfront") do not make a request descriptive.
@@ -69,7 +74,8 @@ export function extractDescription(text: string, hasStructuredFilters: boolean, 
 
   if (descriptive === 0 && !quoted) {
     // Long, filter-free requests ("a place where I can hear the ocean") still deserve a semantic try.
-    if (!hasStructuredFilters && words >= 5 && looksLikeSearch(trimmed)) return trimmed.replace(PREFIX, "");
+    // A sentence about one shown home, a person, an email, or buying is a request, not a description.
+    if (!hasStructuredFilters && words >= 5 && looksLikeSearch(trimmed) && !NOT_A_DESCRIPTION.test(trimmed) && !MONEY_MENTION.test(trimmed)) return trimmed.replace(PREFIX, "");
     return null;
   }
   if (descriptive === 1 && hasStructuredFilters && words <= 6) return null; // "3bd condo with open floor plan" is close enough to a filter search

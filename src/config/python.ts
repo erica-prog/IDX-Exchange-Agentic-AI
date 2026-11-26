@@ -16,5 +16,9 @@ export function pythonBin(): string {
 /** Environment for `python -m idx.cli.<name>` so the package resolves without installation. */
 export function pythonEnv(): NodeJS.ProcessEnv {
   const existing = process.env.PYTHONPATH;
-  return { ...process.env, PYTHONPATH: existing ? `${PYTHON_SRC}:${existing}` : PYTHON_SRC };
+  // The Python workers never send mail: the mail credentials stay in this process.
+  const { EMAIL_USER: _user, EMAIL_PASSWORD: _password, ...env } = process.env;
+  void _user;
+  void _password;
+  return { ...env, PYTHONPATH: existing ? `${PYTHON_SRC}:${existing}` : PYTHON_SRC };
 }

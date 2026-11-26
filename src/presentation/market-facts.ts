@@ -1,16 +1,92 @@
 // Deterministic rendering of a MarketFacts record for WhatsApp.
 
-import { LOW_VOLUME_SALES, type CityFacts, type MarketFacts, type MarketVerdict } from "../agents/market-analytics/facts.js";
+import { LOW_VOLUME_SALES, SIGNAL_BANDS, type CityFacts, type MarketFacts, type MarketSignal, type MarketVerdict } from "../agents/market-analytics/facts.js";
+import type { ListingSample } from "../data/sold.js";
 import { formatMetricValue, METRICS, type MetricId } from "../agents/market-analytics/metrics.js";
 import { monthLabel } from "../agents/market-analytics/trend.js";
 import { formatSoldComp } from "./property-cards.js";
-import { dateRange, formatDate, money, readListToClose, trendSentence } from "./market-summary.js";
+import { dateRange, formatDate, money, trendSentence } from "./market-summary.js";
 
-const VERDICTS: Record<MarketVerdict, string> = {
-  seller: "a seller's market. Buyers should be ready to move fast and offer at or above asking.",
-  buyer: "a buyer-friendly market. There is room to negotiate on price and terms.",
-  balanced: "a fairly balanced market. Well-priced homes still move, but there is some room to negotiate.",
+/** How each closed-sale signal reads in a sentence (D59). */
+function signalPhrase(sig: MarketSignal): string {
+  const v = Math.round(sig.value * 10) / 10;
+  switch (sig.id) {
+    case "sale_to_list":
+      return `sellers got ${v}% of list price on average`;
+    case "median_dom":
+      return `half the homes went under contract within ${Math.round(sig.value)} ${Math.round(sig.value) === 1 ? "day" : "days"}`;
+    case "over_asking":
+      return `${Math.round(sig.value)}% sold above asking`;
+    case "price_cut":
+      return `${Math.round(sig.value)}% had a price cut before selling`;
+  }
+}
+
+function listOf(parts: string[]): string {
+  return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+const SIGNAL_NAMES: Record<MarketSignal["id"], string> = {
+  sale_to_list: "sale-to-list",
+  median_dom: "days to contract",
+  over_asking: "the share over asking",
+  price_cut: "the share with a price cut",
 };
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Short label for a comparison line or the brief. */
+export function verdictLabel(v: MarketVerdict): string {
+  return {
+    seller: "a seller's market",
+    leans_seller: "leaning toward sellers",
+    balanced: "balanced",
+    leans_buyer: "leaning toward buyers",
+    buyer: "buyer-friendly",
+    mixed: "mixed: some signals favor sellers, others buyers",
+  }[v];
+}
+
+/**
+ * D59: the reading, after the numbers and marked as mine. Every label names the signals behind it, and
+ * "balanced" is only said when every signal sits in its middle band.
+ */
+export function marketRead(c: CityFacts, numbersShown = false): string | null {
+  const v = c.verdict;
+  const signals = c.signals ?? [];
+  if (!v || !signals.length) return null;
+  const by = (lean: MarketSignal["lean"]) => signals.filter((s) => s.lean === lean).map(signalPhrase);
+  const seller = by("seller");
+  const buyer = by("buyer");
+  const middle = by("middle");
+  // When the numbers were just given, the middle signals are named, not repeated.
+  const middleNames = signals.filter((s) => s.lean === "middle").map((s) => SIGNAL_NAMES[s.id]);
+  const rest = middle.length ? (numbersShown ? ` ${capitalize(listOf(middleNames))} ${middle.length === 1 ? "is" : "are"} in the middle.` : ` The other ${middle.length === 1 ? "signal is" : "signals are"} in the middle (${listOf(middle)}).`) : "";
+  switch (v) {
+    case "seller":
+      return `${c.city} looks like a seller's market: ${listOf(seller)}.${rest} Expect competition for well-priced homes.`;
+    case "buyer":
+      return `${c.city} looks buyer-friendly: ${listOf(buyer)}.${rest} There is room to negotiate on price.`;
+    case "leans_seller":
+      return `${c.city} leans toward sellers: ${listOf(seller)}.${rest} It isn't a clear seller's market.`;
+    case "leans_buyer":
+      return `${c.city} leans toward buyers: ${listOf(buyer)}.${rest} It isn't a clear buyer's market.`;
+    case "mixed":
+      return `Mixed signals in ${c.city}: ${listOf(seller)}, pointing to competition, while ${listOf(buyer)}, pointing to room to negotiate. It depends on the home.`;
+    case "balanced":
+      return numbersShown ? `${c.city} looks balanced: none of the signals is at either extreme.` : `${c.city} looks balanced: no signal is at either extreme (${listOf(middle)}).`;
+  }
+}
+
+/** D60: supply can't be measured from this feed; say so with the reason instead of quoting a count. */
+export function supplyUnavailable(sample: ListingSample | null | undefined): string {
+  const feed = sample && sample.count
+    ? `the listing feed here is a sample of ${sample.count.toLocaleString("en-US")} active ${sample.count === 1 ? "listing" : "listings"} statewide${sample.firstListed && sample.lastListed ? `, listed ${formatDate(sample.firstListed, true)} to ${formatDate(sample.lastListed, true)}` : ""}`
+    : "the listing feed here is only a small sample of active listings";
+  return `Unavailable: I can't measure supply (active inventory, months of supply, pending sales, or new listings), because ${feed}, so it can't be set against these sales.`;
+}
 
 function salesWord(n: number): string {
   return n === 1 ? "sale" : "sales";
@@ -40,10 +116,10 @@ function trendContext(c: CityFacts): string[] {
   if (c.trend) {
     out.push(
       c.trend.direction === "down"
-        ? "That suggests softer conditions, but it doesn't mean every home lost value: the mix of homes sold can move the median."
+        ? "That suggests softer conditions, but it doesn't mean every home lost value: the mix of homes sold can move the average."
         : c.trend.direction === "up"
-          ? "That suggests firmer conditions, but it doesn't mean every home gained value: the mix of homes sold can move the median."
-          : "A flat median doesn't mean nothing moved: the mix of homes sold can move the median either way, so ask me to compare condos and houses.",
+          ? "That suggests firmer conditions, but it doesn't mean every home gained value: the mix of homes sold can move the average."
+          : "A flat average doesn't mean nothing moved: the mix of homes sold can move it either way, so ask me to compare condos and houses.",
     );
   }
   return out;
@@ -63,10 +139,10 @@ export function mixedSignals(c: CityFacts): string {
   const t = c.trend;
   if (!t || t.direction === "flat" || !c.verdict) return "";
   const pctText = `${Math.abs(t.changePct).toFixed(1)}%`;
-  if (c.verdict === "seller" && t.direction === "down") {
+  if ((c.verdict === "seller" || c.verdict === "leans_seller") && t.direction === "down") {
     return ` One caution: sellers are still getting close to asking, but average sale prices fell ${pctText} from ${t.priorLabel} to ${t.recentLabel}. That can mean smaller or cheaper homes made up more of the sales, or that asking prices came down first; it is not proof that homes lost value.`;
   }
-  if (c.verdict === "buyer" && t.direction === "up") {
+  if ((c.verdict === "buyer" || c.verdict === "leans_buyer") && t.direction === "up") {
     return ` One caution: buyers have room to negotiate, yet average sale prices rose ${pctText} from ${t.priorLabel} to ${t.recentLabel}. Pricier homes may simply have made up more of the sales; it is not proof that homes gained value.`;
   }
   return "";
@@ -78,7 +154,15 @@ export function renderBrief(facts: MarketFacts): string {
   if (c.n === 0) return renderSnapshot(facts);
   const m = c.momentum;
   const lines: string[] = [];
-  if (m && m.dom[0] != null && m.dom[1] != null && m.saleToList[0] != null && m.saleToList[1] != null) {
+  // D59: the headline is the same reading the snapshot gives; month-to-month change is supporting evidence only.
+  if (c.n < LOW_VOLUME_SALES) {
+    lines.push(`*Not enough sales in ${c.city} to call it either way* (${c.n.toLocaleString("en-US")} ${salesWord(c.n)}).`);
+  } else if (!c.verdict || !marketRead(c)) {
+    lines.push(`*Not enough evidence to call ${c.city} either way:* fewer than three of the four market signals are available.`);
+  } else {
+    lines.push(`*My read:* ${marketRead(c)}${mixedSignals(c)}`);
+  }
+  if (c.n >= LOW_VOLUME_SALES && m && m.dom[0] != null && m.dom[1] != null && m.saleToList[0] != null && m.saleToList[1] != null) {
     const slower = m.dom[1] > m.dom[0] + 1;
     const faster = m.dom[1] < m.dom[0] - 1;
     const lessOfAsk = m.saleToList[1] < m.saleToList[0] - 0.3;
@@ -87,34 +171,23 @@ export function renderBrief(facts: MarketFacts): string {
     const sellerSignals = Number(faster) + Number(moreOfAsk);
     const headline =
       buyerSignals > sellerSignals
-        ? `Buyers appear to have more negotiating room in ${c.city} than in ${m.priorLabel}`
+        ? `Compared with ${m.priorLabel}, conditions moved toward buyers`
         : sellerSignals > buyerSignals
-          ? `Sellers appear to have the upper hand in ${c.city}, more than in ${m.priorLabel}`
-          : `Conditions in ${c.city} look much like ${m.priorLabel}`;
+          ? `Compared with ${m.priorLabel}, conditions moved toward sellers`
+          : `Compared with ${m.priorLabel}, conditions look much the same`;
     const evidence = [
       `sales take ${slower ? "longer" : faster ? "less time" : "about as long"} (${days(m.dom[1])} vs ${days(m.dom[0])})`,
       `sellers accept ${lessOfAsk ? "a smaller" : moreOfAsk ? "a larger" : "about the same"} share of asking (${pct(m.saleToList[1])} vs ${pct(m.saleToList[0])})`,
       `${m.sales[1] > m.sales[0] ? "more" : m.sales[1] < m.sales[0] ? "fewer" : "as many"} homes sold (${m.sales[1].toLocaleString("en-US")} vs ${m.sales[0].toLocaleString("en-US")})`,
     ];
-    lines.push(`*${headline}:* ${evidence.join(", ")}.`);
+    lines.push(`${headline} (averages): ${evidence.join(", ")}.`);
     if (m.avgPrice[0] && m.avgPrice[1]) {
       const change = ((m.avgPrice[1] - m.avgPrice[0]) / m.avgPrice[0]) * 100;
       if (Math.abs(change) >= 1.5 && ((buyerSignals > sellerSignals) !== change < 0)) {
         lines.push(`Note the mixed signal: average sale prices ${change < 0 ? "fell" : "rose"} ${Math.abs(change).toFixed(1)}% over the same months, which can reflect which homes sold rather than value.`);
       }
     }
-  } else if (c.verdict) {
-    const read =
-      c.verdict === "buyer"
-        ? `Buyers have some negotiating room in ${c.city}`
-        : c.verdict === "seller"
-          ? `Sellers have the upper hand in ${c.city}`
-          : `${c.city} is fairly balanced`;
-    lines.push(`*${read}:* sellers get ${pct(c.metrics.sale_to_list ?? null)} of asking and homes go under contract in ${days(c.metrics.dom ?? null)}.${mixedSignals(c)}`);
-  } else {
-    lines.push(`*Not enough sales in ${c.city} to call it either way* (${c.n} ${salesWord(c.n)}).`);
   }
-  lines.push("Well-priced homes can still sell quickly.");
   lines.push("", `${c.n.toLocaleString("en-US")} closed sales (sale prices)${dateRange(c.first, c.last)}, data through ${formatDate(facts.window.dataThrough, true)}. Say "why?" for the numbers or "full analysis" for everything.`);
   return lines.join("\n");
 }
@@ -182,16 +255,28 @@ function metricSentence(id: MetricId, c: CityFacts): string | null {
       return `The average sale price was ${money(v)}${c.metrics.median_price != null ? ` (median ${money(c.metrics.median_price)})` : ""}.`;
     case "ppsf":
       return `Homes sold for about ${money(v)} per sq ft.`;
-    case "dom":
-      return `They took ${Math.round(v)} ${Math.round(v) === 1 ? "day" : "days"} on average to go under contract.`;
-    case "sale_to_list":
-      return `Sellers got ${v}% of list price, meaning ${readListToClose(v)}.`;
+    case "dom": {
+      // D61: the median leads; a few slow sales pull the average up.
+      const median = c.metrics.median_dom;
+      const quick = c.metrics.quick_sale_share;
+      // The two-week share only adds something when the median is not itself about two weeks.
+      const quickText = quick != null && (median == null || Math.abs(median - 14) > 2) ? `; ${Math.round(quick)}% went under contract within two weeks` : "";
+      if (median != null) return `Half the homes went under contract within ${Math.round(median)} ${Math.round(median) === 1 ? "day" : "days"} (median; the average was ${Math.round(v)} days, pulled ${v >= median ? "up" : "down"} by ${v >= median ? "slower" : "faster"} sales)${quickText}.`;
+      return `They took ${Math.round(v)} ${Math.round(v) === 1 ? "day" : "days"} on average to go under contract${quickText}.`;
+    }
+    case "sale_to_list": {
+      // Findings only; the reading comes once, after the numbers (D59).
+      const over = c.metrics.over_asking_share;
+      const cut = c.metrics.price_cut_share;
+      const extra = [over != null ? `${Math.round(over)}% of sales closed above asking` : null, cut != null ? `${Math.round(cut)}% had a price cut first` : null].filter(Boolean);
+      return `Sellers got ${v}% of list price on average${extra.length ? `; ${listOf(extra as string[])}` : ""}.`;
+    }
     case "over_asking_share":
       return `${v}% of sales closed above the asking price.`;
     case "sold_count":
       return `${v.toLocaleString("en-US")} residential ${salesWord(v)} closed in the window.`;
     case "inventory":
-      return v >= 20 ? `There are ${v} active listings right now.` : null;
+      return null;
     case "trend":
       return c.trend ? trendSentence(c.trend) : null;
     default:
@@ -253,6 +338,7 @@ export function renderSnapshot(facts: MarketFacts): string {
     sentences.push("There aren't enough sales per month yet to call a reliable price trend.");
   }
   if (targeted.includes("trend")) sentences.push(...trendContext(c));
+  if (facts.requestedMetrics.includes("inventory")) sentences.push(supplyUnavailable(facts.listingSample));
   if (facts.requestedMetrics.includes("price_bands") === false && facts.depth === "analysis") {
     const bands = metricSentence("price_bands", c);
     if (bands) sentences.push(bands);
@@ -268,8 +354,9 @@ export function renderSnapshot(facts: MarketFacts): string {
   }
   if (c.n < LOW_VOLUME_SALES) {
     lines.push("", `With only ${c.n} ${salesWord(c.n)}, treat these numbers as a rough guide rather than a market read.`);
-  } else if (c.verdict && (!targeted.length || facts.depth === "analysis")) {
-    lines.push("", `*Bottom line:* ${c.city} looks like ${VERDICTS[c.verdict]}${mixedSignals(c)}`);
+  } else if (c.verdict && (!targeted.length || facts.depth === "analysis") && marketRead(c)) {
+    const shown = quickOrder.includes("dom") && quickOrder.includes("sale_to_list");
+    lines.push("", `*My read:* ${marketRead(c, shown)}${mixedSignals(c)}`);
   }
   if (facts.depth === "analysis" || targeted.length) lines.push("", nextQuestion(facts, c));
   return lines.join("\n");
@@ -281,7 +368,9 @@ export function renderComparison(facts: MarketFacts): string {
   const metrics: MetricId[] = facts.requestedMetrics.length ? facts.requestedMetrics.filter((m) => m !== "price_bands") : ["median_price", "ppsf", "dom", "sale_to_list", "trend"];
   const lines = [heading, cities.map((c) => `${c.city}: ${c.n.toLocaleString("en-US")} ${salesWord(c.n)}${dateRange(c.first, c.last)}`).join("\n"), ""];
   for (const id of metrics) {
-    const values = cities.map((c) => ({ city: c.city, value: id === "trend" ? (c.trend ? c.trend.changePct : null) : c.metrics[id] ?? null }));
+    // D61: days on market compares medians when every city has one.
+    const medianDom = id === "dom" && cities.every((c) => c.metrics.median_dom != null);
+    const values = cities.map((c) => ({ city: c.city, value: id === "trend" ? (c.trend ? c.trend.changePct : null) : medianDom ? c.metrics.median_dom! : c.metrics[id] ?? null }));
     if (values.every((v) => v.value == null)) continue;
     const parts = values.map((v) => `${v.city} ${id === "trend" && v.value != null ? `${v.value > 0 ? "+" : ""}${v.value.toFixed(1)}%` : formatMetricValue(id, v.value)}`);
     const [a, b] = values;
@@ -290,10 +379,10 @@ export function renderComparison(facts: MarketFacts): string {
       const pct = ((a.value - b.value) / Math.abs(b.value)) * 100;
       diff = Math.abs(pct) < 1 ? " (about the same)" : ` (${a.city} ${pct > 0 ? "higher" : "lower"} by ${Math.abs(pct).toFixed(0)}%)`;
     }
-    lines.push(`${METRICS[id].label.charAt(0).toUpperCase() + METRICS[id].label.slice(1)}: ${parts.join(" | ")}${diff}`);
+    lines.push(`${METRICS[id].label.charAt(0).toUpperCase() + METRICS[id].label.slice(1)}${medianDom ? " (median)" : ""}: ${parts.join(" | ")}${diff}`);
   }
-  const verdicts = cities.filter((c) => c.verdict).map((c) => `${c.city} reads as ${c.verdict === "seller" ? "a seller's market" : c.verdict === "buyer" ? "buyer-friendly" : "balanced"}`);
-  if (verdicts.length) lines.push("", verdicts.join("; ") + ".");
+  const verdicts = cities.filter((c) => c.verdict).map((c) => `${c.city} reads as ${verdictLabel(c.verdict!)}`);
+  if (verdicts.length) lines.push("", `My read, from sale-to-list, median days to contract, share over asking, and share with a price cut: ${verdicts.join("; ")}.`);
   const low = cities.filter((c) => c.n > 0 && c.n < LOW_VOLUME_SALES).map((c) => c.city);
   if (low.length) lines.push("", `Fewer than ${LOW_VOLUME_SALES} sales in ${low.join(" and ")}, so treat those numbers as rough.`);
   const note = dataNote(facts);
@@ -347,6 +436,17 @@ export function renderComps(facts: MarketFacts, page = 1): string {
   const c = facts.cities[0]!;
   const comps = facts.comps ?? [];
   const segment = facts.segmentLabel ? ` (${facts.segmentLabel})` : "";
+  const set = facts.compSet;
+  if (set) {
+    if (!comps.length) return `I found no closed sales like ${set.label} (${set.criteria}).`;
+    return [
+      `*Sales most like ${set.label}*`,
+      `Matched on: ${set.criteria}. Sale prices, ${set.nearest === false ? "newest" : "nearest"} first.${set.enough ? "" : ` Only ${comps.length}, too few to judge an asking price.`}`,
+      ...comps.map((comp, i) => `#${i + 1} ${formatSoldComp(comp)} (${set.differences[i] ?? ""})`),
+      "",
+      `Source: MLS closed sales${set.dataThrough ? `, data through ${formatDate(set.dataThrough, true)}` : ""}. Say "#2" for a sale's details; the numbers now point to these sales, not the homes listed earlier.`,
+    ].join("\n");
+  }
   if (!comps.length) return `I don't have recent closed sales${segment} for ${c.city}${facts.window.explicit ? ` in ${facts.window.label}` : ""}.`;
   const heading = page > 1 ? `*More sales in ${c.city}${segment}*` : `*Recent sales in ${c.city}${segment}*`;
   // Numbered so "#2" opens the sale (ADR-0007); the ids in the focus are `sold:<ListingKey>`.
@@ -378,8 +478,11 @@ export function provenanceFromFacts(facts: MarketFacts): string[] {
   }
   if (facts.ranking) lines.push(`Cities ranked by ${METRICS[facts.ranking.by].label}, ${facts.ranking.order === "asc" ? "lowest" : "highest"} first, requiring at least ${facts.ranking.minSales} sales each.`);
   lines.push(`Window: ${facts.window.start} to ${facts.window.end}; the data is a historical snapshot ending ${facts.window.dataThrough}, so windows are measured back from that date, not from today.`);
-  lines.push("Verdict rule: seller's market when sale-to-list is at least 101%, or at least 100% with homes under contract in under 20 days; buyer-friendly when sale-to-list is under 98% or days on market exceed 45; otherwise balanced. Fewer than 10 sales gives no verdict.");
-  lines.push("Price per sq ft is the average over sales of each sale's close price divided by its living area (sales with no living area excluded). Sale-to-list uses the final list price. Days on market counts listing to accepted contract.");
+  lines.push(
+    `Market reading: four closed-sale signals, each read against its own band (${Object.values(SIGNAL_BANDS).map((b) => b.rule).join("; ")}). Three or more pointing one way, none the other, gives a seller's or buyer-friendly market; one or two one way with the rest in the middle "leans"; signals both ways are "mixed"; every available signal (at least three) in the middle is balanced. Fewer than 10 sales or fewer than three signals gives no reading.`,
+  );
+  lines.push(supplyUnavailable(facts.listingSample));
+  lines.push("Price per sq ft is the average over sales of each sale's close price divided by its living area (sales with no living area excluded). Sale-to-list uses the final list price. Days on market is the MLS figure (listing to accepted contract); the median is quoted first because a few slow sales pull the average up. Price cuts compare the original list price with the final one, among homes that sold.");
   const used = facts.requestedMetrics.length ? facts.requestedMetrics : (["median_price", "ppsf", "dom", "sale_to_list", "trend"] as MetricId[]);
   for (const id of used) lines.push(`${METRICS[id].label}: ${METRICS[id].definition}`);
   if (facts.kind === "types") lines.push("Each property type is aggregated separately (PropertySubType); the combined line mixes them all.");

@@ -3,12 +3,14 @@
 // through this table; follow-up handling (more, #2, why, undo) stays in
 // src/orchestrator because it spans every agent.
 
-import type { ActiveListing, CityListingCount, ListingCoverage } from "../data/listings.js";
+import type { Channel } from "../config/channels.js";
+import type { ActiveListing, CityListingCount, ListingCoverage, ListingDetails } from "../data/listings.js";
 import type { LastSale } from "../data/sold-homes.js";
 import type { SoldDeps } from "./property-search/sold.js";
 import type { UserSession } from "../memory/session.js";
 import type { PropertyFilters } from "../nlu/property-filters.js";
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
+import { emailAgent } from "./email/agent.js";
 import { ragAgent } from "./knowledge/agent.js";
 import type { KnowledgeFn } from "./knowledge/python-bridge.js";
 import { marketAgent, type MarketDeps } from "./market-analytics/agent.js";
@@ -27,8 +29,11 @@ export interface AgentDeps {
   sold?: SoldDeps;
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
+  details?: (listingId: string) => Promise<ListingDetails | null>;
   /** Retrieval over the knowledge index (ADR-0008). */
   knowledge?: KnowledgeFn;
+  /** Who is asking and what is on screen, for the email workflow (ADR-0009). */
+  email?: { owner: string; now: number; channel?: Channel; shown: ActiveListing[]; listings?: ActiveListing[]; unmatched?: number };
 }
 
 export interface RegisteredAgent {
@@ -71,6 +76,24 @@ export const AGENT_REGISTRY = {
     description: "Ranks listings by how their descriptions read, with SQL pre-filters for hybrid requests.",
     intents: ["describe", "hybrid"],
     run: (session, interp, deps) => semanticAgent(session, interp, { semantic: deps.semantic, asOf: deps.asOf }),
+  },
+  emailDraftAgent: {
+    name: "emailDraftAgent",
+    description: "Drafts selected listings or a market report as an email, shows a preview, and sends only on the requester's explicit approval (Week 11, ADR-0009).",
+    intents: ["email"],
+    run: (session, interp, deps) =>
+      emailAgent(session, interp, {
+        owner: deps.email?.owner ?? "",
+        now: deps.email?.now ?? Date.now(),
+        ...(deps.email?.channel ? { channel: deps.email.channel } : {}),
+        shown: deps.email?.shown ?? [],
+        ...(deps.email?.listings ? { listings: deps.email.listings } : {}),
+        ...(deps.email?.unmatched ? { unmatched: deps.email.unmatched } : {}),
+        details: deps.details,
+        lastSales: deps.lastSales,
+        asOf: deps.asOf,
+        market: deps.market,
+      }),
   },
   ragAgent: {
     name: "ragAgent",

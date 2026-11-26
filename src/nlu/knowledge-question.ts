@@ -5,6 +5,8 @@
 // definition question a snapshot; a question that also names a city and a
 // metric becomes mixed (definition plus the live number).
 
+import { collapseRepeatedWords, isKnownTerm, normalizeTerm } from "./known-terms.js";
+
 const SUBJECT = String.raw`(.+?)`;
 
 /** Forms that are definitional whatever the subject. */
@@ -34,19 +36,35 @@ export interface KnowledgeQuestion {
   form: "cue" | "what_is" | "deictic";
 }
 
-export function parseKnowledgeQuestion(text: string): KnowledgeQuestion | null {
+/** "What is the transaction lifecycle?", "what are the property types?": "the" before a named term (D80). */
+const WHAT_IS_THE = /^\s*what(?:'s| is| are)\s+the\s+(?<term>[a-z][\w\s\-/'.&()]*?)\s*[?.!]*$/i;
+
+/**
+ * D80: a subject the reference material explains by name. Multi-word terms and acronyms only ("days on market", "DOM",
+ * "property types"): single words like "trend" or "condos" also start ordinary data questions.
+ */
+function namedTerm(subject: string, titled = false): boolean {
+  const words = normalizeTerm(subject).split(" ");
+  const acronym = /^[A-Z]{2,5}s?$/.test(subject.trim());
+  return (words.length >= 2 || acronym) && words.length <= 8 && isKnownTerm(subject, titled);
+}
+
+export function parseKnowledgeQuestion(raw: string): KnowledgeQuestion | null {
+  const text = collapseRepeatedWords(raw);
   if (DEICTIC_TERM.test(text)) return { subject: "", form: "deictic" };
   const cue = DEFINITION_CUE.exec(text);
   if (cue?.groups) {
     const subject = Object.values(cue.groups).find((g) => g)?.trim() ?? "";
     // "How do you decide it's a seller's market" asks about a method whatever words follow; only a recap-like start is refused.
     const methodForm = Boolean(cue.groups.method);
-    if (subject && (methodForm ? !/^(?:why|this|these|those|that|me|here|there)\b/i.test(subject) : !NOT_A_TERM.test(subject))) return { subject, form: "cue" };
+    if (subject && (methodForm ? !/^(?:why|this|these|those|that|me|here|there)\b/i.test(subject) : !NOT_A_TERM.test(subject) || namedTerm(subject))) return { subject, form: "cue" };
   }
   const whatIs = WHAT_IS.exec(text);
   if (whatIs?.groups?.term) {
     const subject = whatIs.groups.term.trim();
-    if (subject.split(/\s+/).length <= 6 && !NOT_A_TERM.test(subject)) return { subject, form: "what_is" };
+    if (subject.split(/\s+/).length <= 6 && (!NOT_A_TERM.test(subject) || namedTerm(subject))) return { subject, form: "what_is" };
   }
+  const whatIsThe = WHAT_IS_THE.exec(text);
+  if (whatIsThe?.groups?.term && namedTerm(whatIsThe.groups.term, true)) return { subject: whatIsThe.groups.term.trim(), form: "what_is" };
   return null;
 }

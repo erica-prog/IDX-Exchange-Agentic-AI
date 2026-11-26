@@ -21,13 +21,15 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const CARD_HEADING = /^#(\d+)\s+\*(.+?)\*(.*)$/;
 // Follow-up hints ("Say "more" ...") are for the eyes; the spoken closing covers them.
 const HINT_LINE = /^(?:Say|Reply|Ask|Ask for|Try|Tell me)\s+["“]/;
-const DROPPED_LINE = /^(?:MLS#|Map:|\*Representation:\*)/;
+const DROPPED_LINE = /^(?:MLS#|\*?Map:|\*Representation:\*)/;
 const SOURCE_LINE = /^Source:/;
 
 /** Inline cleanup: markup, units, symbols, links, ids. Digits are never changed. */
 export function cleanForSpeech(text: string): string {
   return (
     text
+      // an email address is never spoken: speech goes to a third party, so the listener is sent to the text to check it
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "the address in the text message")
       // links and internal identifiers
       .replace(/https?:\/\/\S+/g, "")
       .replace(/\b(?:primer|trestle|schema|method|metric|summary):[\w:.\-]+\s*\(cosine [^)]*\)(?:, shown)?:?\s*/g, "")
@@ -91,7 +93,14 @@ function pieces(reply: string): { body: Piece[]; source: string | null; dropped:
   const body: Piece[] = [];
   let source: string | null = null;
   let dropped = false;
-  const blocks = reply.split(/\n\s*\n/);
+  // Normalize Markdown sold cards to the existing spoken-card format before privacy filtering.
+  const normalized = reply
+    .replace(/^\* \*\*(Sale|Home|Location|Map|Representation):\*\*/gm, "*$1:*")
+    .replace(/\*\*([^*\n]+)\*\*/g, "*$1*")
+    .replace(/^\*(#\d+ )([^*]+)\*/gm, "$1*$2*")
+    .replace(/^---$/gm, "")
+    .replace(/^(Say) \*(["“])/gm, "$1 $2");
+  const blocks = normalized.split(/\n\s*\n/);
   for (const block of blocks) {
     const lines = block.split("\n").map((l) => l.trim()).filter(Boolean);
     if (!lines.length) continue;

@@ -74,12 +74,33 @@ brief verdict its direction.
 
 Aliases: seller's market, buyer's market, balanced, bottom line, verdict, who has leverage
 
-A city reads as a seller's market when the sale-to-list ratio is at least
-101%, or at least 100% with homes going under contract in under 20 days. It
-reads as buyer-friendly when the ratio is below 98% or homes take more than
-45 days. Anything between is balanced. No verdict is given with fewer than
-10 sales. When the verdict disagrees with the price trend (a seller's market
-with falling prices, or the reverse), the reply says so next to the verdict.
+The reading uses four signals from closed sales, each with its own band:
+sale-to-list ratio (at least 100.5% leans to sellers, under 98.5% to
+buyers), median days to contract (14 or fewer leans to sellers, 40 or more
+to buyers), share sold above asking (45% or more leans to sellers, under 20%
+to buyers), and share with a price cut before selling (under 20% leans to
+sellers, 35% or more to buyers). Three or more signals one way and none the
+other make a seller's market or a buyer-friendly market. One or two one way,
+with the rest in the middle, "lean" that way. Signals pointing both ways are
+"mixed": well-priced homes may sell fast while overpriced ones need cuts.
+Only when every available signal (at least three) sits in the middle is a
+market called balanced. No reading
+is given with fewer than 10 sales or fewer than three signals. The reply
+gives the numbers first and the reading after them, marked "My read". The
+short answer ("is it good for buyers or sellers?") gives the same reading,
+then how conditions changed from the months before as supporting evidence.
+When the reading disagrees with the price trend, the reply says so next to
+it.
+
+## Supply, inventory and months of supply
+
+Aliases: inventory, months of supply, active listings, pending sales, new listings, supply
+
+These are unavailable here. The listing feed is a small sample of active
+listings statewide, listed in mid-2025, while the sales run from spring to
+summer 2026, so supply can't be set against sales. Months of supply,
+pending sales and new listings are not estimated; the reply says they are
+unavailable and why.
 
 ## Small samples and low volume
 
@@ -88,8 +109,8 @@ Aliases: low volume, small sample, not enough sales, rough guide, reliable
 Numbers from fewer than 10 sales are presented as a rough guide with no
 verdict; a single sale gets its own wording and a caution. Rankings across
 cities require at least 30 sales per city. The trend is withheld, not
-cautioned, unless each compared side has 20 sales; the active-listing count
-is shown only when a city has 20 or more listings in the feed.
+cautioned, unless each compared side has 20 sales. Active-listing counts are
+never quoted as a market figure (see supply).
 
 ## Segments
 
@@ -112,6 +133,25 @@ the asked price and that figure. Without a size it compares against the
 median sale price and also gives the middle half of sales (the 25th to 75th
 percentile prices). It is an estimate from closed sales, not an appraisal.
 
+## Comparable sales for one home
+
+Aliases: comparable sales, comps, similar sales, can I offer less, negotiating picture, CMA
+
+For one home, comparable sales are closed sales of the same property type,
+with beds and baths within one, size within 20%, and built within 20 years,
+nearest first: within 1 mile, then 2 miles, then the whole city when the
+listing has no map location or too few sold nearby. The reply names the
+radius used and how each sale differs (distance, beds, baths, size, age).
+Fewer than three such sales gives no lean on the asking price. With three or
+more, their price per square foot times the home's size gives an implied
+range, an estimate and not an appraisal. When every sale closed after the
+asking price was set, the reply says they show what similar homes fetched
+later, not what the seller priced against. Whether the asking price is
+above, within, or below the comparables is judged against their sale prices;
+an earlier price cut and a day count are given with their dates, and a day
+count that is unknown, reset, or totalled across relistings is not used as a
+signal.
+
 ## Sale-to-list and list-to-close
 
 Aliases: sale-to-list ratio, list-to-close ratio, sale to list, over asking, list_to_close_pct
@@ -128,8 +168,14 @@ sells at its reduced price reads as 100%.
 
 Aliases: DOM, days on market, how fast homes sell, time to contract
 
-This assistant's days on market is the average of the feed's DaysOnMarket
-column over closed sales, which counts listing to accepted contract. The
+This assistant's days on market is the feed's DaysOnMarket column over
+closed sales, which counts listing to accepted contract. The median is
+quoted first, with the average after it, because a few slow sales pull the
+average up; the share that went under contract within two weeks may follow.
+For a listing for sale, the day count is the feed's figure on the date the
+row was last refreshed, so the reply dates it ("as of Apr 11, 2026") and
+uses the total across relistings when the feed has a higher one. A count of
+0 on a row refreshed after its listing date is a reset and is not shown. The
 primer's general definition runs from the listing date to Pending or to the
 close date depending on the MLS, and cumulative days on market (CDOM) adds
 up relisted periods; those are not what the numbers here show. When both

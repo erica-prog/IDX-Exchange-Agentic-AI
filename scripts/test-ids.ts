@@ -9,7 +9,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SUITES = [join(ROOT, "test"), join(ROOT, "python", "tests")];
+const SUITES = [
+  join(ROOT, "test"),
+  join(ROOT, "python", "tests"),
+  join(ROOT, "web", "test"),
+];
 const ID_PATTERN = /\bIDX-([A-Z]+)-([0-9A-Z]{3})\b/g;
 
 function walk(dir: string): string[] {

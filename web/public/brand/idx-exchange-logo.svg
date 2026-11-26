@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 610 270" fill="none" role="img" aria-labelledby="title">
+  <title id="title">IDX EXCHANGE — Real Estate Agent</title>
+  <g transform="translate(235 20)" stroke="#333333" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M62 20 52 10 8 54 52 98 96 54 84 42"/>
+    <path d="m78 88 10 10 44-44-44-44-44 44 12 12"/>
+  </g>
+  <text x="305" y="194" text-anchor="middle" fill="#232323" font-family="Helvetica Neue, Arial, sans-serif" font-weight="300" font-size="45" letter-spacing="3">IDX EXCHANGE</text>
+  <text x="305" y="237" text-anchor="middle" fill="#727272" font-family="Helvetica Neue, Arial, sans-serif" font-size="12" letter-spacing="4">REAL ESTATE AGENT</text>
+</svg>

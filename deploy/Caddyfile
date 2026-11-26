@@ -1,0 +1,22 @@
+# The front door (D128): HTTPS, one sign-in per person, and the signed-in name passed to the app.
+# users.caddy holds one line per person, "name <bcrypt hash>", written by scripts/deploy/add-user.sh.
+
+{$IDX_SITE_ADDRESS} {
+	encode zstd gzip
+
+	basic_auth {
+		import /etc/caddy/users.caddy
+	}
+
+	reverse_proxy app:8787 {
+		# Replaces anything the browser sent under this name: the app trusts only this value (D127).
+		header_up X-Idx-User {http.auth.user.id}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# No access log: Caddy writes none unless asked, so who asked what is not recorded here.
+}

@@ -1,0 +1,25 @@
+# Only what the image needs (Dockerfile). Secrets, data, and local tools never enter the build.
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!tsconfig.json
+!requirements.txt
+!src/
+!python/
+!prompts/
+!knowledge/
+!web/
+
+**/node_modules
+**/__pycache__
+**/*.pyc
+python/tests
+knowledge/raw
+knowledge/text
+web/dist
+web/test
+web/test-results
+web/playwright-report
+**/.env
+**/*.env

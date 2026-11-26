@@ -179,7 +179,8 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
         ? `That's every sale I have for ${summary} (${windowText}).`
         : `I found no sales matching ${summary} (${windowText}), even after loosening the requirements.${options.pivot ? "" : ' Try a nearby city or say "how\'s the market there" for the citywide numbers.'}`;
     return {
-      reply: [pivotLine, none].filter(Boolean).join(" "),
+      // The notes (how a price was read, what was dropped) apply to an empty answer too.
+      reply: `${prefix}${[pivotLine, none].filter(Boolean).join(" ")}`,
       summary: `no sold homes for ${summary}`,
       results: [],
       provenance,

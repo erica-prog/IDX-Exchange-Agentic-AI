@@ -33,7 +33,7 @@ const METRIC_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:sale[- ]to[- ]list|list[- ]to[- ](?:close|sale)|over\s+asking|above\s+asking|below\s+asking|of\s+(?:list|asking)|asking\s+price|negotiat|competitive|bidding)\b/i, "sale_to_list"],
   [/\b(?:trend(?:s|ing)?|rising|falling|dropping|climbing|going\s+(?:up|down)|appreciat|direction|momentum|heating\s+up|cooling|slowing|month\s+(?:over|to)\s+month|price\s+(?:change|movement|growth)|getting\s+(?:cheaper|pricier|more\s+expensive)|cheaper|pricier|hiding\s+anything)\b/i, "trend"],
   [/\b(?:how\s+many\s+(?:sold|sales|homes\s+sold)|sales\s+volume|number\s+of\s+sales|sold\s+count|volume|activity|how\s+active)\b/i, "sold_count"],
-  [/\b(?:inventory|supply|how\s+many\s+(?:are\s+)?(?:for\s+sale|listed|on\s+the\s+market|available)|active\s+listings)\b/i, "inventory"],
+  [/\b(?:inventory|supply|how\s+many\s+(?:are\s+)?(?:for\s+sale|listed|on\s+the\s+market|available)|active\s+listings|pending\s+sales|new\s+listings)\b/i, "inventory"],
   [/\b(?:price\s+(?:range|distribution|bands?|spread)|what\s+range|how\s+(?:spread|varied)|percentiles?|quartiles?)\b/i, "price_bands"],
   [/\b(?:over\s+asking|above\s+asking|bidding\s+wars?|share\s+(?:sold|selling)\s+over)\b/i, "over_asking_share"],
 ];
@@ -111,8 +111,11 @@ export async function parseMarketQuestion(
   const segment: MarketScope["segment"] = {};
   if (filters.beds) segment.beds = filters.beds;
   if (filters.type && !byType) segment.type = filters.type;
-  if (filters.maxPrice && !PRICE_CHECK_PATTERN.test(text)) segment.maxPrice = filters.maxPrice;
-  if (filters.minPrice) segment.minPrice = filters.minPrice;
+  // Only a bound the user set ("under $1M", "over $800k") narrows the sales; a price being checked ("is $950k fair")
+  // or merely stated ("homes at $1.2m") is not a segment (review of D97-D102, F1).
+  const explicitBound = filters.priceMeaning == null && !PRICE_CHECK_PATTERN.test(text);
+  if (filters.maxPrice && explicitBound) segment.maxPrice = filters.maxPrice;
+  if (filters.minPrice && explicitBound) segment.minPrice = filters.minPrice;
 
   const window = parseWindow(text);
   const scope: MarketScope = { cities };

@@ -2,7 +2,7 @@
 // that lets "more", "#2", and "what about Glendale" make sense.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ActiveListing } from "../data/listings.js";
@@ -72,7 +72,7 @@ export interface PriorConversation {
 }
 
 export interface PendingConfirmation {
-  kind: "city" | "comps";
+  kind: "city" | "comps" | "price";
   /** The interpretation to run when the user says yes. */
   interpretation: Interpretation;
   city?: string;
@@ -83,6 +83,10 @@ export interface Discourse {
   focus?: Focus;
   /** The listing the user last opened ("#2"), for "can I offer less?". */
   lastReferencedId?: string;
+  /** D85: the primer was just described and a yes or no answers it (one message only). */
+  primerOffered?: boolean;
+  /** The last definition question, so "tell me more" shows its full passages (D81). */
+  lastKnowledge?: { query: string; metric?: string; sources?: string[] };
   lastReferencedCity?: string;
   /** The last listings focus, kept when the focus moves to a market snapshot, so "#2" still resolves. */
   lastListings?: Focus;
@@ -101,9 +105,78 @@ export interface Discourse {
   startedAt?: string;
   /** The last reply ended with the audio offer, so a bare "yes" or "no" answers it. */
   audioOffered?: boolean;
+  /** @deprecated Legacy summary-email data, discarded on session load. */
+  record?: ConversationRecord[];
+  /** @deprecated Legacy summary-email metadata. */
+  recordDropped?: number;
+  /** The email this conversation is arranging, if any. */
+  email?: EmailState;
+  /** The last reply ended with "Is there anything else you need today?", so a bare "no" closes. */
+  closingAsked?: boolean;
   /** The spoken script of the last reply, for "read that to me" (never agent names or links). */
   lastSpoken?: string;
 }
+
+/** Legacy persisted data only; no longer collected. */
+export interface ConversationRecord {
+  step: number;
+  question: string;
+  intent: string;
+  agent: string;
+  /** The agent's own reply as plain text: the same figures and source line, no markup, no agent remarks (see presentation/digest.ts). */
+  digest: string;
+  /** The home this turn opened ("#2"), which makes it a requested home. */
+  openedId?: string;
+}
+
+/**
+ * Where an email stands. `address`: waiting for the address; `confirm_address`: read back, waiting for yes;
+ * `preview`: a draft is shown, waiting for "send"; `idle`: no step is open. A read-back and a preview are
+ * good for the next message only: anything else sets them aside (ADR-0009).
+ */
+export interface EmailState {
+  /** What the open step (address, read-back, preview) is about. */
+  /** "summary" is read only to discard sessions saved before removal. */
+  kind: "summary" | "report" | "listing";
+  stage: "address" | "confirm_address" | "preview" | "idle";
+  /** The homes a listing email is about (exactly the ones named), and how to name them. */
+  listingIds?: string[];
+  listingLabel?: string;
+  /** The recipient, kept for this conversation only; never logged and never spoken. */
+  to?: string;
+  confirmed?: boolean;
+  /** The last address the user confirmed: an unanswered read-back of a new one falls back to it. */
+  confirmedTo?: string;
+  /** The city of a market report. */
+  city?: string;
+  draftId?: string;
+  /** The content hash of the draft the user was shown; approving anything else sends nothing. */
+  draftHash?: string;
+  /** @deprecated Discarded on load; never schedules email. */
+  summaryDue?: boolean;
+  /** Homes named for the email ("include #1 and #3"). */
+  includeIds?: string[];
+  /** "Leave out the homes." */
+  noHomes?: boolean;
+  /** The address changed while a draft was shown: draft again once it is confirmed. */
+  redraft?: boolean;
+}
+
+const EMAIL_ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// A mistyped address ("pat@example") is still somebody's address.
+const EMAIL_LIKE = /\S+@\S+/g;
+const PHONE_NUMBER = /\+?\d[\d\s().-]{7,}\d/g;
+
+/** Email addresses, complete or mistyped, replaced by a placeholder. Numbers are left alone, so a price range still parses. */
+export function redactEmails(text: string): string {
+  return text.replace(EMAIL_ADDRESS, "[email]").replace(EMAIL_LIKE, "[email]");
+}
+
+/** A user's words as they may be kept: phone numbers and email addresses removed. */
+export function redactContacts(text: string): string {
+  return redactEmails(text).replace(PHONE_NUMBER, "[number]");
+}
+
 
 /** What a user chose once and keeps across conversations and resets. */
 export interface UserPrefs {
@@ -111,6 +184,8 @@ export interface UserPrefs {
   audio?: "on" | "off";
   /** The audio offer was shown; it is made once. */
   audioAsked?: boolean;
+  /** D85: explanations from the Real Estate Data Analyst Primer first, until "primer off". */
+  primer?: "on" | "off";
 }
 
 export interface UserSession extends Partial<PropertyFilters> {
@@ -134,7 +209,7 @@ export const MAX_HISTORY = 10;
 export const MAX_PRIOR_CONVERSATIONS = 3;
 
 const FILTER_KEYS = [
-  "city", "minPrice", "maxPrice", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
+  "city", "minPrice", "maxPrice", "priceTarget", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
   "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "waterfront", "basement", "newConstruction",
 ] as const;
 
@@ -197,7 +272,7 @@ export class MemorySessionStore implements SessionStore {
 // phone numbers never appear on disk.
 export class FileSessionStore implements SessionStore {
   constructor(private readonly directory: string) {
-    mkdirSync(directory, { recursive: true });
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
   }
 
   private pathFor(userId: string): string {
@@ -214,7 +289,14 @@ export class FileSessionStore implements SessionStore {
   }
 
   save(userId: string, session: UserSession): void {
-    writeFileSync(this.pathFor(userId), JSON.stringify(session, null, 2));
+    // A session can hold an email address: readable by the owner only.
+    const path = this.pathFor(userId);
+    writeFileSync(path, JSON.stringify(session, null, 2), { mode: 0o600 });
+    try {
+      chmodSync(path, 0o600);
+    } catch {
+      // a file system without modes
+    }
   }
 
   delete(userId: string): void {
@@ -240,7 +322,21 @@ function isCurrent(session: UserSession | undefined, now: number): session is Us
 
 export function getSession(userId: string, now = Date.now()): UserSession {
   const existing = store.load(userId);
-  if (isCurrent(existing, now)) return existing;
+  if (isCurrent(existing, now)) {
+    const d = existing.discourse;
+    const legacy = "record" in d || "recordDropped" in d || "closingAsked" in d || d.email?.kind === "summary" || Boolean(d.email && ("summaryDue" in d.email || "includeIds" in d.email || "noHomes" in d.email));
+    delete d.record;
+    delete d.recordDropped;
+    delete d.closingAsked;
+    if (d.email?.kind === "summary") delete d.email;
+    if (d.email) {
+      delete d.email.summaryDue;
+      delete d.email.includeIds;
+      delete d.email.noHomes;
+    }
+    if (legacy) store.save(userId, existing);
+    return existing;
+  }
 
   // An expired conversation is condensed and carried forward, so the next one
   // can recall it ("what did we talk about?") or resume it.
@@ -281,7 +377,7 @@ export function rememberShown(discourse: Discourse, ids: readonly string[]): str
 }
 
 export function pushTurn(discourse: Discourse, user: string, summary: string): TurnSummary[] {
-  const safeUser = user.replace(/\+?\d[\d\s().-]{7,}\d/g, "[number]").slice(0, 120);
+  const safeUser = redactContacts(user).slice(0, 120);
   return [...discourse.turns, { user: safeUser, summary: summary.slice(0, 160) }].slice(-MAX_TURN_SUMMARIES);
 }
 

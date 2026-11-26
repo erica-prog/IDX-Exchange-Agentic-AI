@@ -1,9 +1,9 @@
 // The single entry point for a conversation turn: classify, dispatch, remember.
 
-import { countActiveListings, getActiveListingsByIds, getListingDetails, getListingsAsOf, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type ListingDetails } from "../data/listings.js";
+import { countActiveListings, getActiveListingsByIds, getListingAgentContact, getListingDetails, getListingsAsOf, type ListingAgentContact, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type ListingDetails } from "../data/listings.js";
 import { getLastSales, getSoldHomeDetails, getSoldHomesByIds, isSoldHome, isSoldId, searchSoldHomes, soldIdFor, type LastSale, type SoldHome } from "../data/sold-homes.js";
-import type { PropertyFilters } from "../nlu/property-filters.js";
-import { getCityRanking, getComps, getMarketStats, getMonthlySeries, getSoldDataFrom, getSoldDataThrough, listSoldCities, windowEndingAt, type SoldComp } from "../data/sold.js";
+import { priceBand, type PropertyFilters } from "../nlu/property-filters.js";
+import { getCityRanking, getComps, getMarketStats, getQualifiedComps, getMonthlySeries, getSoldDataFrom, getSoldDataThrough, listSoldCities, windowEndingAt, type CompSubject, type SoldComp } from "../data/sold.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { narrateIfEnabled } from "../llm/narrative.js";
 import {
@@ -12,6 +12,7 @@ import {
   getSession,
   pushHistory,
   pushTurn,
+  summarizeConversation,
   rememberShown,
   sessionFilters,
   updateSession,
@@ -23,11 +24,13 @@ import {
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import { hasFilters } from "../nlu/interpretation.js";
 import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, type TurnRecord } from "../observability/turn-log.js";
-import { formatDateLabel, formatListingDetails, formatSoldComp, formatSoldHomeDetails, percentOfList, relistedNote } from "../presentation/property-cards.js";
+import { closedAfterListing, domSentence, formatDateLabel, formatListingDetails, listingDescription, listingDays, formatSoldComp, formatSoldHomeDetails, percentOfList, relistedNote } from "../presentation/property-cards.js";
+import { CLOSING_THANKS, setAsideEmailStep } from "../agents/email/agent.js";
 import { ragAgent } from "../agents/knowledge/agent.js";
 import { runKnowledgeSearch, type KnowledgeFn } from "../agents/knowledge/python-bridge.js";
 import { defaultTrend, marketAgent, type MarketDeps } from "../agents/market-analytics/agent.js";
 import type { MarketFacts } from "../agents/market-analytics/facts.js";
+import { allAfter, closedRange, findComparables, impliedRange, rangeText } from "../agents/market-analytics/comparables.js";
 import { explainRecommendation, recommendationAgent, type RecommendationDeps } from "../agents/recommendation/agent.js";
 import { agentFor } from "../agents/registry.js";
 import {
@@ -37,6 +40,7 @@ import {
   FILTER_FIELDS,
   mergeFilters,
   money,
+  shortMoney,
   propertySearchAgent,
   QUESTIONS,
   type AgentReply,
@@ -47,7 +51,10 @@ import { similarSalesFilters, type SoldDeps } from "../agents/property-search/so
 import { describeCandidates, HELP_TEXT, nothingToContinue, resolveReference } from "./discourse.js";
 import { classify } from "./router.js";
 import { AUDIO_OFFER, voiceEnabled } from "../channels/whatsapp/voice.js";
+import { channelOf, type Channel } from "../config/channels.js";
+import { collapseRepeatedWords } from "../nlu/known-terms.js";
 import { SPOKEN_HELP, SPOKEN_OFFER, toSpoken } from "../presentation/spoken.js";
+import { BUY_INTENT } from "../nlu/commands.js";
 
 export interface OrchestratorDeps {
   search?: SearchFn;
@@ -66,10 +73,14 @@ export interface OrchestratorDeps {
   sold?: SoldDeps;
   /** The latest earlier sale of active listings, for "Last sold ..." notes. */
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+  /** The listing agent's business contact for an active listing (D55). */
+  agentContact?: (listingId: string) => Promise<ListingAgentContact | null>;
   /** Retrieval over the knowledge index for definitional questions (ADR-0008). */
   knowledge?: KnowledgeFn;
   /** The inbound message was a voice note: answer aloud too unless the user turned audio off. */
   voiceInput?: boolean;
+  /** D84: the web's "Ask the primer" is selected for this message: answer from the primer only. */
+  primerOnly?: boolean;
   llm?: LlmProvider;
   now?: () => number;
 }
@@ -82,6 +93,13 @@ export interface TurnResult {
   audioOffer?: string;
   /** The script to speak for this reply; absent means text only. */
   spoken?: string;
+  /** The homes this reply lists, in the order shown; a surface with cards (the web chat) draws them from here. */
+  shown?: ActiveListing[];
+  /** Ordered photo URLs of the home opened in this reply; never diagnostic text. */
+  listingPhotos?: { title: string; urls: string[] };
+  listingDescription?: { preview: string; full: string };
+  /** Where this reply's figures and listings came from, as the agent wrote it. */
+  provenance: string[];
   interpretation: Interpretation;
   session: UserSession;
   agent: string;
@@ -114,6 +132,8 @@ function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps
     cities: traced("list_cities", deps.cities ?? listCitiesWithListings, (filters, limit) => compact({ ...filters, limit }), calls),
     semantic: traced("semantic_search", deps.semantic ?? semanticSearch, (_query, opts) => compact({ ...(opts?.filters ?? {}), seedId: opts?.seedId, excluded: opts?.exclude?.length, terms: opts?.terms?.length, topK: opts?.topK }), calls),
     details: traced("listing_details", deps.details ?? getListingDetails, (listingId) => ({ listingId }), calls),
+    // The id only: the contact details never reach the trace.
+    agentContact: traced("listing_agent", deps.agentContact ?? getListingAgentContact, (listingId) => ({ listingId }), calls, (c) => ({ found: c != null })),
     byIds: traced("listings_by_id", deps.byIds ?? getActiveListingsByIds, (ids) => ({ ids: [...ids] }), calls),
     // The question text never lands in the trace; the chunk ids and scores do (AC-K12).
     knowledge: traced(
@@ -130,6 +150,13 @@ function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps
       trend: traced("price_trend", m.trend ?? defaultTrend, (city, months) => ({ city, months }), calls),
       ranking: traced("city_ranking", m.ranking ?? getCityRanking, (window, options, segment) => compact({ ...windowArgs(window), ...options, ...(segment ?? {}) }), calls),
       comps: traced("sold_comps", m.comps ?? getComps, (city, window, options) => compact({ city, ...windowArgs(window), ...options }), calls),
+      // Coordinates stay out of the log: the arguments name the city, the matching rules, and whether distance was used.
+      qualifiedComps: traced(
+        "qualified_comps",
+        m.qualifiedComps ?? getQualifiedComps,
+        (subject, window, radiusMiles) => compact({ city: subject.city, type: subject.type, beds: subject.beds, baths: subject.baths, sqft: subject.sqft, yearBuilt: subject.yearBuilt, located: subject.latitude != null, radiusMiles: radiusMiles ?? "city", ...windowArgs(window) }),
+        calls,
+      ),
     },
   };
 }
@@ -152,6 +179,14 @@ function turnContext(before: UserSession, after: UserSession): TurnContext {
 }
 
 type Outcome = { reply: AgentReply; agent: string };
+
+/** Who is asking, for the one agent that must know: only the requester can approve an email. */
+interface TurnIdentity {
+  owner: string;
+  now: number;
+  /** WhatsApp or web chat, from the raw ID; never logged (D69). */
+  channel: Channel;
+}
 
 export const WELCOME =
   "Hi! I'm AI IDXExchange, your real estate assistant. I can help you find homes, explore recent sales, and understand local market data. Ask naturally, for example \"Find three-bedroom homes in Irvine under $1.2 million\" or \"How's the market in San Diego?\" Type help anytime for examples.";
@@ -184,7 +219,35 @@ function searchOptions(deps: OrchestratorDeps, extra: SearchExtra = {}) {
 /** The list "#2" points into: listings (active or sold) or the numbered recent-sales list. */
 function listingsFocus(session: UserSession): Focus | undefined {
   const focus = session.discourse.focus;
-  return focus?.kind === "listings" || focus?.kind === "comps" ? focus : session.discourse.lastListings;
+  // A search that found nothing shows nothing: "#1" still means the last list that had homes in it.
+  return (focus?.kind === "listings" || focus?.kind === "comps") && focus.itemIds.length > 0 ? focus : session.discourse.lastListings;
+}
+
+const plainAddress = (text: string) => text.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * "No, I want 320 Bronze, Irvine": a home already shown in this conversation, named by its street address.
+ * Looks only among homes the user has seen (the list on screen first, then earlier ones), and only acts when
+ * exactly one matches.
+ */
+async function shownHomeByAddress(session: UserSession, text: string, deps: OrchestratorDeps): Promise<{ listing: ActiveListing; position?: number } | null> {
+  if (!/\b\d{1,6}\s+[A-Za-z]/.test(text)) return null;
+  const said = ` ${plainAddress(text)} `;
+  const matches = (homes: readonly ActiveListing[]) => homes.filter((h) => h.address && plainAddress(h.address).length >= 5 && said.includes(` ${plainAddress(h.address)} `));
+  const onScreen = await shownListings(session, deps);
+  const here = matches(onScreen);
+  if (here.length === 1) return { listing: here[0]!, position: onScreen.indexOf(here[0]!) + 1 };
+  if (here.length > 1) return null;
+  const earlier = session.discourse.shownIds.filter((id) => !onScreen.some((h) => h.listingId === id)).slice(-50);
+  if (!earlier.length) return null;
+  const soldIds = earlier.filter(isSoldId);
+  const activeIds = earlier.filter((id) => !isSoldId(id));
+  const [active, sold] = await Promise.all([
+    activeIds.length ? (deps.byIds ?? getActiveListingsByIds)(activeIds) : Promise.resolve([] as ActiveListing[]),
+    soldIds.length ? (deps.sold?.byIds ?? getSoldHomesByIds)(soldIds) : Promise.resolve([] as SoldHome[]),
+  ]);
+  const found = matches([...active, ...sold]);
+  return found.length === 1 ? { listing: found[0]! } : null;
 }
 
 /** The shown homes in display order; sold ids (`sold:<key>`) load from the sales table. */
@@ -214,7 +277,7 @@ async function rerun(session: UserSession, interp: Interpretation, deps: Orchest
   }
   if (focus?.kind === "listings" && focus.mode === "recommend") {
     const shown = await shownListings(session, deps);
-    const reply = await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
+    const reply = await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, lastSales: deps.lastSales, shown });
     return notes.length ? { ...reply, reply: `${notes.join(". ")}.\n\n${reply.reply}` } : reply;
   }
   if (focus?.kind === "listings" && focus.mode && focus.mode !== "search") {
@@ -241,7 +304,7 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
     }
     if (focus.mode === "recommend") {
       const shown = await shownListings(session, deps);
-      return { reply: await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown, page }), agent: "recommendation" };
+      return { reply: await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, lastSales: deps.lastSales, shown, page }), agent: "recommendation" };
     }
     if (focus.mode && focus.mode !== "search") {
       const again: Interpretation = { ...blank(interp), intent: focus.mode === "hybrid" ? "hybrid" : "describe", description: focus.description ?? focus.query, filters: focus.filters ?? {} };
@@ -253,6 +316,13 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
     const comps: Interpretation = { ...blank(interp), intent: "comps", market: { metrics: [], scope: { cities: [focus.city ?? ""] }, depth: "quick" } };
     const reply = await marketAgent(session, comps, deps.market);
     return { reply: { ...reply, reply: `Here are the recent sales behind those numbers.\n\n${reply.reply}` }, agent: "market-analytics" };
+  }
+  // A matched list ("sales most like ...") is complete: paging on would mix in sales that don't match (D63).
+  if (focus.market?.subject) {
+    return {
+      reply: plain(`Those are all the sales that match ${focus.market.subject.label} by the rules shown. Say "what sold recently in ${focus.city}" for other sales there.`, "no more matching comps"),
+      agent: "market-analytics",
+    };
   }
   // comps: the next five older sales
   const shown = focus.itemIds.length;
@@ -283,6 +353,11 @@ async function resolveTarget(session: UserSession, interp: Interpretation, deps:
   const lastId = session.discourse.lastReferencedId;
   const last = lastId ? shown.find((l) => l.listingId === lastId) : undefined;
   if (last) return { listing: last, position: shown.indexOf(last) + 1 };
+  // The home in question may have been chosen by its address and not be in the list on screen: it is still "it".
+  if (lastId) {
+    const [selected] = isSoldId(lastId) ? await (deps.sold?.byIds ?? getSoldHomesByIds)([lastId]) : await (deps.byIds ?? getActiveListingsByIds)([lastId]);
+    if (selected) return { listing: selected, position: 0 };
+  }
   if (shown.length === 1) return { listing: shown[0]!, position: 1 };
   return { ask: shown.length ? 'Which listing do you mean? Say "#2" or the address.' : "Which listing? Show me some homes first, then say \"#2\"." };
 }
@@ -295,39 +370,107 @@ async function handleReference(session: UserSession, interp: Interpretation, dep
   if ("ask" in target) return { reply: plain(target.ask, "I couldn't tell which listing you meant"), agent: "orchestrator" };
   if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which listing you meant"), agent: "orchestrator" };
   const { listing, position } = target;
-  if (reference.wantsSimilar) {
+  if (!reference.wantsSimilar) return openHome(listing, position, deps, interp.purchase === true);
+  {
     const label = `${listing.address}, ${listing.city}`;
     const again: Interpretation = { ...blank(interp), intent: "describe", description: label };
     const reply = await semanticAgent(session, again, { semantic: deps.semantic, asOf: deps.asOf, seedId: listing.listingId, seedLabel: label });
     return { reply: { ...reply, referencedId: listing.listingId }, agent: "semantic-search" };
   }
+}
+
+/**
+ * Exactly the homes a listing email names: every "#n", every address of a home the user was shown, "these" or
+ * "both" for the list on screen, or else the home just opened. Addresses that match nothing are counted so the
+ * preview can say they were left out; nothing outside what was named is added.
+ */
+async function homesForListingEmail(session: UserSession, interp: Interpretation, shown: ActiveListing[], deps: OrchestratorDeps): Promise<{ listings: ActiveListing[]; unmatched: number }> {
+  const text = interp.resolvedText;
+  const out: ActiveListing[] = [];
+  const add = (h: ActiveListing | undefined) => {
+    if (h && !out.some((x) => x.listingId === h.listingId)) out.push(h);
+  };
+  for (const n of interp.email?.include ?? []) add(shown[n - 1]);
+  // Each address-like phrase is looked up on its own, among homes on screen first, then homes seen earlier.
+  const phrases = text.match(/\b\d{1,6}\s+[A-Za-z][A-Za-z.' -]*?(?=,|\band\b|&|$|[.?!;])/g) ?? [];
+  let unmatched = 0;
+  for (const phrase of phrases) {
+    const found = await shownHomeByAddress(session, phrase, deps).catch(() => null);
+    if (found) add(found.listing);
+    else unmatched++;
+  }
+  if (!out.length && !phrases.length) {
+    if (/\b(?:these|those|both|them|all)\b/i.test(text)) for (const h of shown.slice(0, /\bboth\b|\btwo\b/i.test(text) ? 2 : 5)) add(h);
+    else {
+      const lastId = session.discourse.lastReferencedId;
+      add(lastId ? shown.find((l) => l.listingId === lastId) ?? (isSoldId(lastId) ? (await (deps.sold?.byIds ?? getSoldHomesByIds)([lastId]))[0] : (await (deps.byIds ?? getActiveListingsByIds)([lastId]))[0]) : undefined);
+      if (!out.length && shown.length === 1) add(shown[0]);
+    }
+  }
+  return { listings: out, unmatched };
+}
+
+/** D56: what to do next when someone says they want to buy this home. Nothing here acts on their behalf. */
+function buyingSteps(home: ActiveListing, asOf: string | null): string {
+  return [
+    `*Buying ${home.address || `MLS# ${home.displayId}`}, ${home.city}*`,
+    `This listing comes from the MLS feed${asOf ? ` as of ${formatDateLabel(asOf)}` : ""}, so first check that it is still for sale. Here you can ask "can I offer less?" for the negotiating picture, "similar sales" for what homes like it sold for, "who is the listing agent?" for the agent's business contact, or "email me this listing" to keep the details. A licensed agent can help you make an offer.`,
+  ].join("\n");
+}
+
+/** One home's details: by its number in the list on screen, or by its address when it is not on screen. */
+async function openHome(listing: ActiveListing, position: number | undefined, deps: OrchestratorDeps, purchase = false): Promise<Outcome> {
   if (isSoldHome(listing) || isSoldId(listing.listingId)) return soldDetails(listing, position, deps);
   const details = await (deps.details ?? getListingDetails)(listing.listingId);
-  if (!details) return { reply: plain(`#${position} (${listing.address}) is no longer active.`, "details unavailable"), agent: "property-search" };
+  const label = position ? `#${position}` : listing.address;
+  if (!details) return { reply: plain(`${label}${position ? ` (${listing.address})` : ""} is no longer active.`, "details unavailable"), agent: "property-search" };
   const asOf = await (deps.asOf ?? getListingsAsOf)();
   const lastSale = (await (deps.lastSales ?? getLastSales)([listing.listingId])).get(listing.listingId) ?? null;
+  const name = `${details.address || `MLS# ${details.displayId}`}, ${details.city}`;
+  if (closedAfterListing(lastSale, details)) {
+    // The status leads, the old listing follows as history, and nothing invites an offer on it.
+    const card = formatListingDetails(details, position, null).replace(/\nSay "more like this"[^\n]*$/, "");
+    const lead = `*${name} sold on ${formatDateLabel(lastSale.closeDate) ?? lastSale.closeDate} for ${money(lastSale.closePrice)}* (sale price). The details below are from its earlier listing: ${money(details.price)} is an old asking price, and I can't confirm a newer listing.`;
+    const next = purchase
+      ? `There is no offer to make on it unless it is listed again. Say "more like this" for homes like it that are for sale, or "similar sales" for what homes like it sold for.`
+      : `Say "more like this" for homes like it that are for sale, or "similar sales" for what homes like it sold for.`;
+    return {
+      reply: {
+        reply: `${lead}\n\n${card}\n\n${next}\n\nSource: MLS listing (historical asking price) and MLS closed sale (sale price)${asOf ? `; listing feed updated ${formatDateLabel(asOf)}` : ""}.`,
+        summary: `details for ${position ? `#${position} ` : ""}${listing.listingId} (sold after listing)`,
+        provenance: [`Listing ${listing.listingId} from the MLS listing feed, and the closed sale recorded for the same MLS key on or after its on-market date.`],
+        referencedId: listing.listingId,
+        referencedCity: details.city,
+        ...(details.photoUrls?.length ? { listingPhotos: { title: name, urls: details.photoUrls } } : {}),
+        listingDescription: listingDescription(details),
+      },
+      agent: "property-search",
+    };
+  }
   return {
     reply: {
-      reply: `${formatListingDetails(details, position, lastSale)}\n\nSource: active MLS listing (asking price)${asOf ? `, feed updated ${formatDateLabel(asOf)}` : ""}.`,
-      summary: `details for #${position} ${listing.listingId}`,
+      reply: `${formatListingDetails(details, position, lastSale)}${purchase ? `\n\n${buyingSteps(details, asOf)}` : ""}\n\nSource: active MLS listing (asking price)${asOf ? `, feed updated ${formatDateLabel(asOf)}` : ""}.`,
+      summary: `details for ${position ? `#${position} ` : ""}${listing.listingId}`,
       provenance: [`Listing ${listing.listingId} from the MLS listing feed, including the agent's remarks and its recorded price history.`, ...(lastSale ? ["Its earlier sale is the latest closed sale recorded for the same MLS key."] : [])],
       referencedId: listing.listingId,
       referencedCity: details.city,
+      ...(details.photoUrls?.length ? { listingPhotos: { title: name, urls: details.photoUrls } } : {}),
+      listingDescription: listingDescription(details),
     },
     agent: "property-search",
   };
 }
 
 /** "#2" on a sold list: the grouped sale record, with a note when the home is for sale again. */
-async function soldDetails(listing: ActiveListing, position: number, deps: OrchestratorDeps): Promise<Outcome> {
+async function soldDetails(listing: ActiveListing, position: number | undefined, deps: OrchestratorDeps): Promise<Outcome> {
   const details = await (deps.sold?.details ?? getSoldHomeDetails)(listing.listingId);
-  if (!details) return { reply: plain(`I couldn't find the sale record for #${position} any more.`, "sold details unavailable"), agent: "property-search" };
+  if (!details) return { reply: plain(`I couldn't find the sale record for ${position ? `#${position}` : "that home"} any more.`, "sold details unavailable"), agent: "property-search" };
   const [relisted] = await (deps.byIds ?? getActiveListingsByIds)([String(details.listingKey)]);
   const dataThrough = await (deps.sold?.dataThrough ?? getSoldDataThrough)();
   return {
     reply: {
       reply: `${formatSoldHomeDetails(details, position, relisted?.listingId === String(details.listingKey) ? relisted : null)}\n\nSource: MLS closed sale (sale price); data through ${formatDateLabel(dataThrough)}.`,
-      summary: `details for #${position} (${details.address || "a sale"}, ${details.city})`,
+      summary: `details for ${position ? `#${position} ` : ""}(${details.address || "a sale"}, ${details.city})`,
       provenance: ["The latest recorded sale of this home: sale and list prices, dates, home facts, location, and the listing and buyer offices as reported to the MLS."],
       referencedId: listing.listingId,
       referencedCity: details.city,
@@ -377,22 +520,57 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
     };
   }
   const details = (await (deps.details ?? getListingDetails)(listing.listingId)) ?? { ...listing, remarks: null, yearBuilt: null };
+  // A listing whose own closing is on record is not a negotiation: an old asking price is not a current offer opportunity.
+  const closing = (await (deps.lastSales ?? getLastSales)([listing.listingId]).catch(() => new Map<string, LastSale>())).get(listing.listingId);
+  if (closedAfterListing(closing, details)) {
+    const name = `${details.address || `MLS# ${details.displayId}`}, ${details.city}`;
+    const soldThrough = await (deps.sold?.dataThrough ?? getSoldDataThrough)();
+    return {
+      reply: plain(
+        [
+          `*${name} already sold*`,
+          `The records here show it closed on ${formatDateLabel(closing.closeDate)} for ${money(closing.closePrice)} (sale price). ${money(details.price)} is an older asking price, so there is no offer to make on it unless it is listed again, and I can't confirm a newer listing.`,
+          'Say "more like this" for homes like it that are for sale, or "similar sales" for what homes like it sold for.',
+          `Source: MLS listing (historical asking price) and MLS closed sale (sale price); sales data through ${formatDateLabel(soldThrough)}.`,
+        ].join("\n\n"),
+        `explained that ${details.listingId} sold after it was listed`,
+        { referencedId: details.listingId, referencedCity: details.city, pendingQuestion: null, provenance: ["The listing's own closing: a sale recorded for the same MLS key on or after its on-market date."] },
+      ),
+      agent: "negotiation",
+    };
+  }
   const dataThrough = await (deps.market?.dataThrough ?? getSoldDataThrough)();
   const window = windowEndingAt(dataThrough, 12);
-  const sqftRange: [number, number] | undefined = details.sqft ? [Math.round(details.sqft * 0.8), Math.round(details.sqft * 1.2)] : undefined;
-  const compsOptions = { limit: 5, ...(details.beds != null ? { beds: details.beds } : {}), ...(details.type ? { type: details.type } : {}), ...(sqftRange ? { sqftRange } : {}) };
-  const [comps, stats] = await Promise.all([
-    (deps.market?.comps ?? getComps)(details.city, window, compsOptions),
+  // D63: the nearest qualified sales (1 mile, then 2, then the city), each with how it differs from this home.
+  const subject: CompSubject = {
+    city: details.city,
+    type: details.type,
+    beds: details.beds,
+    baths: details.baths,
+    sqft: details.sqft,
+    yearBuilt: details.yearBuilt,
+    latitude: details.latitude ?? null,
+    longitude: details.longitude ?? null,
+  };
+  const [set, stats] = await Promise.all([
+    findComparables(subject, window, deps.market?.qualifiedComps),
     (deps.market?.stats ?? getMarketStats)(details.city, window),
   ]);
+  const comps = set.comps;
+  const implied = set.enough ? impliedRange(subject, comps) : null;
   const prices = comps.map((c) => c.closePrice);
+  // The direction is judged against the sale prices stated in the reply; the implied range is context only.
   const low = prices.length ? Math.min(...prices) : null;
   const high = prices.length ? Math.max(...prices) : null;
   const reduced = details.previousPrice != null && details.previousPrice > details.price;
-  const dom = details.daysOnMarket;
+  const days = listingDays(details);
+  const priceDate = details.priceChangedAt ?? details.onMarketDate;
+  const dateText = (iso: string) => formatDateLabel(iso.slice(0, 10)) ?? iso;
 
-  const facts: string[] = [`Asking ${money(details.price)}.`];
-  if (dom != null) facts.push(`It has been listed for ${dom} days${details.onMarketDate ? ` (since ${formatDateLabel(details.onMarketDate)})` : ""}.`);
+  const facts: string[] = [`Asking ${money(details.price)} (asking price).`];
+  const compFacts: string[] = [];
+  const domText = domSentence(details);
+  if (domText) facts.push(domText);
   facts.push(
     reduced
       ? `The price was reduced from ${money(details.previousPrice!)}${details.priceChangedAt ? ` on ${formatDateLabel(details.priceChangedAt)}` : ""}.`
@@ -400,31 +578,62 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
         ? "No price reduction recorded."
         : "No price history is recorded for this listing.",
   );
-  const compDescription = [details.beds != null ? `${details.beds}-bed` : null, details.type === "Condominium" ? "condos" : details.type === "Townhouse" ? "townhomes" : "homes", sqftRange ? `around ${details.sqft!.toLocaleString("en-US")} sq ft` : null].filter(Boolean).join(" ");
-  if (comps.length && low != null && high != null) {
-    facts.push(`${comps.length} comparable ${compDescription} in ${details.city} sold between ${money(low)} and ${money(high)} in the last 12 months (sale prices, data through ${formatDateLabel(dataThrough)}).`);
+  if (comps.length) {
+    const closed = closedRange(comps, dateText);
+    const count = `${comps.length} comparable ${comps.length === 1 ? "sale" : "sales"}`;
+    compFacts.push(`${count} closed${closed ? ` ${closed}` : ""} for ${rangeText(comps)} (sale prices), matched on ${set.criteria}.`);
+    if (implied) {
+      const ppsf = implied.ppsfLow === implied.ppsfHigh ? money(implied.ppsfLow) : `${money(implied.ppsfLow)} to ${money(implied.ppsfHigh)}`;
+      const value = implied.low === implied.high ? money(implied.low) : `${money(implied.low)} to ${money(implied.high)}`;
+      compFacts.push(`At their ${ppsf} per sq ft, this home's ${subject.sqft!.toLocaleString("en-US")} sq ft implies about ${value} (an estimate, not an appraisal).`);
+    }
+    if (!set.enough) compFacts.push(`That is too few to judge the asking price.`);
+    // D64: sales after the asking price was set show later prices, not what the seller priced against.
+    const later = priceDate ? comps.filter((c) => c.closeDate > priceDate).length : 0;
+    if (allAfter(comps, priceDate)) compFacts.push(`All of them closed after this asking price was set (${formatDateLabel(priceDate)}), so they show what similar homes fetched later, not what the seller was pricing against.`);
+    else if (later > 0) compFacts.push(`${later} of them closed after this asking price was set (${formatDateLabel(priceDate)}), so they show later prices than the seller had.`);
   } else {
-    facts.push(`I found no closed sales of comparable ${compDescription} in ${details.city} in the last 12 months, so there is no direct comp range.`);
+    compFacts.push(`I found no closed sales like it (${set.criteria}), so there is no comparable range.`);
   }
   if (stats.listToClosePct != null && stats.soldCount >= 10) {
-    facts.push(`Across ${details.city}, sellers got ${stats.listToClosePct}% of list price on average (${stats.soldCount.toLocaleString("en-US")} sales).`);
+    const span = stats.firstCloseDate && stats.lastCloseDate ? ` closed ${dateText(stats.firstCloseDate)} to ${dateText(stats.lastCloseDate)}` : "";
+    compFacts.push(`Across ${details.city}, sellers got ${stats.listToClosePct}% of list price on average (${stats.soldCount.toLocaleString("en-US")} sales${span}).`);
   }
 
-  const belowComps = high != null && details.price > high;
-  const insideComps = low != null && high != null && details.price >= low && details.price <= high;
-  const buyerSignals = Number(belowComps) + Number(reduced) + Number((dom ?? 0) > 60) + Number(stats.listToClosePct != null && stats.listToClosePct < 99);
-  const assessment =
-    buyerSignals >= 2
-      ? "Those facts could support an offer below asking."
-      : insideComps && (dom ?? 0) < 21 && (stats.listToClosePct ?? 0) >= 100
-        ? "Those facts point to a competitive listing, so a low offer is less likely to land."
-        : "Those facts are mixed: there is some basis for negotiating, but not a strong one.";
+  // No lean either way without enough close comparables (D63); with them, the comparables decide the direction
+  // and the other facts only strengthen or soften it.
+  const aboveComps = set.enough && high != null && details.price > high;
+  const belowRange = set.enough && low != null && details.price < low;
+  // An unknown or reset day count is not a signal either way, and a total across relistings is not one listing's time.
+  const domDays = days && !days.acrossRelistings ? days.days : null;
+  // Each supporting fact carries its date: a price cut and a day count are as old as the feed says they are.
+  const cutWhen = details.priceChangedAt ? ` (${formatDateLabel(details.priceChangedAt)})` : "";
+  const domWhen = details.updatedAt ? ` (as of ${formatDateLabel(details.updatedAt)})` : "";
+  const otherSignals = [reduced ? `the earlier price cut${cutWhen}` : null, domDays != null && domDays > 60 ? `the long time on market${domWhen}` : null, stats.listToClosePct != null && stats.listToClosePct < 99 ? "the city-wide sale-to-list ratio" : null].filter((x): x is string => Boolean(x));
+  const others = otherSignals.length > 1 ? `${otherSignals.slice(0, -1).join(", ")} and ${otherSignals[otherSignals.length - 1]}` : otherSignals[0] ?? "";
+  const assessment = !set.enough
+    ? "Without enough close comparable sales, I can't say whether there is room below asking; price history and time on market are only part of the picture."
+    : aboveComps
+      ? otherSignals.length
+        ? `The asking price is above what the comparable homes sold for, and ${others} also point the same way, so those facts could support an offer below asking.`
+        : "The asking price is above what the comparable homes sold for, which could support an offer below asking."
+      : belowRange
+        ? "The asking price is below what the comparable homes sold for, so the comparable sales don't support a lower offer."
+        : domDays != null && domDays < 21 && (stats.listToClosePct ?? 0) >= 100
+          ? "The asking price is within what the comparable homes sold for, and homes in the city sold at or above list on average, so a low offer is less likely to land."
+          : otherSignals.length
+            ? `Mixed: the asking price is within what the comparable homes sold for, while ${others} suggest some room to negotiate.`
+            : "The asking price is within what the comparable homes sold for, so there is no strong basis for a lower offer.";
 
+  const label = `${details.address || `MLS# ${details.displayId}`}, ${details.city}`;
+  const listingsAsOf = details.updatedAt ? formatDateLabel(details.updatedAt) : null;
   const reply = [
     `*${details.address}, ${details.city}: the negotiating picture*`,
     facts.join(" "),
+    compFacts.join(" "),
     `${assessment} Condition, the seller's situation, and competing offers matter, and I can't see those.`,
-    comps.length ? "Would you like to see those comparable sales?" : 'Say "what sold recently there" for the nearest sales I do have.',
+    comps.length ? "Would you like to see those comparable sales, with how each one differs?" : 'Say "what sold recently there" for the nearest sales I do have.',
+    `Source: MLS listing feed (asking price${listingsAsOf ? `, as of ${listingsAsOf}` : ""}) and MLS closed sales (sale prices; data through ${formatDateLabel(dataThrough)}).`,
   ].join("\n\n");
 
   const confirm: PendingConfirmation | undefined = comps.length
@@ -434,8 +643,8 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
         interpretation: {
           ...blank(interp),
           intent: "comps",
-          resolvedText: `what sold recently in ${details.city}`,
-          market: { metrics: [], scope: { cities: [details.city], segment: details.beds != null ? { beds: details.beds } : {} }, depth: "quick", ...(details.sqft ? { sqft: details.sqft } : {}) },
+          resolvedText: `comparable sales for ${label}`,
+          market: { metrics: [], scope: { cities: [details.city] }, depth: "quick", subject: { ...subject, label } },
         },
       }
     : undefined;
@@ -445,8 +654,9 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
       reply,
       summary: `negotiating picture for ${details.listingId}`,
       provenance: [
-        `Listing ${details.listingId}: asking price, days on market, and price history from the MLS listing feed.`,
-        `Comparables: closed sales for ${details.city} matching ${compDescription}, newest first, last 12 months (sale prices).`,
+        `Listing ${details.listingId}: asking price, days on market (as of the feed's last refresh), and price history from the MLS listing feed.`,
+        `Comparables: closed sales matching ${set.criteria}; nearest first, then newest${comps.length ? `, closed ${closedRange(comps, (d) => d)}` : ""} (sale prices; data through ${dataThrough}). At least 3 are needed before the reply leans either way.`,
+        ...(implied ? ["Implied range: the comparables' lowest and highest price per sq ft times this home's size; an estimate, not an appraisal."] : []),
         `Sale-to-list ratio: city-wide average of close price over list price.`,
       ],
       referencedId: details.listingId,
@@ -490,7 +700,7 @@ async function handleRefine(session: UserSession, interp: Interpretation, deps: 
   }
   if (focus?.mode === "recommend") {
     const shown = await shownListings(session, deps);
-    const reply = await recommendationAgent(merged, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown });
+    const reply = await recommendationAgent(merged, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, lastSales: deps.lastSales, shown });
     const prefix = notes.length ? `${notes.map((n) => n.charAt(0).toUpperCase() + n.slice(1)).join(". ")}.\n\n` : "";
     return { reply: { ...reply, reply: `${prefix}${reply.reply}`, sessionChanges: { ...applied.changes, ...mergeFilters(session, interp), ...reply.sessionChanges } }, agent: "recommendation" };
   }
@@ -510,9 +720,12 @@ async function handleUndo(session: UserSession, interp: Interpretation, deps: Or
     const similarFocus = session.discourse.focus?.kind === "listings" && session.discourse.focus.mode === "sold" ? session.discourse.focus.similar : undefined;
     const inComparison = similarFocus != null && session.discourse.focus?.filters?.[field] != null;
     if (session[field] == null && !inComparison) return { reply: plain(`There was no ${field === "maxPrice" ? "budget cap" : field} to drop.`, "nothing to drop"), agent: "orchestrator" };
-    const restored: UserSession = { ...session, [field]: null, ...(field === "maxPrice" ? { noMaxPrice: true } : {}) };
+    // After a stated price the band's two sides came from it together, so dropping the budget drops both (review F8).
+    const band = (field === "maxPrice" || field === "minPrice") && session.priceTarget != null ? { minPrice: null, maxPrice: null, priceTarget: null } : {};
+    const cleared = { [field]: null, ...band, ...(field === "maxPrice" ? { noMaxPrice: true } : {}) };
+    const restored: UserSession = { ...session, ...cleared };
     const reply = await rerun(restored, interp, deps, [`Dropped the ${field === "maxPrice" ? "budget cap" : field === "maxHoa" ? "HOA cap" : field} requirement`]);
-    return { reply: { ...reply, sessionChanges: { [field]: null, ...(field === "maxPrice" ? { noMaxPrice: true } : {}), ...reply.sessionChanges } }, agent: "property-search" };
+    return { reply: { ...reply, sessionChanges: { ...cleared, ...reply.sessionChanges } }, agent: "property-search" };
   }
   const previous = session.discourse.history[session.discourse.history.length - 1];
   if (!previous) return { reply: plain("Nothing to undo yet.", "nothing to undo"), agent: "orchestrator" };
@@ -613,7 +826,26 @@ async function handleResume(session: UserSession, interp: Interpretation, deps: 
 // Dispatch
 // ---------------------------------------------------------------------------
 
-async function dispatch(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
+async function dispatch(session: UserSession, interp: Interpretation, deps: OrchestratorDeps, who: TurnIdentity): Promise<Outcome> {
+  if (interp.needsConfirmation && "price" in interp.needsConfirmation) {
+    // D100: "a million door home". Yes searches around that price; no searches without it (the budget question follows).
+    const price = interp.needsConfirmation.price;
+    const band = priceBand(price);
+    const stored: Interpretation = {
+      ...interp,
+      needsConfirmation: undefined,
+      priceMeaning: "around",
+      filters: { ...interp.filters, ...band, priceTarget: price },
+    };
+    return {
+      reply: plain(
+        `Did you mean a ${money(price)} home? Say "yes" to search around ${money(price)} (${money(band.minPrice)}-${money(band.maxPrice)}), or tell me "up to ${shortMoney(price)}" or "exactly ${shortMoney(price)}".`,
+        "asked what the price meant",
+        { pendingQuestion: "confirm_price", confirm: { kind: "price", interpretation: stored } },
+      ),
+      agent: "orchestrator",
+    };
+  }
   if (interp.needsConfirmation) {
     const city = interp.needsConfirmation.city;
     const stored: Interpretation = {
@@ -631,6 +863,8 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
     };
   }
 
+  if (interp.agentContact) return handleAgentContact(session, interp, deps);
+
   if (interp.confirmation === "no" && (interp.intent === "market" || interp.intent === "comps" || interp.intent === "price_check") && !interp.market?.scope.cities.length) {
     return { reply: plain('Which California city should I look at? For example "Glendale".', "asked which city after a declined suggestion", { pendingQuestion: "city" }), agent: "market-analytics" };
   }
@@ -639,7 +873,9 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
     case "help":
       return { reply: plain(HELP_TEXT, "help"), agent: "orchestrator" };
     case "smalltalk":
-      if (interp.confirmation === "no") return { reply: plain("No problem. Ask me anything else about this listing or the market.", "declined the offer"), agent: "orchestrator" };
+      // A declined offer is answered: its question does not stay open behind the next message.
+      if (interp.confirmation === "no") return { reply: plain("No problem. Ask me anything else about this listing or the market.", "declined the offer", { pendingQuestion: null }), agent: "orchestrator" };
+      if (interp.confirmation === "yes") return { reply: plain("Sure. What else would you like to know?", "has more to ask"), agent: "orchestrator" };
       return { reply: plain(SMALLTALK_REPLY, "greeting"), agent: "orchestrator" };
     case "recall":
       return handleRecall(session);
@@ -649,7 +885,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return handleNegotiate(session, interp, deps);
     case "recommend": {
       const shown = await shownListings(session, deps);
-      return { reply: await recommendationAgent(session, interp, { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, shown }), agent: "recommendation" };
+      return { reply: await recommendationAgent(session, interp, { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, lastSales: deps.lastSales, shown }), agent: "recommendation" };
     }
     case "search": {
       if (interp.declinedQuestion && !hasFilters(interp.filters) && !interp.noMaxPrice) {
@@ -685,6 +921,17 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return { reply: await agentFor(interp.intent)!.run(session, interp, deps), agent: "marketStatsAgent" };
     case "knowledge":
       return { reply: await agentFor("knowledge")!.run(session, interp, deps), agent: "ragAgent" };
+    case "email": {
+      const shown = await shownListings(session, deps);
+      let picked: { listings: ActiveListing[]; unmatched: number } | undefined;
+      if (interp.email?.action === "request" && interp.email.kind === "listing") picked = await homesForListingEmail(session, interp, shown, deps);
+      return { reply: await agentFor("email")!.run(session, interp, { ...deps, email: { ...who, shown, ...(picked ? { listings: picked.listings, unmatched: picked.unmatched } : {}) } }), agent: "emailDraftAgent" };
+    }
+    case "close":
+      // "Bye" ends the conversation; "thanks" only gets the closing message (D44).
+      return { reply: plain(CLOSING_THANKS, "said goodbye", interp.close === "hard" ? { endsConversation: true } : {}), agent: "orchestrator" };
+    case "primer":
+      return primerReply(session, interp.primer ?? "about");
     case "audio": {
       const current = session.prefs?.audio;
       const prefs = (audio: "on" | "off") => ({ sessionChanges: { prefs: { ...session.prefs, audio, audioAsked: true } } });
@@ -770,6 +1017,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return handleUndo(session, interp, deps);
     case "unknown":
     default: {
+      if (interp.outOfScope) return outOfScopeReply(session, interp.outOfScope, deps);
       const hint = interp.unknownCity
         ? interp.unknownCity.suggestions.length
           ? `I don't know "${interp.unknownCity.raw}". Did you mean ${interp.unknownCity.suggestions.join(" or ")}?`
@@ -780,6 +1028,104 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
   }
 }
 
+/** D55: the listing agent's business contact for the home in question, from the listing feed. Never spoken or emailed. */
+async function handleAgentContact(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
+  const named = await shownHomeByAddress(session, interp.resolvedText, deps).catch(() => null);
+  const target = named ? { listing: named.listing } : await resolveTarget(session, interp, deps);
+  const keep = { spoken: "The listing agent's contact details are in the text message.", unrecorded: true } as const;
+  if ("ask" in target) return { reply: plain('Which home\'s listing agent? Open a home first ("#2"), then ask "who is the listing agent?".', "asked which home", { pendingQuestion: null }), agent: "orchestrator" };
+  if ("ambiguous" in target) return { reply: plain(target.ambiguous, "asked which home you meant"), agent: "orchestrator" };
+  const { listing } = target;
+  const name = `${listing.address || `MLS# ${listing.displayId}`}, ${listing.city}`;
+  if (isSoldHome(listing) || isSoldId(listing.listingId)) {
+    return { reply: plain(`${name} already sold, so there is no listing agent to contact about buying it. Say "more like this" for homes like it that are for sale.`, "explained the home sold", { referencedId: listing.listingId }), agent: "orchestrator" };
+  }
+  const contact = await (deps.agentContact ?? getListingAgentContact)(listing.listingId);
+  if (!contact) return { reply: plain(`${name} is no longer in the listing feed, so I have no listing agent for it.`, "listing no longer active", { referencedId: listing.listingId }), agent: "orchestrator" };
+  const lines = [
+    contact.name ? `Agent: ${contact.name}` : null,
+    contact.office ? `Office: ${contact.office}` : null,
+    contact.email ? `Email: ${contact.email}` : null,
+    contact.phone ? `Phone: ${contact.phone}` : contact.officePhone ? `Office phone: ${contact.officePhone}` : null,
+  ].filter(Boolean);
+  const asOf = (await (deps.asOf ?? getListingsAsOf)().catch(() => null)) ?? contact.updatedAt;
+  const source = `Source: the MLS listing feed${asOf ? ` (updated ${formatDateLabel(asOf) ?? asOf})` : ""}; contact details may have changed since.`;
+  const reply = lines.length
+    ? [`*Listing agent for ${name}*`, ...lines, "", "These are the agent's business details from the listing, so buyers can reach them about this home. The listing agent represents the seller; your own agent can represent you.", "", source].join("\n")
+    : `The listing feed has no contact details for the listing agent of ${name}. Your own agent can reach them through the MLS.\n\n${source}`;
+  return { reply: plain(reply, `listing agent contact for ${listing.listingId}`, { referencedId: listing.listingId, referencedCity: listing.city, provenance: [`Listing ${listing.listingId}: listing agent and office as reported in the MLS listing feed.`], ...keep }), agent: "property-search" };
+}
+
+/** The home the user is looking at, by name, for a reply that is about it. */
+async function homeInView(session: UserSession, deps: OrchestratorDeps): Promise<string | null> {
+  const id = session.discourse.lastReferencedId;
+  if (!id) return null;
+  const shown = await shownListings(session, deps);
+  const home = shown.find((l) => l.listingId === id) ?? (isSoldId(id) ? undefined : (await (deps.byIds ?? getActiveListingsByIds)([id]))[0]);
+  return home ? `${home.address || `MLS# ${home.displayId}`}, ${home.city}` : null;
+}
+
+async function outOfScopeReply(session: UserSession, kind: NonNullable<Interpretation["outOfScope"]>, deps: OrchestratorDeps): Promise<Outcome> {
+  const home = await homeInView(session, deps);
+  const city = home ? home.split(", ").at(-1) : session.city ?? session.discourse.focus?.city;
+  switch (kind) {
+    case "weather":
+      return {
+        reply: plain(`I don't have weather information. I can help with homes and the housing market${city ? ` in ${city}` : ""}: for example "how's the market${city ? ` in ${city}` : " in Pasadena"}?" or "homes${city ? ` in ${city}` : " in Irvine"} under $1M".`, "said weather is not available"),
+        agent: "orchestrator",
+      };
+    case "alerts":
+      return {
+        reply: plain(`I can't send alerts when new homes are listed: the listing feed here is a snapshot, not a live feed. I can search it now, for example "homes${city ? ` in ${city}` : " in Irvine"} under $900k", or email you a listing or a market report.`, "said alerts are not available"),
+        agent: "orchestrator",
+      };
+  }
+}
+
+/** D85: what the primer is, shown before anyone turns it on. */
+export const PRIMER_DESCRIPTION = [
+  "*The Real Estate Data Analyst Primer*",
+  "A reference guide to real-estate data, written for analysts. Its 11 sections cover where MLS data comes from, the transaction lifecycle, list price vs. close price, commissions and agent fields, home financing basics, listings vs. sold data, MLS status codes, days on market, property types, the analytics workflow, and the analyst mindset. It explains terms and methods; it holds no data about any home or market.",
+  "With the primer on, I answer questions about terms and concepts from the primer first, and say when this assistant measures something differently. Home searches, sold homes and market figures work as before.",
+].join("\n");
+
+function primerReply(session: UserSession, action: NonNullable<Interpretation["primer"]>): Outcome {
+  const on = session.prefs?.primer === "on";
+  const set = (primer: "on" | "off") => ({ sessionChanges: { prefs: { ...session.prefs, primer } } });
+  switch (action) {
+    case "offer":
+      if (on) return { reply: plain('The primer is already on. Say "primer off" to stop using it.', "the primer was already on"), agent: "orchestrator" };
+      return { reply: plain(`${PRIMER_DESCRIPTION}\n\nReply "yes" to turn it on, or "no" to leave it off. It stays on until you say "primer off".`, "described the primer and asked before turning it on"), agent: "orchestrator" };
+    case "on":
+      return { reply: plain('The primer is on. Questions about terms and concepts are answered from the Real Estate Data Analyst Primer first; searches and market figures work as before. Say "primer off" to stop.', "turned the primer on", set("on")), agent: "orchestrator" };
+    case "decline":
+      return { reply: plain("Okay, the primer stays off. You can still ask what any term means.", "left the primer off"), agent: "orchestrator" };
+    case "off":
+      return { reply: plain(on ? 'The primer is off. Explanations come from all my reference material again. Say "enable the primer" to turn it back on.' : "The primer isn't on, so nothing changed.", "turned the primer off", set("off")), agent: "orchestrator" };
+    case "about":
+      return { reply: plain(`${PRIMER_DESCRIPTION}\n\n${on ? 'It is on for you. Say "primer off" to stop.' : 'It is off. Say "enable the primer always" to turn it on.'}`, "described the primer"), agent: "orchestrator" };
+  }
+}
+
+/** Intents that keep their meaning with the primer selected: commands, not questions. */
+const PRIMER_KEEPS = new Set(["explain", "reset", "help", "close", "email", "audio", "primer"]);
+
+/**
+ * D84: with "Ask the primer" selected, every question is a primer question, and the reply says when the primer does
+ * not cover it. D85: with the primer turned on, a definition question searches the primer first.
+ */
+export function withPrimer(interp: Interpretation, message: string, only: boolean, preferred: boolean): Interpretation {
+  if (only) {
+    if (PRIMER_KEEPS.has(interp.intent)) return interp;
+    const ask = interp.intent === "knowledge" && interp.knowledge?.query ? interp.knowledge : { query: collapseRepeatedWords(message) };
+    return { ...interp, intent: "knowledge", secondary: undefined, knowledge: { ...ask, sources: ["primer"], strict: true }, reasoning: `${interp.reasoning}; answered from the primer` };
+  }
+  if (preferred && (interp.intent === "knowledge" || (interp.intent === "mixed" && interp.secondary === "knowledge")) && interp.knowledge?.query && !interp.knowledge.sources) {
+    return { ...interp, knowledge: { ...interp.knowledge, preferPrimer: true } };
+  }
+  return interp;
+}
+
 export async function orchestrate(userId: string, message: string, rawDeps: OrchestratorDeps = {}): Promise<TurnResult> {
   const started = Date.now();
   const calls: ToolCall[] = [];
@@ -788,8 +1134,26 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const knownCities = await (deps.knownCities ?? listSoldCities)();
   let session = getSession(userId, now());
   const before = session;
-  const interp = await classify(message, { session, knownCities, llm: deps.llm });
+  let interp = await classify(message, { session, knownCities, llm: deps.llm });
+  // A home the user has already seen, named by its address, is that home: not a new search, and not a description.
+  const named = ["search", "refine", "describe", "hybrid", "unknown", "sold_search", "smalltalk"].includes(interp.intent) && !interp.confirmation && !interp.outOfScope
+    ? await shownHomeByAddress(session, interp.resolvedText || message, deps).catch(() => null)
+    : null;
+  if (named) interp = { ...interp, intent: "reference", confidence: 0.9, filters: {}, unknownCity: undefined, description: undefined, ...(BUY_INTENT.test(message) ? { purchase: true } : {}), reasoning: "named a shown home by its address" };
   const step = session.conversationStep + 1;
+  const owner = hashUser(userId);
+
+  // An address read-back or an email preview is good for the next message only (ADR-0009). This message is about
+  // something else, so the draft is cancelled before anything runs: a later "yes" or "send" finds nothing waiting.
+  let aside: string | null = null;
+  const openEmail = session.discourse.email;
+  if (openEmail && interp.intent !== "email") {
+    const result = await setAsideEmailStep(openEmail, owner, now());
+    if (result) {
+      session = updateSession(userId, { discourse: { ...session.discourse, email: result.email } }, now());
+      aside = result.note;
+    }
+  }
 
   if (interp.intent === "reset") {
     const prior = session.discourse.prior;
@@ -797,7 +1161,9 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     clearSession(userId);
     // A reset clears the search, not the user's choice about voice notes.
     session = updateSession(userId, { ...freshSession(now(), prior, prefs), conversationStep: step }, now());
-    const reply = "Okay, starting fresh. Tell me a city, a budget, or describe the home you want.";
+    // A reset drops an email that was arranged or waiting, and says so.
+    const droppedEmail = openEmail != null && openEmail.stage !== "idle";
+    const reply = `Okay, starting fresh.${droppedEmail ? " No email was sent, and none is arranged now." : ""} Tell me a city, a budget, or describe the home you want.`;
     // Someone who listens instead of reading must hear that the reset happened.
     const speakReset = voiceEnabled() && (prefs?.audio === "on" || (deps.voiceInput === true && prefs?.audio !== "off"));
     const trace: TurnRecord = {
@@ -805,13 +1171,16 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
       ...(voiceEnabled() ? { audio: { spoken: speakReset, chars: speakReset ? reply.length : 0, voiceIn: deps.voiceInput === true, pref: prefs?.audio ?? ("unset" as const) } } : {}),
     };
     logTurn(trace);
-    return { reply, ...(speakReset ? { spoken: toSpoken(reply) } : {}), interpretation: interp, session, agent: "orchestrator", trace };
+    return { reply, ...(speakReset ? { spoken: toSpoken(reply) } : {}), provenance: [], interpretation: interp, session, agent: "orchestrator", trace };
   }
+
+  // D84-D85: the primer as the source. The web's "Ask the primer" answers from it only; the saved setting prefers it.
+  interp = withPrimer(interp, message, deps.primerOnly === true, session.prefs?.primer === "on");
 
   let outcome: Outcome;
   let ok = true;
   try {
-    outcome = await dispatch(session, interp, deps);
+    outcome = named ? await openHome(named.listing, named.position, deps, interp.purchase === true) : await dispatch(session, interp, deps, { owner, now: now(), channel: channelOf(userId) });
   } catch (error) {
     ok = false;
     console.error("orchestrate:", error);
@@ -838,10 +1207,13 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
           ? { slot: reply.pendingQuestion, askedTurn: step }
           : undefined,
     pendingConfirmation: keepsConfirmation ? reply.confirm : undefined,
+    // The primer offer is answered by the next message only (D85).
+    primerOffered: interp.intent === "primer" && interp.primer === "offer" && session.prefs?.primer !== "on" ? true : undefined,
     // An opened listing stops being "the subject" as soon as a new list or snapshot takes the focus.
     lastReferencedId: reply.referencedId ?? (reply.focus ? undefined : discourseFromReply.lastReferencedId),
     lastReferencedCity: reply.referencedId ? reply.referencedCity ?? discourseFromReply.lastReferencedCity : reply.focus ? undefined : discourseFromReply.lastReferencedCity,
-    lastListings: reply.focus?.kind === "listings" ? reply.focus : discourseFromReply.lastListings,
+    // An empty result is not a list: it never replaces the last one that had homes in it.
+    lastListings: reply.focus?.kind === "listings" && reply.focus.itemIds.length > 0 ? reply.focus : discourseFromReply.lastListings,
     provenance: reply.provenance.length ? reply.provenance : discourseFromReply.provenance,
     history: changesFocus && previousFocus && !reply.sessionChanges?.discourse ? pushHistory(session.discourse, currentFilters(session)) : discourseFromReply.history,
     turns: pushTurn(discourseFromReply, message, reply.summary),
@@ -855,13 +1227,19 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
 
   // Voice notes (plan D31-A, D33): the script is built from the reply that is actually sent, so every spoken
   // figure is a written one. Spoken when the user chose audio, or sent a voice note and has not turned audio off.
+  const emailAfter = final.discourse.email;
   const voice = voiceEnabled() && ok;
   const pref = final.prefs?.audio;
   const once = interp.intent === "audio" && interp.audio === "once";
-  const offer = voice && pref == null && !final.prefs?.audioAsked && interp.intent !== "audio";
-  let script = once
+  // The audio offer is a yes-or-no question too: it waits for a reply that asks nothing else.
+  const offer = voice && pref == null && !final.prefs?.audioAsked && !["audio", "email", "close"].includes(interp.intent) && !aside;
+  const answer = once
     ? before.discourse.lastSpoken ?? ""
-    : toSpoken(narrated.text, interp.intent === "help" || interp.intent === "smalltalk" ? { override: SPOKEN_HELP } : {});
+    : interp.intent === "help" || interp.intent === "smalltalk" && !interp.confirmation
+      ? toSpoken(narrated.text, { override: SPOKEN_HELP })
+      : reply.spoken ?? toSpoken(narrated.text);
+  let script = answer;
+  if (aside && !once) script = `${script} ${aside}`;
   const speak = voice && script.length > 0 && (once || (interp.audio !== "off" && (pref === "on" || (deps.voiceInput === true && pref !== "off"))));
   // Someone who cannot read cannot read the offer either: when they spoke, the offer is spoken too.
   if (speak && offer) script = `${script} ${SPOKEN_OFFER}`;
@@ -869,10 +1247,22 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     userId,
     {
       ...(offer ? { prefs: { ...final.prefs, audioAsked: true } } : {}),
-      discourse: { ...final.discourse, audioOffered: offer, ...(interp.intent === "audio" ? {} : { lastSpoken: script }) },
+      discourse: {
+        ...final.discourse,
+        audioOffered: offer,
+        // "Read that to me" repeats the answer, not the questions that followed it.
+        ...(interp.intent === "audio" ? {} : { lastSpoken: answer }),
+      },
     },
     now(),
   );
+  // "Bye": the conversation is condensed into memory and the next message starts a new one.
+  let ended = afterVoice;
+  if (ok && reply.endsConversation) {
+    const condensed = summarizeConversation(afterVoice);
+    clearSession(userId);
+    ended = updateSession(userId, freshSession(now(), [...(condensed ? [condensed] : []), ...afterVoice.discourse.prior], afterVoice.prefs), now());
+  }
 
   const trace: TurnRecord = {
     ts: new Date().toISOString(),
@@ -887,16 +1277,22 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     context: turnContext(before, final),
     tools: calls,
     ...(voice ? { audio: { spoken: speak, chars: speak ? script.length : 0, voiceIn: deps.voiceInput === true, pref: pref ?? ("unset" as const) } } : {}),
+    // The step and the stage, never the address or the body.
+    ...(interp.intent === "email" || emailAfter ? { email: { action: interp.email?.action ?? null, kind: emailAfter?.kind ?? null, stage: emailAfter?.stage ?? null, ...(aside ? { setAside: true } : {}) } } : {}),
   };
   logTurn(trace);
-  const text = [narrated.text, hint].filter(Boolean).join("\n\n");
+  const text = [narrated.text, aside, hint].filter(Boolean).join("\n\n");
   return {
     reply: text,
     ...(welcome ? { welcome } : {}),
     ...(offer ? { audioOffer: AUDIO_OFFER } : {}),
     ...(speak ? { spoken: script } : {}),
+    ...(reply.results?.length ? { shown: reply.results } : {}),
+    ...(reply.listingPhotos ? { listingPhotos: reply.listingPhotos } : {}),
+    ...(reply.listingDescription ? { listingDescription: reply.listingDescription } : {}),
+    provenance: reply.provenance,
     interpretation: interp,
-    session: afterVoice,
+    session: ended,
     agent,
     trace,
   };

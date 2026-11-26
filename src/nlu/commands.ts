@@ -15,6 +15,85 @@ export const GREETING_PATTERN =
 export const CONTINUE_PATTERN =
   /^\s*(?:(?:show|give|send)\s+(?:me\s+)?)?(?:more|next(?:\s+(?:page|five|5|ones?|batch))?|what\s+else|any(?:thing)?\s+else|(?:any\s+)?others?|another\s+(?:page|five|5|batch)|keep\s+going|continue|more\s+(?:listings|homes|houses|results|options|matches|like\s+these|of\s+(?:these|those|them))|(?:the\s+)?rest)(?:\s+please)?\s*[.!?]*$/i;
 
+const EMAIL_ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+
+/** The first email address in the message, as typed, without trailing punctuation. */
+export function findEmailAddress(text: string): string | null {
+  const match = EMAIL_ADDRESS.exec(text);
+  return match ? match[0].replace(/[.,;:]+$/, "") : null;
+}
+
+// Email requests in two parts (D74): does the message ask for something to be delivered by email, and what?
+// Delivery always needs an email word or an address (D77): "sent over" or "share" alone is not email.
+const MAIL_ADDRESS = String.raw`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`;
+const SEND_VERB = String.raw`(?:send|forward|share|deliver|shoot)`;
+/** The things a market report is called (D75). "Market" alone counts: "email me how the market is doing". */
+const REPORT_WORD = String.raw`(?:report|analysis|breakdown|snapshot|overview|stats|statistics|numbers|figures|data|insights?|market)`;
+export const EMAIL_REQUEST = new RegExp(
+  [
+    // "email me ...", "email it/this/that", "mail us the report"
+    String.raw`\b(?:e-?mail|mail)\s+(?:me|us|it|this|that)\b`,
+    // "email the Pasadena market report", "email a full analysis" (at most three words before the noun)
+    String.raw`\b(?:e-?mail|mail)\s+(?:(?:a|an|the|my|our|this|that|some)\s+)?(?:[\w'-]+\s+){0,3}?(?:${REPORT_WORD}|summary|recap)\b`,
+    // "send this report to my email", "forward this to my inbox", "share the data via email"
+    String.raw`\b${SEND_VERB}\b[^?]{0,80}?\b(?:to|into|in|by|via|through|over|as)\s+(?:my\s+|your\s+|an?\s+)?(?:e-?mail|inbox)\b`,
+    // "send me an email with the breakdown", "shoot me an email"
+    String.raw`\b${SEND_VERB}\s+(?:(?:me|us)\s+)?(?:an?\s+|the\s+)?e-?mail\b`,
+    // "I want this report emailed to me" (not "the seller mailed me the disclosures")
+    String.raw`\b(?:want|like|love|need|get|have)\b[^?]{0,60}?\b(?:e-?mailed|mailed)\b|\b(?:e-?mailed|mailed)\s+(?:to\s+(?:me|us)|over)\b`,
+    // "a market report by email", "can I get the snapshot via email" (not "the agent told me by email")
+    String.raw`\b(?:${REPORT_WORD}|summary|recap|listings?|homes?|copy|this|that|it|send|get|want|like|need)\b[^?]{0,40}?\b(?:by|via|through|over)\s+e-?mail\b`,
+    // "send the report to pat@example.com"
+    String.raw`\b(?:${SEND_VERB}|e-?mail|mail)\b[^?]{0,80}?\bto\s+${MAIL_ADDRESS}`,
+  ].join("|"),
+  "i",
+);
+/** Someone else emailing, or a document this assistant does not have, is not a request for a summary. */
+export const EMAIL_NOT_OURS =
+  /\b(?:agent|realtor|broker|seller|owner|landlord|lender|lister|they|he|she|someone|anyone)\s+(?:(?:can|could|will|would|should|might|may|to)\s+)?(?:e-?mail(?:ed)?|mail(?:ed)?|sen[dt])\b|\b(?:e-?mail|mail|send)\s+(?:me|us)\s+(?:the\s+|a\s+|any\s+|some\s+)?(?:[\w-]+\s+)?(?:disclosures?|documents?|docs|contracts?|paperwork|photos?|pictures?|floor\s*plans?|brochures?|flyers?|applications?|forms?|records?|history)\b|\b(?:can|could|should|do|may)\s+(?:i|we)\s+(?:e-?mail|mail|contact)\b|\b(?:e-?mail|mail|contact)\s+(?:them|him|her|(?:this|that|the|their)\s+(?:listing\s+)?(?:agent|realtor|broker|seller|owner|lister))\b/i;
+/** Alerts when new homes are listed: something this assistant cannot do (the listing feed is a snapshot). */
+export const EMAIL_ALERT =
+  /\b(?:e-?mail|notify|alert|text|ping|tell|let)\s+(?:me|us)\s+(?:know\s+)?(?:when(?:ever)?|if|once|as\s+soon\s+as)\b|\b(?:set\s+up|create|turn\s+on|sign\s+(?:me\s+)?up\s+for)\s+(?:an?\s+)?(?:e-?mail\s+)?alerts?\b|\be-?mail\s+alerts?\b/i;
+/** The report words that outweigh a listing word ("email me the home price analysis" is a report). */
+export const STRONG_REPORT = /\b(?:report|analysis|breakdown|snapshot|overview|stats|statistics|insights?)\b/i;
+/** What to send: a market report (D75). Checked only on a message that asks for email. */
+export const EMAIL_REPORT = new RegExp(String.raw`\b${REPORT_WORD}\b`, "i");
+/** The removed conversation summary (D75): a summary or recap that is not of a market. */
+export const EMAIL_SUMMARY = /\b(?:summary|recap|conversation|chat|transcript|notes)\b/i;
+/** The approval. It always contains the word "send": a bare "yes" approves nothing (ADR-0009). */
+export const EMAIL_SEND = /^\s*(?:(?:yes|yeah|yep|ok(?:ay)?|sure|please|looks\s+good)[,.!]?\s+)?(?:please\s+)?send(?:\s+(?:it|that|the\s+(?:e-?mail|summary|report)))?(?:\s+(?:now|please))?\s*[.!]*$/i;
+export const EMAIL_CANCEL = /^\s*(?:cancel(?:\s+(?:it|that|the\s+e-?mail))?|(?:do\s+not|don'?t)\s+send(?:\s+(?:it|that|anything))?|never\s*mind|stop|discard(?:\s+it)?)\s*(?:please)?\s*[.!]*$/i;
+/** A whole message that cancels the email by name ("cancel the email", "don't email me a summary"): understood at any point, and never part of a longer question. */
+export const EMAIL_CANCEL_NAMED =
+  /^\s*(?:please\s+)?(?:cancel|forget(?:\s+about)?|never\s*mind|skip|(?:do\s+not|don'?t)\s+(?:send|e-?mail)(?:\s+(?:me|us))?|no\s+need\s+(?:for|to\s+(?:send|e-?mail)(?:\s+(?:me|us))?))(?:\s+(?:the|my|that|this|a|any))?(?:\s+(?:(?:market\s+)?(?:e-?mail|summary|recap|report)(?:\s+e-?mail)?|anything))?\s*(?:please)?\s*[.!]*$/i;
+/** The noun that makes a cancellation about the email. */
+export const EMAIL_NOUN = /\b(?:e-?mail|summary|recap|report)\b/i;
+/** "Yes, that's right" to the address read-back. */
+export const ADDRESS_YES = /^\s*(?:(?:yes|yeah|yep|yup|correct|right)[,.!]?\s*)?(?:(?:that'?s|that\s+is|it'?s|it\s+is|looks?)\s+(?:right|correct|good|it|fine)|it\s+is|correct|right)\s*[.!]*$/i;
+export const ADDRESS_NO = /^\s*(?:(?:no|nope)[,.!]?\s*)?(?:(?:that'?s|that\s+is|it'?s|it\s+is)\s+(?:wrong|not\s+right|incorrect|not\s+it|not\s+correct)|wrong|incorrect|not\s+right|change\s+it)\s*[.!]*$/i;
+/** An address said aloud ("pat at example dot com"): never taken, because a transcript mangles it. */
+export const SPOKEN_ADDRESS = /\b[\w.]+\s+at\s+[\w.]+\s+dot\s+[a-z]{2,}\b/i;
+
+/** "What's the agent's email?", "who is the listing agent?", "how do I contact the seller?" */
+export const AGENT_CONTACT =
+  /\b(?:listing\s+agent(?:'s)?|agent'?s|realtor'?s|broker'?s|seller'?s|lister'?s)\s+(?:e-?mail|phone|(?:phone\s+)?number|contact|cell|details)\b|\b(?:e-?mail|phone(?:\s+number)?|number|contact(?:\s+(?:info(?:rmation)?|details))?)\s+(?:of|for)\s+the\s+(?:listing\s+)?(?:agent|realtor|broker|seller)\b|\b(?:contact|call|reach|e-?mail|talk\s+to|speak\s+(?:to|with))\s+the\s+(?:listing\s+)?(?:agent|realtor|broker|seller)\b|\bwho(?:'s|\s+is)\s+the\s+(?:listing\s+)?(?:agent|realtor|broker)\b/i;
+/** One listing by email ("email me the listing of 320 Bronze", "can you share an email of the listing?"), not a summary of the conversation. */
+const LISTING_WORD = String.raw`(?:(?:the|this|that|these|those|both|my|our)\s+)?(?:(?:last|previous|selected|two|three|first|second|third)\s+)*(?:listings?|homes?|houses?|propert(?:y|ies)|#\s?\d)`;
+export const LISTING_EMAIL = new RegExp(
+  String.raw`\b(?:e-?mail|mail|send)\s+(?:me\s+|us\s+)?${LISTING_WORD}\b|\be-?mail\s+(?:of|for|about)\s+${LISTING_WORD}\b|\b(?:listings?|homes?|houses?|propert(?:y|ies)|#\s?\d)\b[^?]*\b(?:by|via|to\s+my)\s+e-?mail\b|^\s*send\s+(?:me\s+)?(?:both|them|these|those)(?:\s+(?:two|three))?\s*(?:please)?\s*[.!]*$`,
+  "i",
+);
+/** Wanting to buy a home: "I want to buy #3", "we'd like to make an offer on 320 Bronze". */
+export const BUY_INTENT = /\b(?:buy|purchase|make\s+an\s+offer\s+on|put\s+(?:in\s+)?an\s+offer\s+on)\b/i;
+/** Questions this assistant has no data for. */
+export const WEATHER = /\b(?:weather|forecast|temperature|how\s+(?:hot|cold|warm)\s+is\s+it|is\s+it\s+(?:raining|sunny|hot|cold))\b/i;
+
+/** "Bye", "that's all": the conversation is over. */
+export const CLOSE_HARD =
+  /^\s*(?:(?:no[,.]?\s+)?(?:that'?s|that\s+is|that\s+will\s+be)\s+(?:all|it|everything)(?:\s+for\s+(?:now|today))?|(?:no[,.]?\s+)?nothing\s+else|i'?m\s+(?:done|all\s+set|finished)|all\s+set|(?:(?:ok(?:ay)?|thanks?|thank\s+you)[,.!]?\s+)?(?:bye(?:\s*bye)?|good\s*bye|see\s+you(?:\s+later)?|have\s+a\s+(?:good|nice|great)\s+(?:day|one|night|evening))|no[,.]?\s+(?:thanks?|thank\s+you)[,.]?\s+(?:that'?s\s+(?:all|it)|bye))(?:[,.!]?\s*(?:thanks?|thank\s+you))?\s*[.!]*$/i;
+/** "Thanks" on its own: gets the closing message, and the conversation stays open. */
+export const CLOSE_SOFT = /^\s*(?:(?:ok(?:ay)?[,.!]?\s+|great[,.!]?\s+|perfect[,.!]?\s+)?(?:thanks?|thank\s+you|thx|ty|cheers)(?:\s+(?:so\s+much|a\s+lot|very\s+much|again))?)\s*[.!]*$/i;
+
 export type AudioCommand = "on" | "off" | "once" | "status";
 
 const AUDIO_NOUN = String.raw`(?:audio|voice(?:\s+notes?)?|sound|speech)`;
@@ -176,6 +255,14 @@ const DETAILS_PATTERN = new RegExp(
 
 const BARE_PATTERN = new RegExp(`^\\s*${TARGET}\\s*[.!?]*$`, "i");
 
+// Choosing or asking about one shown home in a sentence: "I want home #3", "No, I meant the second one",
+// "Can you share more details on #1". Only a number or an ordinal counts here, so "I want the bigger one"
+// stays a refinement.
+const SELECT_PATTERN = new RegExp(
+  `^\\s*(?:(?:no|nope|ok(?:ay)?|yes|actually)[,.!]?\\s+)?(?:i\\s+(?:want|like|choose|pick|prefer|mean|meant|will\\s+take|would\\s+like)|i'll\\s+take|i'd\\s+like|let'?s\\s+(?:go\\s+with|see|look\\s+at)|go\\s+with|select|choose|pick|show\\s+me|open|(?:i'?m\\s+)?interested\\s+in|(?:(?:i\\s+|we\\s+)?(?:want|would\\s+like|'d\\s+like)\\s+to\\s+)?(?:buy|purchase|make\\s+an\\s+offer\\s+on)|(?:(?:can|could|would)\\s+you\\s+)?(?:please\\s+)?(?:share|give|show|tell|send)\\s+(?:me\\s+)?(?:some\\s+)?(?:more\\s+)?(?:details?|info(?:rmation)?)\\s+(?:on|for|about|of))\\s+(?:(?:#\\s?|(?:home|house|listing|property|option|number|no\\.?)\\s+#?\\s?)(?<hash>[1-9]|10)(?:\\s+(?:one|home|house|listing|property))?|(?:the\\s+)?(?<ord>${ORDINAL_WORDS})(?:\\s+(?:one|home|house|listing|property|option))?)\\s*(?:please)?\\s*[.!?]*$`,
+  "i",
+);
+
 function referenceFromGroups(groups: Record<string, string | undefined> | undefined, similar: boolean, details: boolean): Reference {
   const index = groups?.hash ?? groups?.num;
   const ord = groups?.ord?.toLowerCase();
@@ -199,6 +286,8 @@ export function parseReference(message: string): Reference | null {
   if (details) return referenceFromGroups(details.groups, false, true);
   const bare = BARE_PATTERN.exec(message);
   if (bare) return referenceFromGroups(bare.groups, false, true);
+  const selected = SELECT_PATTERN.exec(message);
+  if (selected) return referenceFromGroups(selected.groups, false, true);
   return null;
 }
 

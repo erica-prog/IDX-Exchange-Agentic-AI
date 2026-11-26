@@ -7,7 +7,7 @@ import { getListingsAsOf, listCitiesWithListings, searchActiveListings, type Act
 import type { LastSale } from "../../data/sold-homes.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
-import type { PropertyFilters } from "../../nlu/property-filters.js";
+import { priceBand, type PropertyFilters } from "../../nlu/property-filters.js";
 import { formatListingsForWhatsApp, lastSaleNote, listingsSourceLine } from "../../presentation/property-cards.js";
 import { soldHomesAgent, type SoldDeps, type SoldHomesOptions } from "./sold.js";
 
@@ -18,6 +18,10 @@ export interface AgentReply {
   /** One-line record of what happened, kept in the session's turn summaries. */
   summary: string;
   results?: ActiveListing[];
+  /** Photos belonging to the opened listing; channels may render a gallery. */
+  listingPhotos?: { title: string; urls: string[] };
+  /** The opened listing's remarks, kept separate so web chat can expand the preview. */
+  listingDescription?: { preview: string; full: string };
   focus?: Focus;
   /** Where the numbers and listings came from, for "why?". */
   provenance: string[];
@@ -32,6 +36,12 @@ export interface AgentReply {
   referencedCity?: string;
   /** A yes/no the reply asks for, with what to run on "yes". */
   confirm?: PendingConfirmation;
+  /** The conversation is over: it is condensed into memory and the next message starts a new one. */
+  endsConversation?: boolean;
+  /** A fixed spoken script for this reply, when the written one must not be read aloud (contact details). */
+  spoken?: string;
+  /** Keep this turn out of the summary email's record (it holds a third party's contact details). */
+  unrecorded?: boolean;
 }
 
 export const FILTER_FIELDS = [
@@ -50,6 +60,7 @@ export const FILTER_FIELDS = [
   "maxDaysOnMarket",
   "stories",
   "maxPriceExclusive",
+  "priceTarget",
   "minLotSqft",
   "minYearBuilt",
   "maxYearBuilt",
@@ -91,6 +102,7 @@ const FILTER_LABELS: Record<keyof PropertyFilters, string> = {
   city: "city",
   minPrice: "minimum price",
   maxPrice: "budget cap",
+  priceTarget: "stated price",
   beds: "bedroom minimum",
   maxBeds: "bedroom maximum",
   baths: "bathroom minimum",
@@ -122,11 +134,24 @@ export function estimatePriceFromMonthly(monthly: number): number {
   return Math.max(50_000, Math.round(monthly / MONTHLY_PAYMENT_PER_DOLLAR / 10_000) * 10_000);
 }
 
+/** "$1M", "$1.2M", "$950k": how a person would type the price back. */
+export function shortMoney(value: number): string {
+  if (value >= 1_000_000) return `$${Number((value / 1_000_000).toFixed(2))}M`;
+  return `$${Math.round(value / 1_000)}k`;
+}
+
 export function money(value: number): string {
   return `$${value.toLocaleString("en-US")}`;
 }
 
 function describePrice(filters: Partial<PropertyFilters>): string | null {
+  // D98: the stated price is named only while the bounds are still the ones it produced.
+  const target = filters.priceTarget;
+  if (target && filters.minPrice === target && filters.maxPrice === target) return `priced at exactly ${money(target)}`;
+  if (target && filters.minPrice && filters.maxPrice) {
+    const band = priceBand(target);
+    if (band.minPrice === filters.minPrice && band.maxPrice === filters.maxPrice) return `around ${money(target)} (${money(band.minPrice)}-${money(band.maxPrice)})`;
+  }
   if (filters.minPrice && filters.maxPrice) return `${money(filters.minPrice)}-${money(filters.maxPrice)}`;
   if (filters.minPrice) return `over ${money(filters.minPrice)}`;
   if (filters.maxPrice) return filters.maxPriceExclusive ? `below ${money(filters.maxPrice)} (strictly less)` : `up to ${money(filters.maxPrice)}`;
@@ -207,6 +232,15 @@ export function mergeFilters(
     changes.maxPrice = estimatePriceFromMonthly(interp.monthlyBudget);
     changes.noMaxPrice = false;
   }
+  // "under $800k" after "around $1M" is a new kind of price: the old stated price no longer describes the bounds.
+  if ((interp.filters.minPrice != null || interp.filters.maxPrice != null || interp.noMaxPrice || interp.monthlyBudget != null) && interp.filters.priceTarget == null) {
+    changes.priceTarget = null;
+    // The band's other side came from the stated price too (review F8): "no max" after "costs $1M" keeps no floor.
+    if (session.priceTarget != null) {
+      if (interp.filters.minPrice == null) changes.minPrice = null;
+      if (interp.filters.maxPrice == null && changes.maxPrice === undefined) changes.maxPrice = null;
+    }
+  }
   const newMin = interp.filters.minPrice;
   const newMax = changes.maxPrice ?? null;
   if (newMin != null && newMax == null && session.maxPrice != null && session.maxPrice <= newMin) changes.maxPrice = null;
@@ -233,6 +267,8 @@ export function applyRefinement(
 
   for (const field of refinement.remove) {
     Object.assign(changes, { [field]: null });
+    // Dropping the budget after a stated price drops the whole band around it (review F8).
+    if ((field === "maxPrice" || field === "minPrice") && session.priceTarget != null) Object.assign(changes, { minPrice: null, maxPrice: null, priceTarget: null });
     if (field === "maxPrice") changes.noMaxPrice = true;
     notes.push(`dropped the ${FILTER_LABELS[field]}`);
   }
@@ -315,6 +351,12 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
     delete current[field];
     record(field, note);
   };
+  // "Exactly $1M" rarely matches a listing to the dollar; the first loosening is the band around it (D98).
+  const target = current.priceTarget;
+  if (target && current.minPrice === target && current.maxPrice === target) {
+    current = { ...current, ...priceBand(target) };
+    record("priceTarget", `with nothing listed at exactly ${money(target)}, around it (${money(current.minPrice!)}-${money(current.maxPrice!)})`);
+  }
   drop("maxDaysOnMarket", "including older listings");
   drop("waterfront", "without requiring waterfront");
   drop("basement", "without requiring a basement");
@@ -439,12 +481,23 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** How a bare price was read (D99), for every search that applies it: listings, sales, descriptions. */
+export function statedPriceNote(interp: Pick<Interpretation, "priceMeaning" | "filters">): string | null {
+  if (interp.priceMeaning !== "stated" || interp.filters.priceTarget == null) return null;
+  const target = interp.filters.priceTarget;
+  const band = priceBand(target);
+  return `reading ${money(target)} as around ${money(target)} (${money(band.minPrice)}-${money(band.maxPrice)}); say "up to ${shortMoney(target)}" for a ceiling or "exactly ${shortMoney(target)}"`;
+}
+
 export async function propertySearchAgent(
   session: UserSession,
   interp: Interpretation,
   options: PropertySearchOptions = {},
 ): Promise<AgentReply> {
-  if (options.status === "sold" || interp.intent === "sold_search") return soldHomesAgent(session, interp, soldOptions(options));
+  if (options.status === "sold" || interp.intent === "sold_search") {
+    const priceNote = statedPriceNote(interp);
+    return soldHomesAgent(session, interp, soldOptions(priceNote ? { ...options, notes: [...(options.notes ?? []), priceNote] } : options));
+  }
   const search = options.search ?? searchActiveListings;
   const asOf = options.asOf ?? getListingsAsOf;
   const page = options.page ?? 1;
@@ -461,13 +514,17 @@ export async function propertySearchAgent(
       `treating ${money(interp.monthlyBudget)} a month as roughly ${money(changes.maxPrice)} purchase price (an estimate: 20% down, 6.5% over 30 years, taxes and insurance included); give me a price instead if you prefer`,
     );
   }
+  const priceNote = statedPriceNote(interp);
+  if (priceNote) notes.push(priceNote);
   const unsupported = unsupportedNote(interp);
   if (unsupported) notes.push(unsupported);
   const soldOnly = [soldOnlyWaterfront ? "waterfront" : null, soldOnlyBasement ? "basement" : null].filter(Boolean);
   if (soldOnly.length) notes.push(`the listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale; say "homes that sold" to filter sales on it`);
   if (interp.transaction === "buy" && !unsupported) notes.push("got it, you're buying");
 
-  if (interp.unknownCity && !filters.city) {
+  // A place this message names but the data does not know is asked about, even with another city remembered:
+  // "homes in Pasenda" after an Irvine search is not a request to search Irvine again.
+  if (interp.unknownCity && !interp.filters.city) {
     const { raw, suggestions } = interp.unknownCity;
     const reply =
       suggestions.length === 1
@@ -559,7 +616,7 @@ export async function propertySearchAgent(
 
   if (relaxedNote?.startsWith("ignoring")) listings = listings.slice(0, 3);
   const heading = relaxedNote
-    ? `Nothing matched ${summary} exactly. Here's the closest, ${relaxedNote} (asking prices):`
+    ? `Nothing matched ${summary}${/\bexactly\b/.test(summary) ? "" : " exactly"}. Here's the closest, ${relaxedNote} (asking prices):`
     : page > 1
       ? `More ${summary} (page ${page}, asking prices):`
       : `Here's what I found for ${summary} (asking prices):`;

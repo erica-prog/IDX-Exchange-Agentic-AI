@@ -20,6 +20,8 @@ export interface TurnRecord {
   context?: TurnContext;
   /** Every data tool the turn called, with its arguments (cities, windows, filters, ids). */
   tools?: ToolCall[];
+  /** Where the email workflow stands: the step and the stage, never the address or the body. */
+  email?: { action: string | null; kind: string | null; stage: string | null; setAside?: boolean };
   /** Whether a voice note was produced: flags and a length, never the spoken text. */
   audio?: { spoken: boolean; chars: number; voiceIn: boolean; pref: "on" | "off" | "unset" };
 }

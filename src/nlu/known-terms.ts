@@ -1,0 +1,103 @@
+// Terms the reference material explains (D80): the primer's section titles, this assistant's rules and metric
+// names, with their aliases. A question whose subject is one of these is a definition question even when its words
+// look like data ("days on market") or it starts with "the" ("the transaction lifecycle"). Read once from the chunk
+// files the knowledge index is built from; with no chunk files the list is empty and the sentence-shape rules apply.
+
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const CHUNK_FILES = ["primer.jsonl", "method.jsonl"].map((f) => fileURLToPath(new URL(`../../knowledge/chunks/${f}`, import.meta.url)));
+
+/** Generic headings inside primer sections: not terms anyone asks about by name. */
+const GENERIC = /^(?:analyst note|example calculation|why this matters for analysis|how it is calculated|when deals fall through|key data fields you will encounter|stage \d.*)$/;
+
+/** "The The Transaction Lifecycle?" -> "the transaction lifecycle"; "List Price vs. Close Price" -> "list price vs close price". */
+export function normalizeTerm(text: string): string {
+  return collapseRepeatedWords(text)
+    .toLowerCase()
+    .replace(/\bvs\.?(?=\s)/g, "vs")
+    .replace(/[?!.,;:"]+/g, " ")
+    .replace(/^\s*(?:(?:the|a|an)\s+)+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** "the The Transaction" -> "the Transaction": a word typed twice is read once. */
+export function collapseRepeatedWords(text: string): string {
+  return text.replace(/\b(\w+)(\s+\1\b)+/gi, "$1");
+}
+
+function variants(term: string): string[] {
+  const t = normalizeTerm(term);
+  if (!t) return [];
+  const out = new Set([t]);
+  // "list price vs close price: why the difference matters" -> "list price vs close price"
+  const head = normalizeTerm(term.split(":")[0]!);
+  if (head) out.add(head);
+  // "days on market (dom)" -> "days on market" and "dom"; "supply (active listings)" -> "supply" only, since a
+  // bracketed phrase that is not an acronym is a gloss, often a data phrase ("active listings").
+  const paren = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(head);
+  if (paren) {
+    out.add(paren[1]!.trim());
+    if (/^[a-z]{2,5}$/.test(paren[2]!.trim()) && /\(([A-Z]{2,5})\)/.test(term)) out.add(paren[2]!.trim());
+  }
+  // "property types" <-> "property type"
+  for (const v of [...out]) out.add(v.endsWith("s") ? v.slice(0, -1) : `${v}s`);
+  // ", as this assistant counts it" and similar qualifiers
+  for (const v of [...out]) {
+    const cut = v.split(/,\s*/)[0]!;
+    if (cut) out.add(cut);
+  }
+  return [...out].filter((v) => v.length >= 2);
+}
+
+let cache: Set<string> | null = null;
+let titledCache: Set<string> | null = null;
+
+/** Terms that may follow "the" ("what is the transaction lifecycle"): primer sections and this assistant's rules, not
+ * metric names, because "what is the price range" or "what is the median price" asks for a figure. */
+export function titledTerms(): Set<string> {
+  if (!titledCache) knownTerms();
+  return titledCache ?? new Set();
+}
+
+export function knownTerms(): Set<string> {
+  if (cache) return cache;
+  const terms = new Set<string>();
+  const titled = new Set<string>();
+  for (const file of CHUNK_FILES) {
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const chunk = JSON.parse(line) as { term?: unknown; source?: unknown };
+        // Term names only: aliases include everyday data phrases ("active listings", "asking price") that would turn a
+        // request for homes or figures into a definition.
+        const names = [chunk.term].filter((n): n is string => typeof n === "string");
+        for (const name of names)
+          for (const v of variants(name)) {
+            if (GENERIC.test(v)) continue;
+            terms.add(v);
+            if (chunk.source !== "metric") titled.add(v);
+          }
+      } catch {
+        // A malformed line is skipped; the sentence-shape rules still apply.
+      }
+    }
+  }
+  cache = terms;
+  titledCache = titled;
+  return terms;
+}
+
+/** True when the subject names something the reference material explains (`titled`: after "the"). */
+export function isKnownTerm(subject: string, titled = false): boolean {
+  const s = normalizeTerm(subject);
+  return s.length >= 2 && (titled ? titledTerms() : knownTerms()).has(s);
+}
+
+/** For tests: forget the cached list. */
+export function resetKnownTerms(): void {
+  cache = null;
+  titledCache = null;
+}

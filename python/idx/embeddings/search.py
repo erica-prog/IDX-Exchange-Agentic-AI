@@ -164,7 +164,8 @@ def candidate_conditions(filters: dict) -> tuple[list[str], dict[str, object]]:
         conditions.append("L_Keyword2 <= :max_beds")
         params["max_beds"] = filters["maxBeds"]
     if filters.get("baths"):
-        conditions.append("LM_Dec_3 >= :baths")
+        # The feed's total counts a half bath as one; BathroomsHalf says how many were half baths.
+        conditions.append("(LM_Dec_3 - 0.5 * LEAST(COALESCE(BathroomsHalf, 0), LM_Dec_3)) >= :baths")
         params["baths"] = filters["baths"]
     if filters.get("sqft"):
         conditions.append("LM_Int2_3 >= :sqft")

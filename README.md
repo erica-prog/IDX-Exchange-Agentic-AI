@@ -1,135 +1,328 @@
 # IDX Exchange Agentic AI
 
-A real-estate conversational agent for California MLS data, reachable over
-WhatsApp through OpenClaw. One assistant finds homes for sale (by filters or
-by describing the feel of a place), explains any city's housing market from
-closed sales, shows recent comparable sales, checks whether a price is fair,
-lays out the negotiating evidence for a listing, explains real-estate terms,
-data fields, and its own methods from indexed reference documents (RAG,
-cited and never guessed), remembers earlier conversations, and keeps the
-thread going: "more", "#2", "more like that", "cheaper", "what about
-Glendale", "how's the market there", "what does DOM mean?", "why?", "never
-mind the pool", "what did we talk about?".
+A real estate assistant for California that you talk to in plain language, on the web or on WhatsApp. It finds
+homes for sale, explains how a city's market is moving, shows what similar homes sold for, and explains real
+estate terms. Every answer says where its numbers came from.
 
-```text
-👤 somewhere quiet among tall trees, far from traffic
-🤖 Loose matches for "somewhere quiet among tall trees, far from traffic":
-   *621 Brian Street, Hemet*  $409,900 | 2bd/2ba | 1,046 sqft ...
-   Why: "Welcome to this beauty located in a very quiet and tranquil community away from the buzzle of the city."
-   ...
-👤 cheaper
-🤖 Capped the price at $400,000. Loose matches ... among homes, under $400,000: ...
-👤 how's the market there?
-🤖 *Campo market snapshot* Based on 43 closed residential sales from Apr 3 to Aug 11, 2026. ...
-👤 why?
-🤖 *Where that came from* • Closed residential sales in california_sold for Campo ... • median sale price: the middle closed price ...
-👤 what does DOM mean?
-🤖 *DOM* DOM: Days on Market. Days from listing date to Pending or Close for a single listing period
-   From the Real Estate Data Analyst Primer, section 8 Days on Market (DOM).
-   *How this assistant counts it* ... the feed's DaysOnMarket column over closed sales, which counts listing to accepted contract ...
-   Where the two definitions differ, the numbers I quote follow my own rule.
+![Searching for homes in the web chat](assets/screenshots/02-search-results.png)
+
+This README has two parts:
+
+- **[For real estate users](#for-real-estate-users)**: what you can ask, how to read an answer, and a guided tour
+  of the web chat.
+- **[For developers](#for-developers)**: the architecture, setup, configuration, deployment, and tests.
+
+---
+
+# For real estate users
+
+## What you can ask
+
+Type the way you would talk to a colleague. You can follow up on any answer without repeating yourself.
+
+| You want to… | Try asking | What you get |
+| --- | --- | --- |
+| Find homes for sale | `3 bedroom homes in Pasadena under $1.2 million` | A list of homes with their asking prices |
+| Describe the feel of a place | `somewhere quiet among tall trees, far from traffic` | Loose matches, each with the sentence from the listing that matched |
+| Look at one home | `#2`, or the address of a home on screen | The home's details, photos, and price changes |
+| Adjust a search | `cheaper`, `more`, `never mind the pool`, `what about Glendale?` | The same search with one thing changed |
+| Understand a market | `How is the market in Los Angeles?` | Median price, price per sq ft, days on market, sale-to-list, and a plain reading |
+| See what sold | `homes that sold in Irvine for under $1.5M` | Closed sales, with their sale prices |
+| Check a price | `is $950k fair for a 3 bed in Pasadena?` | The price compared with similar recent sales |
+| Learn a term | `What does days on market mean?` | A short definition, the source it came from, and how this assistant counts it |
+| Email a selection | `email me listings #1 and #3` | A preview first; nothing is sent until you reply `send` |
+| Ask where a number came from | `why?` | The data, period, and rules behind the last answer |
+
+The **User prompt guide** on the web site (**Guides → User prompt guide**) has many more examples, each with a
+**Copy** button.
+
+## How to read an answer
+
+The assistant is built to make the source and the certainty of every number clear:
+
+- **Asking price vs. sale price.** Homes for sale show *asking* prices; homes that sold show *sale* prices. The label
+  is always shown.
+- **Source, place, period, and freshness.** Every answer ends with where the data came from and how current it is,
+  for example *"MLS listing feed, asking prices; listings were active as of Apr 28, 2026."*
+- **"Not reported" is not "no".** If the MLS record leaves a field blank (an HOA fee, a pool), the assistant says
+  *not reported*. It never assumes no.
+- **Estimates are labelled.** Readings such as *"Los Angeles looks balanced"* are marked as the assistant's own read
+  of the numbers, not facts from the record.
+- **"Where this came from"** under an answer lists the exact data and rules used.
+
+> **About the data.** The listings are a snapshot of the MLS feed taken on April 28, 2026 (a sample of active
+> listings across California), and the closed sales run through August 14, 2026. A home shown as for sale may have
+> sold since. Most listing photos after the first have been removed from the MLS servers since the snapshot, so many
+> homes show only one photo. Always confirm availability with the listing agent before acting.
+
+## A tour of the web chat
+
+**1. Open the site.** The landing page explains the assistant. **Open web chat** starts a conversation, and
+**Guides** opens the learning pages.
+
+![The landing page](assets/screenshots/01-landing.png)
+
+**2. Search.** Ask for homes in a city. If you don't give a budget, the assistant asks for one; say `show me` to
+see a few first. Each result is a card with its photo, beds, baths, size, and asking price. Click a card, or type
+its number (`#3`), to open it.
+
+![Search results as cards](assets/screenshots/02-search-results.png)
+
+**3. Open a home.** You get the details from the MLS record: price and any price change, days on market, HOA,
+year built, and the MLS number. When the MLS still has more than one photo, **View photos** opens them.
+
+![A home's details with its first photo](assets/screenshots/03-home-details.jpg)
+
+**4. Browse the photos.** Use the arrows, the thumbnails, or your keyboard's arrow keys. Photos the MLS no longer
+has are left out, and the gallery says how many.
+
+![The photo gallery](assets/screenshots/04-photo-gallery.jpg)
+
+**5. Ask about the market.** The snapshot is built from closed sales: the median price, price per square foot,
+how fast homes go under contract, how close to asking they sell, and which way prices moved. It ends with a plain
+reading.
+
+![A market snapshot for Los Angeles](assets/screenshots/05-market-snapshot.png)
+
+**6. Check the source.** **Where this came from** shows the exact sales, dates, and definitions behind the numbers.
+
+![The sources behind a market answer](assets/screenshots/06-where-this-came-from.png)
+
+**7. Ask the primer.** Turn on **Ask the primer** to have that chat answer only from the *Real Estate Data Analyst
+Primer*. A chip shows the source until you choose **Clear**.
+
+![A definition answered from the primer](assets/screenshots/07-ask-the-primer.png)
+
+**8. Learn the basics.** **Guides → Real estate data primer** turns the primer into eleven short lessons, from MLS
+fundamentals to the analyst mindset.
+
+![The primer's lessons](assets/screenshots/08-primer-overview.png)
+
+Each lesson shows its source, the MLS (Trestle) field names, and a key takeaway. **Ask the primer →** opens a chat
+with that lesson's question ready to send.
+
+![A primer lesson](assets/screenshots/09-primer-lesson.png)
+
+**9. Borrow a prompt.** **Guides → User prompt guide** has example questions for every task. The sidebar marks the
+section you are reading.
+
+![The user prompt guide](assets/screenshots/10-prompt-guide.png)
+
+**10. On your phone.** The same chat works on a phone; the sidebar becomes a menu.
+
+<img src="assets/screenshots/11-phone-chat.png" alt="The web chat on a phone" width="300">
+
+Your list of chats is saved in your browser. Deleting a chat, or **Clear history**, also clears it on the server.
+
+## On WhatsApp
+
+The same assistant answers on WhatsApp, with the same data and rules. Two extras there: send `audio on` for short
+spoken summaries (voice notes) and `audio off` to stop them, and `enable the primer always` to have explanations
+come from the primer first (`primer off` turns it off).
+
+---
+
+# For developers
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Channels
+    WEB["Web chat<br/>web/ (React)"]
+    WA["WhatsApp"]
+  end
+  WEB -->|POST /api/chat| SRV["Web server<br/>src/channels/web"]
+  WA --> OC["OpenClaw gateway"] --> SKILL["Skill<br/>skills/idx-assistant"] --> CLI["src/app/cli.ts"]
+  SRV --> ORCH
+  CLI --> ORCH["Orchestrator<br/>router · session memory · discourse"]
+  ORCH --> PS["Property search"]
+  ORCH --> MA["Market analytics"]
+  ORCH --> SS["Semantic search"]
+  ORCH --> RC["Recommendations"]
+  ORCH --> KN["Knowledge (RAG)"]
+  ORCH --> EM["Email"]
+  PS --> DB[("MySQL<br/>listings · sales · embeddings · knowledge")]
+  MA --> DB
+  SS --> PY["Python workers<br/>python/idx"]
+  RC --> PY
+  KN --> PY
+  PY --> DB
+  PY -. embeddings .-> OAI["OpenAI"]
+  ORCH -. optional fallback and narration .-> OAI
+  EM --> GMAIL["Gmail"]
 ```
 
-Built in TypeScript (the agent) and Python (analytics and embeddings) on
-MySQL, with OpenAI embeddings and an optional, grounded use of a chat model.
+One orchestrator serves both channels, so the web chat and WhatsApp give the same answers from the same data.
 
-## Quick start
+### What happens to one message
+
+1. **A message arrives** from the browser (`POST /api/chat`) or from WhatsApp, through OpenClaw and the skill script
+   `skills/idx-assistant/scripts/run.sh`.
+2. **The router reads it** (`src/orchestrator/router.ts`). Rules handle almost every message. An OpenAI chat model is
+   consulted only when the rules are unsure and `IDX_LLM` allows it.
+3. **The orchestrator picks the agent or agents** (`src/orchestrator/orchestrate.ts`). It also carries the
+   conversation forward: the last search, the homes on screen, and pending questions. That is what makes `#2`,
+   `cheaper`, and `what about Glendale?` work.
+4. **The agent fetches facts.** It uses parameterized SQL in `src/data/`, or a Python worker for embedding search,
+   recommendations, and knowledge retrieval.
+5. **The reply is written from those facts** (`src/presentation/`), with the source, place, period, and freshness.
+   When the model rewrites a reply, every number is checked against the facts, and the template is sent instead if
+   anything was invented.
+6. **The turn is logged** (`data/logs/turns.jsonl`) with the resolved intent, filters, and tool arguments. The log
+   never contains the message text, addresses, or phone numbers.
+
+### The agents
+
+| Agent | Answers | How |
+| --- | --- | --- |
+| Property search | Homes for sale by city, price, beds, baths, type, features | SQL on `rets_property`; relaxes one filter at a time when nothing matches, and says so |
+| Market analytics | Market snapshots, trends, comparisons, price checks, comparable sales | SQL on `california_sold`; a metric registry with fixed definitions; data-anchored date windows |
+| Semantic search | "Somewhere quiet among tall trees" | Python: SQL pre-filter, cosine ranking of listing and remark-sentence embeddings, and the best-matching sentence as the "why" |
+| Recommendations | "More like #2", "similar sales" | Python: a hybrid score (price, beds, city, embedding), checked against comparable sales |
+| Knowledge (RAG) | Definitions, data fields, the assistant's own methods | Python: chunks of the primer, the Trestle field list, the schema, and method notes; cosine plus exact-term retrieval with floors. It cites the source, or says "not covered" |
+| Email | Selected listings or a market report | Draft, preview, an explicit `send`, an outbox, then Gmail |
+
+### Rules the code keeps
+
+- SQL is parameterized only, returns at most 50 rows, and is never written by a language model.
+- Secrets live in `.env` (or the server's settings files) and never in logs or replies.
+- Sessions are files named by a hash of the sender ID.
+- Every reply names its source, place, period, and freshness. It tells asking prices from sale prices, estimates
+  from facts, and "not reported" from "no".
+
+## Run it locally
+
+**You need:** Node.js 20.19 or newer (24 is used), Python 3.12, MySQL 8 or newer, and an OpenAI API key (for embeddings
+and the knowledge index). `pdftotext` (Poppler) is needed only to rebuild the knowledge index.
 
 ```bash
 npm install
 python3 -m venv venv && venv/bin/pip install -r requirements.txt
-cp .env.example .env                       # MySQL + OpenAI settings
+cp .env.example .env    # then fill in the MySQL and OpenAI settings
+```
+
+Load the data. The SQL dumps are in `db/`; the migrations add the sales indexes and the email outbox. The
+embedding and knowledge tables are created by the indexers.
+
+```bash
 mysql -u root -p -e "CREATE DATABASE idx_exchange CHARACTER SET utf8mb4;"
 mysql -u root -p idx_exchange < db/rets_property.sql
 mysql -u root -p idx_exchange < db/california_sold.sql
-npm run index:embeddings                   # embeds active listings and their remark sentences
-npm run chat -- "homes in Pasadena under $1M"
-npm run chat -- "how's the market in San Diego?"
-npm test && npm run test:py && npm run eval:semantic
+mysql -u root -p idx_exchange < db/migrations/002_sold_indexes.sql
+mysql -u root -p idx_exchange < db/migrations/004_email_outbox.sql
+npm run index:embeddings
 ```
 
-The knowledge agent (RAG) needs its own index. Put the two source PDFs in
-`knowledge/raw/` (the Real Estate Data Analyst Primer and the Trestle
-Property field list), then:
+Ask something from the terminal:
+
+```bash
+npm run chat -- "homes in Pasadena under $1M"
+```
+
+Start the web chat at http://127.0.0.1:8787. This builds `web/` and serves the page and the chat API together, on
+this machine only:
+
+```bash
+npm run web
+```
+
+### The knowledge index (for definitions)
+
+Put the two source PDFs in `knowledge/raw/`: the *Real Estate Data Analyst Primer* and the *Trestle Property*
+field list. Then:
 
 ```bash
 pdftotext -layout knowledge/raw/Real_Estate_Data_Analys_Primer.pdf knowledge/text/primer.txt
 pdftotext -layout "knowledge/raw/Trestle Property MetaData.pdf" knowledge/text/trestle.txt
-npm run knowledge:summaries                # dated market summaries for six cities
-npm run knowledge:chunks                   # one chunk per term, field, column, rule, metric, summary
-npm run index:knowledge -- --reference     # embeds the chunks (and the prescribed pipeline's windows)
-npm run chat -- "What does DOM mean?"
-npm run eval:knowledge                     # hit@3, MRR, abstention for both retrievers
+npm run knowledge:summaries && npm run knowledge:chunks && npm run index:knowledge -- --reference
 ```
 
-After editing a source, re-run `knowledge:chunks` and `index:knowledge`;
-the indexer refuses stale sources and `index:knowledge -- --check` says
-whether the index is current. Details: [docs/knowledge-agent.md](docs/knowledge-agent.md).
+After editing a source, re-run `knowledge:chunks` and `index:knowledge`; `npm run index:knowledge -- --check` says
+whether the index is current.
 
-The OpenClaw skill is `skills/idx-assistant/`; registration, WhatsApp
-linking, flags, and logs are in [docs/operations.md](docs/operations.md).
+### WhatsApp
 
-## How it works
+The OpenClaw skill is `skills/idx-assistant/` (`SKILL.md` and `scripts/run.sh`). Register it with your OpenClaw
+gateway and link a WhatsApp account there. Each message runs `run.sh`, which calls `src/app/cli.ts`.
 
-```text
-WhatsApp -> OpenClaw gateway -> skills/idx-assistant/scripts/run.sh -> src/app/cli.ts
-  -> router (rules; model fallback below 0.6 confidence)
-  -> orchestrator (dispatch, mixed intents in parallel, discourse memory)
-     -> property-search   rets_property, answer first, relax on zero results
-     -> market-analytics  california_sold, metric registry, data-anchored windows, facts -> text
-     -> semantic-search   python: SQL pre-filter, cosine rank, best-sentence "why", MMR, seeds
-     -> recommendation    python: hybrid score (price, beds, city, embedding) + comp validation; feedback re-ranking
-     -> knowledge (RAG)   python: unit chunks of the primer, Trestle fields, schema, method rules, dated summaries;
-                          cosine + exact-term retrieval with floors; replies cite the source; "not covered" is said, not guessed
-  -> optional narration from the facts, every number checked against them (knowledge: every sentence cited)
-```
+### Email
 
-## Project structure
+Selected listings and market reports are sent through Gmail with `nodemailer`. Set `EMAIL_USER` and
+`EMAIL_PASSWORD` (an app password). Always set `EMAIL_ALLOWED_RECIPIENTS` as well: left empty, any address is
+allowed. `npm run email:preview` renders sample emails into `data/email-preview/`.
+
+## Configuration
+
+Settings are read from `.env` at the repository root. The names are below; the values are yours.
+
+| Setting | Purpose |
+| --- | --- |
+| `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE` | The database |
+| `OPENAI_API_KEY` | Embeddings, and the optional chat model |
+| `IDX_LLM` | `off` (rules only), `fallback` (model only when the rules are unsure), or `on` (also rewrites replies, with every number checked) |
+| `IDX_CHAT_MODEL` | The chat model (default `gpt-4o-mini`) |
+| `IDX_VOICE`, `IDX_SPOKEN_MAX` | WhatsApp voice notes (on by default) and their maximum length |
+| `IDX_RECOMMEND_PROFILE` | The recommendation weighting (`baseline` by default) |
+| `IDX_SESSION_DIR`, `IDX_TURN_LOG`, `IDX_PYTHON` | Where sessions and the turn log go (`IDX_TURN_LOG=off` disables the log), and which Python to run |
+| `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_ALLOWED_RECIPIENTS`, `EMAIL_DAILY_TOTAL` | Email sending, its allowed recipients, and the daily cap |
+| `IDX_WEB_PORT`, `IDX_WEB_HOST`, `IDX_WEB_SECURE_COOKIE`, `IDX_WEB_TRUST_PROXY_USER`, `IDX_WEB_DAILY_MESSAGES` | The web server. The defaults keep it on this machine; the team deployment sets the rest |
+
+## Deploy for a team
+
+`deploy/README.md` is the runbook for hosting the web chat on one AWS Lightsail server for a small team. It uses
+Docker Compose with three containers:
+
+- **Caddy:** HTTPS and one sign-in per person;
+- **app:** the image built from `Dockerfile`;
+- **MySQL:** no internet access.
+
+It also sets per-person message limits and an OpenAI budget. Your local data is copied over with
+`scripts/deploy/export-data.sh` (without the email outbox), so nothing has to be embedded again.
+
+The web chat has no sign-in of its own. It refuses to listen beyond `127.0.0.1` unless it sits behind that proxy.
+
+## Tests and quality
+
+| Command | What it checks |
+| --- | --- |
+| `npm run typecheck` | TypeScript types |
+| `npm test` | Stable test IDs, then every TypeScript suite (3,664 tests on 2026-11-25). Live-database tests skip themselves without MySQL |
+| `npm run test:py` | The Python analytics, embedding, and knowledge code (39 tests) |
+| `cd web && npm test` | The web pages in a real browser (Playwright, against the sample demo) |
+| `npm run eval:semantic`, `npm run eval:recommend`, `npm run eval:knowledge` | Retrieval and ranking quality on golden sets in `eval/` |
+
+Each behavioural test has a stable ID such as `IDX-WEB-014` or `IDX-SOLD-026`; `npm run test:ids` lists them and
+rejects duplicates. To refresh the screenshots in this README, start the web chat and run
+`node scripts/capture-readme.mjs` from `web/`.
+
+## Project layout
 
 ```text
 src/
-  app/            cli.ts (entry OpenClaw runs), demo.ts
-  channels/       WhatsApp formatting
+  app/            cli.ts (what WhatsApp runs), web.ts (the web chat server), demo.ts
+  channels/       web/ (HTTP server and API), whatsapp/ (formatting and voice)
   orchestrator/   router.ts, orchestrate.ts, discourse.ts
-  nlu/            filters, market questions, descriptions, commands, locations, knowledge questions
-  agents/         registry.ts; property-search/, market-analytics/, semantic-search/, recommendation/, knowledge/ (ragAgent)
-  data/           db.ts, listings.ts, sold.ts, sold-homes.ts (parameterized queries only)
-  memory/         session.ts (filters + discourse, hashed file per user)
-  llm/            provider, OpenAI client, stub, intent fallback, market and knowledge narrators, grounding
-  presentation/   cards and market summaries
-  observability/  turn log
-python/idx/       db, analytics/trend, embeddings/{client,text,store,index,search,evaluate},
-                  knowledge/{pipeline (the four prescribed functions),chunk,store,search,evaluate}, cli/
-knowledge/        method.md (hand-written rules), summaries/ (dated), chunks/ (JSONL + manifest); raw/ and text/ are ignored
-test/, python/tests/   mirror the source; IDs IDX-<AREA>-<NNN> (npm run test:ids)
-eval/semantic/, eval/knowledge/   golden.jsonl
-prompts/          intent-and-slots.md, analysis-summary.md, knowledge-answer.md
-skills/idx-assistant/  SKILL.md, scripts/run.sh (the OpenClaw skill)
-CLAUDE.md, .claude/  instructions, settings, reviewer agents, and skills for working on the repo with Claude Code
-db/               MySQL dumps and migrations/
-docs/             architecture, design, decisions, plans
-scripts/          latency/, openclaw/, test-ids.ts
-examples/         the handbook's time-tool sample
+  nlu/            filters, prices, locations, market and knowledge questions, commands
+  agents/         property-search, market-analytics, semantic-search, recommendation, knowledge, email
+  data/           db.ts and the parameterized queries (listings, sales, sold homes)
+  memory/         sessions (hashed file per sender)
+  presentation/   cards, market facts, spoken text
+  llm/            the optional model: provider, intent fallback, narrators, grounding checks
+  email/          drafts, outbox, templates, sending
+  config/         settings (environment, Python, web server)
+  observability/  the turn log
+python/idx/       db, analytics, embeddings, recommend, knowledge, cli
+web/              React + Vite web site and chat (see web/README.md)
+skills/           the OpenClaw skill for WhatsApp
+knowledge/        method notes, dated market summaries, chunks (the PDFs and their text are not committed)
+db/               MySQL dumps and migrations
+deploy/           the team deployment (Compose, Caddy, runbook); scripts/deploy/ holds its scripts
+prompts/          the model prompts
+eval/             golden sets for the evaluations
+test/, python/tests/   tests that mirror the source
+assets/screenshots/    the images in this README
 ```
 
-## Verification
-
-| Check | Result (2026-10-21, local sample) |
-| --- | --- |
-| `npm run typecheck` | pass |
-| `npm test` | 494 TypeScript tests (200 with stable IDs), including live MySQL and skill-process checks |
-| `npm run test:py` | 12 Python tests |
-| `npm run eval:semantic` | hit@5 1.00, MRR 0.96, no-shared-words hit@5 1.00 (38 queries) |
-| `npm run eval:recommend` | pairwise agreement 0.95 for both weight profiles (20 pairs) |
-| Live narration (`IDX_LLM=on`) | grounded summary sent; an invented number was caught and the template sent instead |
-
-| Check | Result (2026-11-04, knowledge agent) |
-| --- | --- |
-| `npm test` | 1596 TypeScript tests |
-| `npm run test:py` | 39 Python tests |
-| `npm run eval:knowledge` | hit@3 0.97, MRR 0.95, 6/6 off-topic questions abstained (46 questions); the prescribed `chunk_text`/`retrieve` baseline 0.78 / 0.72 |
-| Live knowledge rewrite (`IDX_LLM=on`) | a cited rewrite sent; an uncited sentence was caught and the template sent instead |
-
-Safety rules kept from the handbook: parameterized SQL only, at most 50 rows
-per query, secrets in `.env`, no model-generated SQL, no message text or
-phone numbers in logs.
+Design notes, decision records, and the test catalogues are kept in a local `docs/` folder that is not committed.
+`CLAUDE.md` and `.claude/` describe how the project is developed with Claude Code.

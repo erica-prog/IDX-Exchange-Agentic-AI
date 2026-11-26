@@ -1,0 +1,1420 @@
+/* The guide pages: Primer overview, lessons, User prompt guide, the Guides menu, and the shared footer
+ * (Figma "Web - improvements"). Colours and sizes follow the design; type uses the site's DM Sans. */
+.site-page {
+  --guide-ink: #292b2a;
+  --guide-muted: #6d716d;
+  --guide-line: #e4e6e2;
+  --guide-soft: #f6f6f5;
+  --guide-green-bg: #eef2ea;
+  --guide-green: #475943;
+  color: var(--guide-ink);
+}
+.site-page main {
+  display: block;
+}
+.site-page main a,
+.site-footer a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Guides menu in the header */
+/* A flex box, so the Guides button lines up with the nav links instead of sitting on the page's taller line (D104). */
+.guides-menu {
+  position: relative;
+  display: flex;
+}
+.guides-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: #656565;
+  cursor: pointer;
+  position: relative;
+}
+.guides-trigger:hover,
+.guides-trigger[aria-expanded="true"] {
+  color: #111;
+  /* Like the links beside it: the text darkens, with no box behind it (D103). */
+  background: none;
+}
+.guides-trigger.is-current {
+  color: var(--guide-ink, #292b2a);
+  font-weight: 500;
+}
+.guides-trigger.is-current::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -36px;
+  height: 2px;
+  background: #292b2a;
+}
+.guides-panel {
+  position: absolute;
+  top: calc(100% + 14px);
+  left: -16px;
+  z-index: 30;
+  width: 306px;
+  padding: 3px 0;
+  border: 1px solid #e4e6e2;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.06);
+}
+.guides-panel a {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0 8px;
+  padding: 8px 11px 10px;
+  border-radius: 6px;
+  color: #292b2a;
+}
+.guides-panel a + a {
+  border-top: 1px solid #e4e6e2;
+  border-radius: 0 0 6px 6px;
+  padding-top: 15px;
+  margin-top: 4px;
+}
+.guides-panel a:hover {
+  background: #f6f6f5;
+}
+.guides-panel strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.guides-panel span {
+  font-size: 11px;
+  line-height: 20px;
+  color: #6d716d;
+}
+.mobile-nav-group {
+  padding: 12px 0 2px;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  color: #8b8b8b;
+  text-transform: uppercase;
+}
+.landing-mobile-nav a.mobile-nav-sub {
+  padding-left: 14px;
+}
+
+/* Shared parts */
+.guide-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  letter-spacing: 0.4px;
+  color: var(--guide-muted);
+}
+.guide-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 44px;
+}
+.guide-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 28px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+}
+.guide-button-dark {
+  background: var(--guide-ink);
+  color: #fff !important;
+}
+.guide-button-dark:hover {
+  background: #414141;
+}
+.guide-button-light {
+  background: #fff;
+  border-color: var(--guide-line);
+  color: var(--guide-ink);
+}
+.guide-button-light:hover {
+  background: var(--guide-soft);
+}
+.guide-button-light svg {
+  display: none;
+}
+.guide-source {
+  margin: 34px 0 0;
+  font-size: 11px;
+  color: var(--guide-muted);
+}
+.site-page a:focus-visible,
+.site-page button:focus-visible {
+  outline: 2px solid var(--guide-green);
+  outline-offset: 3px;
+}
+
+/* Introduction: Primer overview and prompt guide */
+.guide-intro {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 36px 96px 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 760px) 344px;
+  justify-content: space-between;
+  gap: 48px;
+}
+.guide-intro h1 {
+  margin: 19px 0 22px;
+  font-size: 48px;
+  font-weight: 600;
+  line-height: 55px;
+  letter-spacing: -0.5px;
+}
+.guide-intro-text > p {
+  margin: 0;
+  max-width: 760px;
+  font-size: 17px;
+  line-height: 26px;
+  color: var(--guide-muted);
+}
+.guide-glance {
+  align-self: start;
+  margin-top: 12px;
+  min-height: 300px;
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+  display: flex;
+  flex-direction: column;
+}
+.glance-number {
+  margin-top: 22px;
+  font-size: 60px;
+  font-weight: 600;
+  line-height: 69px;
+}
+.glance-caption {
+  margin-top: 7px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 25px;
+}
+.guide-glance hr {
+  width: 100%;
+  margin: 17px 0 21px;
+  border: 0;
+  border-top: 1px solid var(--guide-line);
+}
+.glance-path {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--guide-muted);
+}
+.guide-glance small {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--guide-muted);
+}
+.recipe-title {
+  margin-top: 19px;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 29px;
+}
+.recipe-prompt {
+  margin-top: 28px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 25px;
+  quotes: "“" "”";
+}
+.guide-recipe small {
+  margin-top: auto;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* Primer overview: the learning path */
+.learning-path {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px 96px 56px;
+}
+.learning-path h2 {
+  margin: 10px 0 7px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 45px;
+}
+.path-lead {
+  margin: 0 0 31px;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--guide-muted);
+}
+.path-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.path-group {
+  min-height: 352px;
+  padding: 17px 15px 20px;
+  border: 1px solid var(--guide-line);
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.path-group-label {
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--guide-muted);
+}
+.path-group h3 {
+  margin: 7px 8px 19px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 25px;
+}
+.path-lessons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.path-lesson {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 58px;
+  padding: 6px 15px 6px 12px;
+  border-radius: 6px;
+}
+.path-lesson:hover,
+.path-lesson:focus-visible {
+  background: var(--guide-green-bg);
+}
+.path-lesson-number {
+  align-self: flex-start;
+  margin-top: 4px;
+  width: 18px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--guide-muted);
+}
+.path-lesson-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.path-lesson-text strong {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.path-lesson-text small {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--guide-muted);
+}
+.path-lesson-arrow {
+  font-size: 16px;
+  color: var(--guide-muted);
+}
+.path-lesson:hover .path-lesson-arrow,
+.path-lesson:focus-visible .path-lesson-arrow {
+  color: var(--guide-green);
+}
+.path-hint {
+  margin: auto 12px 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--guide-green);
+}
+.path-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: auto 8px 0;
+  padding: 12px 16px 15px;
+  border-radius: 6px;
+  background: var(--guide-soft);
+}
+.path-ask strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.path-ask span {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--guide-muted);
+}
+.path-ask:hover {
+  background: var(--guide-green-bg);
+}
+
+/* Lesson page */
+.lesson-layout {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 32px 72px 72px;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 736px) 184px;
+  column-gap: 48px;
+  align-items: start;
+}
+.lesson-nav {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 0 0;
+  margin-right: -32px;
+  border-right: 1px solid var(--guide-line);
+  min-height: 100%;
+}
+.lesson-nav > * {
+  margin-left: 16px;
+}
+.lesson-back {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--guide-muted);
+}
+.lesson-back:hover {
+  color: var(--guide-ink);
+}
+.lesson-nav-title,
+.lesson-nav-group > span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.3px;
+  color: var(--guide-muted);
+}
+.lesson-nav-title {
+  margin-top: 36px;
+}
+.lesson-nav-group {
+  margin-top: 30px;
+}
+.lesson-nav-group:first-of-type {
+  margin-top: 31px;
+}
+.lesson-nav-group ol {
+  margin: 8px 0 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+.lesson-nav-group a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--guide-muted);
+  white-space: pre;
+}
+.lesson-nav-group a:hover,
+.lesson-nav-group a:focus-visible {
+  color: var(--guide-ink);
+  background: var(--guide-soft);
+}
+.lesson-nav-group a[aria-current="page"] {
+  background: var(--guide-green-bg);
+  color: var(--guide-green);
+  font-weight: 500;
+}
+.lesson-ask {
+  display: flex;
+  flex-direction: column;
+  margin: 58px 0 24px 4px;
+  padding: 17px 16px 14px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+}
+.lesson-ask strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.lesson-ask span {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--guide-muted);
+}
+.lesson-ask em {
+  margin-top: 13px;
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--guide-green);
+}
+.lesson-ask:hover {
+  background: var(--guide-green-bg);
+}
+.lesson-article {
+  grid-column: 2;
+  padding-top: 8px;
+}
+.lesson-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--guide-muted);
+}
+.lesson-breadcrumb a:hover {
+  color: var(--guide-ink);
+}
+.lesson-article h1 {
+  margin: 33px 0 13px;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 53px;
+  letter-spacing: -0.4px;
+}
+.lesson-intro {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  color: var(--guide-muted);
+}
+.lesson-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 72px;
+  margin-top: 36px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--guide-line);
+}
+.lesson-meta span {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: var(--guide-muted);
+}
+.lesson-meta small {
+  font-size: 11px;
+  color: var(--guide-muted);
+}
+.lesson-article section {
+  scroll-margin-top: 24px;
+}
+.lesson-article h2 {
+  margin: 36px 0 17px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 31px;
+}
+.lesson-article h2.lesson-takeaway-title {
+  margin-top: 46px;
+  font-size: 24px;
+  line-height: 29px;
+}
+.lesson-p {
+  margin: 0 0 16px;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--guide-muted);
+}
+.lesson-flow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0;
+  padding: 16px 20px 18px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--guide-soft);
+  scroll-margin-top: 24px;
+}
+.lesson-flow-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.lesson-flow-step small {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted);
+}
+.lesson-flow-step strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.lesson-flow-arrow {
+  margin-top: 24px;
+  font-size: 17px;
+  color: var(--guide-muted);
+}
+.lesson-note {
+  margin: 28px 0;
+  padding: 16px 20px 20px;
+  border-radius: 8px;
+  background: var(--guide-green-bg);
+  color: var(--guide-green);
+}
+.lesson-note > span,
+.lesson-example > span {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.3px;
+}
+.lesson-note p {
+  margin: 11px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.lesson-assistant {
+  background: #fff;
+  border: 1px solid #d6dbd1;
+}
+.lesson-table {
+  margin: 28px 0 0;
+  scroll-margin-top: 24px;
+}
+.lesson-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--guide-line);
+  border-radius: 6px;
+}
+.lesson-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 19px;
+}
+.lesson-table thead th {
+  padding: 14px 16px;
+  background: var(--guide-soft);
+  text-align: left;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: var(--guide-muted);
+}
+.lesson-table tbody th,
+.lesson-table td {
+  padding: 16px;
+  border-top: 1px solid var(--guide-line);
+  text-align: left;
+  vertical-align: top;
+}
+.lesson-table tbody th {
+  width: 33%;
+  font-weight: 500;
+  color: var(--guide-ink);
+}
+.lesson-table td {
+  color: var(--guide-muted);
+}
+.lesson-table td:nth-child(2) {
+  width: 20%;
+}
+.lesson-table figcaption {
+  margin-top: 15px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--guide-muted);
+}
+.lesson-list {
+  margin: 20px 0;
+  display: grid;
+  gap: 0;
+}
+.lesson-list div {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--guide-line);
+}
+.lesson-list div:last-child {
+  border-bottom: 1px solid var(--guide-line);
+}
+.lesson-list dt {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.lesson-list dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-muted);
+}
+.lesson-example {
+  margin: 24px 0;
+  padding: 16px 20px 18px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+  color: var(--guide-muted);
+}
+.lesson-example p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lesson-field {
+  margin: 34px 0 0;
+  padding: 18px 20px 20px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+  scroll-margin-top: 24px;
+}
+.lesson-field h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 26px;
+}
+.lesson-field p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-muted);
+}
+.lesson-field small {
+  display: block;
+  margin-top: 16px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--guide-muted);
+}
+.lesson-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  margin-top: 54px;
+  padding: 14px 19px 16px;
+  border: 1px solid var(--guide-line);
+  border-radius: 8px;
+}
+.lesson-next small {
+  grid-column: 1;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted);
+}
+.lesson-next strong {
+  grid-column: 1;
+  margin-top: 13px;
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 25px;
+}
+.lesson-next span {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-size: 25px;
+}
+.lesson-next:hover {
+  background: var(--guide-soft);
+}
+.lesson-toc {
+  grid-column: 3;
+  position: sticky;
+  top: 24px;
+  margin-top: 308px;
+  padding-bottom: 32px;
+  border-bottom: 1px solid var(--guide-line);
+  width: 160px;
+}
+.lesson-toc > span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted);
+}
+.lesson-toc ol {
+  margin: 13px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 21px;
+}
+.lesson-toc a {
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--guide-muted);
+}
+.lesson-toc li:first-child a {
+  color: var(--guide-ink);
+  font-weight: 500;
+}
+.lesson-toc a:hover {
+  color: var(--guide-ink);
+}
+
+/* Prompt guide */
+.guide-layout {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 48px 72px 72px;
+  display: grid;
+  grid-template-columns: 256px minmax(0, 736px);
+  column-gap: 64px;
+  align-items: start;
+}
+.guide-nav {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.guide-nav-label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted);
+}
+/* The sidebar's rows (D115-D118), as in the primer's lesson list: the guide links and the sections are full-width
+   rows set 12px to the left, so their text lines up with the labels. Hover and keyboard focus are grey; green marks
+   only where you are (this guide, the section being read). */
+.guide-nav-guides,
+.guide-nav ol {
+  margin: 0 0 0 -12px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+.guide-nav .guide-nav-link,
+.guide-nav ol a {
+  display: block;
+  padding: 9px 12px;
+  border-radius: 6px;
+  color: var(--guide-muted);
+}
+.guide-nav .guide-nav-link {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.guide-nav ol a {
+  font-size: 12px;
+  line-height: 19px;
+  white-space: pre;
+}
+.guide-nav .guide-nav-link:not([aria-current]):hover,
+.guide-nav .guide-nav-link:not([aria-current]):focus-visible,
+.guide-nav ol a:not([aria-current]):hover,
+.guide-nav ol a:not([aria-current]):focus-visible {
+  background: var(--guide-soft);
+  color: var(--guide-ink);
+}
+.guide-nav .guide-nav-link[aria-current],
+.guide-nav ol a[aria-current] {
+  background: var(--guide-green-bg);
+  color: var(--guide-green);
+  font-weight: 500;
+}
+.guide-nav hr {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--guide-line);
+}
+.guide-topics {
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+}
+.guide-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scroll-margin-top: 24px;
+}
+.guide-topic h2 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 32px;
+}
+.guide-lead {
+  margin: 0;
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--guide-muted);
+}
+.prompt-card {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px;
+  border-radius: 7px;
+  background: var(--guide-soft);
+}
+.prompt-card q {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 23px;
+  quotes: "“" "”";
+}
+.prompt-copy {
+  width: 54px;
+  flex-shrink: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--guide-green);
+  cursor: pointer;
+}
+.prompt-copy:hover {
+  background: var(--guide-green-bg);
+}
+.guide-follow {
+  margin: 0;
+}
+.guide-follow div {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.guide-follow dt {
+  font-weight: 500;
+}
+.guide-follow dd {
+  margin: 0;
+  color: var(--guide-muted);
+}
+.guide-follow.is-boxed {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+}
+.guide-follow.is-boxed div {
+  grid-template-columns: 216px minmax(0, 1fr);
+  padding: 0;
+}
+.guide-follow.is-boxed dt {
+  font-size: 14px;
+  line-height: 22px;
+}
+.guide-context {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--guide-green-bg);
+  color: var(--guide-green);
+  font-size: 13px;
+  line-height: 20px;
+}
+.guide-p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-muted);
+}
+.guide-topic .guide-p + .guide-p,
+.guide-context + .guide-p {
+  font-size: 13px;
+  line-height: 20px;
+}
+.guide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+}
+.guide-panel > span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-green);
+}
+.guide-panel ol {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.guide-panel-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.guide-panel-chip {
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--guide-green-bg);
+  color: var(--guide-green);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 19px;
+}
+.guide-panel-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--guide-muted);
+}
+.guide-steps {
+  margin: 0;
+  padding: 20px;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+}
+.guide-steps li {
+  display: grid;
+  gap: 14px;
+}
+.guide-steps strong {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  white-space: pre-wrap;
+}
+.guide-steps span {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--guide-muted);
+}
+.guide-example {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--guide-soft);
+}
+.guide-example > span {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted);
+}
+.guide-example h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 31px;
+}
+.guide-example ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 14px;
+  font-size: 14px;
+  line-height: 22px;
+}
+.guide-example li small {
+  display: inline-block;
+  width: 26px;
+  font-size: 14px;
+}
+.guide-example p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--guide-muted);
+}
+.guide-relying {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--guide-green-bg);
+}
+.guide-relying h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.guide-relying p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-green);
+}
+.guide-continue {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.guide-continue h2 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 30px;
+}
+.guide-continue p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  color: var(--guide-green);
+}
+.guide-continue a:hover {
+  text-decoration: underline;
+}
+.guide-continue small {
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--guide-muted);
+}
+
+/* Not found */
+.guide-missing {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 72px 96px 120px;
+}
+.guide-missing h1 {
+  margin: 19px 0 16px;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 48px;
+}
+.guide-missing p {
+  margin: 0;
+  font-size: 17px;
+  color: var(--guide-muted);
+}
+
+/* The site footer, shared by the landing page and every guide page (D105-D107). Its shell matches the header's
+   width and padding at every breakpoint, so the two logos line up. */
+.site-footer {
+  border-top: 1px solid #e7e7e7;
+}
+.site-footer-shell {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 32px 48px 24px;
+}
+.site-footer-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px 56px;
+}
+.site-footer .landing-brand {
+  /* Left, under the header's logo, also when the footer stacks into one column. */
+  justify-self: start;
+}
+.site-footer .landing-brand strong {
+  font-size: 16px;
+}
+.site-footer .landing-brand-mark {
+  width: 38px;
+  height: 29px;
+}
+.site-footer .landing-brand small {
+  font-size: 7px;
+}
+.site-footer-text p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 19px;
+  color: #6d716d;
+}
+.site-footer-text small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 17px;
+  color: #8a8d8a;
+}
+.site-footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  font-size: 12px;
+  line-height: 19px;
+}
+.site-footer-links a,
+.site-footer-legal a {
+  color: #6d716d;
+}
+.site-footer-links a:hover,
+.site-footer-legal a:hover,
+.site-footer-links .site-footer-chat {
+  color: #292b2a;
+}
+.site-footer-chat {
+  font-weight: 500;
+}
+.site-footer-legal {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid #f0f0ef;
+  font-size: 11px;
+  line-height: 17px;
+  color: #8a8d8a;
+}
+
+/* Narrower screens */
+/* The footer shell follows the header shell's padding (landing.css: 30px from 1150px, 22px from 760px). */
+@media (max-width: 1150px) {
+  .site-footer-shell {
+    padding-inline: 30px;
+  }
+}
+@media (max-width: 1240px) {
+  .lesson-layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+    padding-inline: 40px;
+  }
+  .lesson-toc {
+    display: none;
+  }
+  .guide-intro,
+  .learning-path,
+  .guide-missing {
+    padding-inline: 48px;
+  }
+  .guide-layout {
+    padding-inline: 40px;
+    column-gap: 48px;
+  }
+}
+@media (max-width: 900px) {
+  .guide-intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .guide-glance {
+    min-height: 0;
+    margin-top: 0;
+  }
+  .path-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .path-group {
+    min-height: 0;
+  }
+  .path-hint,
+  .path-ask {
+    margin-top: 16px;
+  }
+  .lesson-layout,
+  .guide-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 22px 56px;
+  }
+  .lesson-article {
+    grid-column: 1;
+  }
+  .lesson-nav {
+    order: 2;
+    margin: 48px 0 0;
+    padding: 24px 0 0;
+    border-right: 0;
+    border-top: 1px solid var(--guide-line);
+  }
+  .lesson-nav > * {
+    margin-left: 0;
+  }
+  .guide-nav {
+    position: static;
+    margin-bottom: 40px;
+  }
+  /* Tablets (D134): two columns instead of one, so the width is used. The logo stays under the header's logo with
+     the tagline below it; the links sit on the logo's row at the right edge, like "Back to top" below them. */
+  .site-footer-main {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand links"
+      "text text";
+    gap: 18px 32px;
+  }
+  .site-footer .landing-brand {
+    grid-area: brand;
+  }
+  .site-footer-text {
+    grid-area: text;
+  }
+  .site-footer-links {
+    grid-area: links;
+    justify-content: flex-end;
+    gap: 12px 28px;
+  }
+}
+@media (max-width: 760px) {
+  .guides-trigger.is-current::after {
+    display: none;
+  }
+  .guide-intro,
+  .learning-path,
+  .guide-missing {
+    padding-inline: 22px;
+  }
+  .site-footer-shell {
+    padding: 28px 22px 22px;
+  }
+  /* Phones (D135): one centered column, like the closing call to action above it; the links wrap. */
+  .site-footer-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "brand"
+      "text"
+      "links";
+    justify-items: center;
+    text-align: center;
+  }
+  .site-footer .landing-brand {
+    justify-self: center;
+  }
+  .site-footer-links {
+    justify-content: center;
+  }
+  .site-footer-legal {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .guide-intro {
+    padding-top: 28px;
+  }
+  .guide-intro h1 {
+    font-size: 36px;
+    line-height: 42px;
+  }
+  .guide-intro-text > p {
+    font-size: 15px;
+    line-height: 24px;
+  }
+  .guide-actions {
+    margin-top: 28px;
+    gap: 10px;
+  }
+  .learning-path h2 {
+    font-size: 25px;
+    line-height: 32px;
+  }
+  .path-lesson {
+    gap: 12px;
+  }
+  .lesson-article h1 {
+    margin-top: 22px;
+    font-size: 34px;
+    line-height: 40px;
+  }
+  .lesson-intro {
+    font-size: 16px;
+    line-height: 25px;
+  }
+  .lesson-meta {
+    gap: 6px 24px;
+  }
+  .lesson-flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .lesson-flow-arrow {
+    margin: 0;
+    transform: rotate(90deg);
+    align-self: flex-start;
+  }
+  .lesson-list div,
+  .guide-follow div,
+  .guide-follow.is-boxed div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  /* Each row becomes a small card: the field, then its labelled values. */
+  .lesson-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .lesson-table tbody,
+  .lesson-table tr,
+  .lesson-table tbody th,
+  .lesson-table td {
+    display: block;
+    width: auto !important;
+  }
+  .lesson-table tr + tr {
+    border-top: 1px solid var(--guide-line);
+  }
+  .lesson-table tbody th {
+    padding: 14px 16px 4px;
+    border-top: 0;
+  }
+  .lesson-table td {
+    padding: 2px 16px;
+    border-top: 0;
+  }
+  .lesson-table td:last-child {
+    padding-bottom: 14px;
+  }
+  .lesson-table td::before {
+    content: attr(data-label) ": ";
+    font-weight: 500;
+    color: var(--guide-ink);
+  }
+  .guide-topic h2 {
+    font-size: 23px;
+    line-height: 29px;
+  }
+  .prompt-card {
+    gap: 10px;
+    padding: 14px 14px 14px 16px;
+  }
+  .prompt-card q {
+    font-size: 14px;
+    line-height: 21px;
+  }
+}

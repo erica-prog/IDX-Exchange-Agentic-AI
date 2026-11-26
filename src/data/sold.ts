@@ -58,6 +58,9 @@ export interface SoldComp {
   baths: number | null;
   daysOnMarket: number | null;
   pricePerSqft: number | null;
+  /** D63: set by the qualified-comparables query. */
+  distanceMiles?: number | null;
+  yearBuilt?: number | null;
 }
 
 function safeMonths(months: number): number {
@@ -188,6 +191,8 @@ export function toSoldComp(row: RowDataPacket): SoldComp {
     baths: toNumberOrNull(row.BathroomsTotalInteger),
     daysOnMarket: toNumberOrNull(row.DaysOnMarket),
     pricePerSqft: toNumberOrNull(row.PricePerSqft),
+    ...("distance_miles" in row ? { distanceMiles: toNumberOrNull(row.distance_miles) } : {}),
+    ...("YearBuilt" in row ? { yearBuilt: toNumberOrNull(row.YearBuilt) } : {}),
   };
 }
 
@@ -233,6 +238,10 @@ export interface MarketAggregateRow {
   avgDaysOnMarket: number | null;
   listToClosePct: number | null;
   overAskingPct: number | null;
+  /** Share of sales whose list price was cut before the sale (original list price above the final one), percent. */
+  priceCutPct?: number | null;
+  /** Share of sales that went under contract within 14 days (MLS days on market), percent. */
+  quickSalePct?: number | null;
   firstCloseDate: string | null;
   lastCloseDate: string | null;
   monthsCovered: number;
@@ -249,8 +258,19 @@ export interface PriceQuantiles {
 export interface MarketStats extends MarketAggregateRow {
   city: string;
   quantiles: PriceQuantiles;
+  /** Median MLS days on market over the same sales (D61). */
+  medianDaysOnMarket?: number | null;
   activeListings: number | null;
+  /** The whole active-listing feed (D60): too small and too old to measure supply against these sales. */
+  listingSample?: ListingSample | null;
   window: MarketWindow;
+}
+
+export interface ListingSample {
+  /** Active listings in the feed, statewide. */
+  count: number;
+  firstListed: string | null;
+  lastListed: string | null;
 }
 
 // PropertySubType in california_sold uses the same vocabulary as L_Type_ in
@@ -429,6 +449,8 @@ export function buildMarketAggregateQuery(scope: MarketScopeQuery, window: Marke
     ROUND(AVG(DaysOnMarket), 1) AS avg_dom,
     ROUND(AVG(ClosePrice / NULLIF(ListPrice, 0)) * 100, 1) AS list_to_close_pct,
     ROUND(AVG(CASE WHEN ListPrice > 0 THEN ClosePrice > ListPrice END) * 100, 1) AS over_asking_pct,
+    ROUND(AVG(CASE WHEN OriginalListPrice > 0 AND ListPrice > 0 THEN OriginalListPrice > ListPrice END) * 100, 1) AS price_cut_pct,
+    ROUND(AVG(CASE WHEN DaysOnMarket IS NOT NULL THEN DaysOnMarket <= 14 END) * 100, 1) AS quick_sale_pct,
     MIN(CloseDate) AS first_close,
     MAX(CloseDate) AS last_close,
     COUNT(DISTINCT LEFT(CloseDate, 7)) AS months_covered
@@ -463,11 +485,14 @@ export function buildPriceQuantilesQuery(scope: MarketScopeQuery, window: Market
     MAX(CASE WHEN rn = GREATEST(1, CEIL(cnt * 0.25)) THEN ClosePrice END) AS p25,
     ROUND(AVG(CASE WHEN rn IN (FLOOR((cnt + 1) / 2), CEIL((cnt + 1) / 2)) THEN ClosePrice END), 0) AS p50,
     MAX(CASE WHEN rn = GREATEST(1, CEIL(cnt * 0.75)) THEN ClosePrice END) AS p75,
-    MAX(ClosePrice) AS max_price
+    MAX(ClosePrice) AS max_price,
+    AVG(CASE WHEN DaysOnMarket IS NOT NULL AND drn IN (FLOOR((dcnt + 1) / 2), CEIL((dcnt + 1) / 2)) THEN DaysOnMarket END) AS dom_p50
   FROM (
-    SELECT ClosePrice,
+    SELECT ClosePrice, DaysOnMarket,
       ROW_NUMBER() OVER (ORDER BY ClosePrice) AS rn,
-      COUNT(*) OVER () AS cnt
+      COUNT(*) OVER () AS cnt,
+      ROW_NUMBER() OVER (PARTITION BY DaysOnMarket IS NULL ORDER BY DaysOnMarket) AS drn,
+      COUNT(DaysOnMarket) OVER () AS dcnt
     FROM california_sold
     WHERE ${where}
   ) ranked`;
@@ -484,6 +509,8 @@ function toAggregateRow(row: RowDataPacket): MarketAggregateRow {
     avgDaysOnMarket: toNumberOrNull(row.avg_dom),
     listToClosePct: toNumberOrNull(row.list_to_close_pct),
     overAskingPct: toNumberOrNull(row.over_asking_pct),
+    priceCutPct: toNumberOrNull(row.price_cut_pct),
+    quickSalePct: toNumberOrNull(row.quick_sale_pct),
     firstCloseDate: row.first_close ? String(row.first_close) : null,
     lastCloseDate: row.last_close ? String(row.last_close) : null,
     monthsCovered: Number(row.months_covered ?? 0),
@@ -496,11 +523,13 @@ export async function getMarketStats(city: string, window: MarketWindow, segment
   const aggregate = buildMarketAggregateQuery(scope, window);
   const quantiles = buildPriceQuantilesQuery(scope, window);
   const inventory = buildActiveInventoryQuery(city);
-  const [[aggRows], [qRows], [invRows]] = await Promise.all([
+  const [[aggRows], [qRows], [invRows], [sampleRows]] = await Promise.all([
     pool.query<RowDataPacket[]>(aggregate.sql, aggregate.params),
     pool.query<RowDataPacket[]>(quantiles.sql, quantiles.params),
     pool.query<RowDataPacket[]>(inventory.sql, inventory.params),
+    pool.query<RowDataPacket[]>(LISTING_SAMPLE_SQL),
   ]);
+  const sample: RowDataPacket = sampleRows[0] ?? ({} as RowDataPacket);
   const row = aggRows[0] ? toAggregateRow(aggRows[0]) : toAggregateRow({ City: city, sold_count: 0 } as RowDataPacket);
   const q: RowDataPacket = qRows[0] ?? ({} as RowDataPacket);
   return {
@@ -513,9 +542,21 @@ export async function getMarketStats(city: string, window: MarketWindow, segment
       p75: toNumberOrNull(q.p75),
       max: toNumberOrNull(q.max_price),
     },
+    medianDaysOnMarket: q.dom_p50 == null ? null : Math.round(Number(q.dom_p50)),
     activeListings: segment ? null : Number(invRows[0]?.active_count ?? 0),
+    listingSample: { count: Number(sample.listing_count ?? 0), firstListed: isoDay(sample.first_listed), lastListed: isoDay(sample.last_listed) },
     window,
   };
+}
+
+/** The active-listing feed as a whole: how many listings and when they went on the market (D60). */
+export const LISTING_SAMPLE_SQL = "SELECT COUNT(*) AS listing_count, MIN(OnMarketDate) AS first_listed, MAX(OnMarketDate) AS last_listed FROM rets_property WHERE L_Status = 'Active'";
+
+function isoDay(value: unknown): string | null {
+  if (value == null) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  const text = String(value);
+  return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
 }
 
 export async function getMonthlySeries(city: string, window: MarketWindow, segment?: MarketSegment): Promise<MarketAggregateRow[]> {
@@ -562,6 +603,87 @@ export function buildCompsQuery(city: string, window: MarketWindow, options: Com
     ORDER BY CloseDate DESC, ListingKey ASC
     LIMIT ?`;
   return { sql, params: [...params, limit] };
+}
+
+/** The home comparable sales are chosen for (D63). */
+export interface CompSubject {
+  city: string;
+  type: string | null;
+  beds: number | null;
+  baths: number | null;
+  sqft: number | null;
+  yearBuilt: number | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+const EARTH_MILES = 3958.8;
+
+/**
+ * Closed sales like the subject (D63): same type, beds and baths within one, size within 20%, built within
+ * 20 years, and within `radiusMiles` of the subject (nearest first) or, with no radius, in its city (newest
+ * first). Every value is a parameter; the row cap is MAX_PAGE_SIZE.
+ */
+export function buildQualifiedCompsQuery(subject: CompSubject, window: MarketWindow, radiusMiles: number | null, limit = DEFAULT_PAGE_SIZE): BuiltQuery {
+  const conditions = ["PropertyType = 'Residential'", "CloseDate >= ?", "CloseDate <= ?", "LivingArea > 0", "ClosePrice > 0"];
+  const params: Array<string | number> = [window.start, window.end];
+  if (subject.type) {
+    const types = SOLD_TYPES[subject.type] ?? [subject.type];
+    if (types.length) {
+      conditions.push(`PropertySubType IN (${types.map(() => "?").join(", ")})`);
+      params.push(...types);
+    }
+  }
+  if (subject.beds != null) {
+    conditions.push("BedroomsTotal BETWEEN ? AND ?");
+    params.push(subject.beds - 1, subject.beds + 1);
+  }
+  if (subject.baths != null) {
+    conditions.push("BathroomsTotalInteger BETWEEN ? AND ?");
+    params.push(subject.baths - 1, subject.baths + 1);
+  }
+  if (subject.sqft != null) {
+    conditions.push("LivingArea BETWEEN ? AND ?");
+    params.push(Math.round(subject.sqft * 0.8), Math.round(subject.sqft * 1.2));
+  }
+  if (subject.yearBuilt != null) {
+    conditions.push("YearBuilt BETWEEN ? AND ?");
+    params.push(subject.yearBuilt - 20, subject.yearBuilt + 20);
+  }
+  const located = radiusMiles != null && subject.latitude != null && subject.longitude != null;
+  let distance = "NULL";
+  const distanceParams: number[] = [];
+  if (located) {
+    const lat = subject.latitude!;
+    const lng = subject.longitude!;
+    // A bounding box first (cheap), then the great-circle distance.
+    const dLat = radiusMiles! / 69;
+    const dLng = radiusMiles! / (69 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+    conditions.push("Latitude BETWEEN ? AND ?", "Longitude BETWEEN ? AND ?");
+    params.push(lat - dLat, lat + dLat, lng - dLng, lng + dLng);
+    distance = `ROUND(${EARTH_MILES} * 2 * ASIN(SQRT(POW(SIN(RADIANS(Latitude - ?) / 2), 2) + COS(RADIANS(?)) * COS(RADIANS(Latitude)) * POW(SIN(RADIANS(Longitude - ?) / 2), 2))), 2)`;
+    distanceParams.push(lat, lat, lng);
+  } else {
+    conditions.push("City = ?");
+    params.push(subject.city);
+  }
+  const capped = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(limit)));
+  const sql = `SELECT DISTINCT ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
+    ListPrice, LivingArea, BedroomsTotal, BathroomsTotalInteger, DaysOnMarket, YearBuilt,
+    ROUND(ClosePrice / NULLIF(LivingArea, 0), 0) AS PricePerSqft,
+    ${distance} AS distance_miles
+    FROM california_sold
+    WHERE ${conditions.join("\n      AND ")}
+    ${located ? "HAVING distance_miles <= ?" : ""}
+    ORDER BY ${located ? "distance_miles ASC, " : ""}CloseDate DESC, ListingKey ASC
+    LIMIT ?`;
+  return { sql, params: [...distanceParams, ...params, ...(located ? [radiusMiles!] : []), capped] };
+}
+
+export async function getQualifiedComps(subject: CompSubject, window: MarketWindow, radiusMiles: number | null, limit = DEFAULT_PAGE_SIZE): Promise<SoldComp[]> {
+  const { sql, params } = buildQualifiedCompsQuery(subject, window, radiusMiles, limit);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows.map(toSoldComp);
 }
 
 export async function getComps(city: string, window: MarketWindow, options: CompsOptions = {}): Promise<SoldComp[]> {

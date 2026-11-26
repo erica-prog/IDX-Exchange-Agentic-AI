@@ -95,7 +95,7 @@ describe("market narration with grounding", () => {
     const turn = await orchestrate("u", "how's the market in Pasadena?", {
       llm,
       knownCities: async () => KNOWN_CITIES,
-      market: { dataThrough: async () => "2026-08-14", stats: async () => STATS, monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], knownCities: async () => KNOWN_CITIES },
+      market: { dataThrough: async () => "2026-08-14", stats: async () => STATS, monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], qualifiedComps: async () => [], knownCities: async () => KNOWN_CITIES },
     });
     assert.match(turn.reply, /^\*Pasadena leans toward sellers\.\*/);
     assert.equal(llm.calls.filter((c) => c.kind === "text").length, 1);

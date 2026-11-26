@@ -32,7 +32,7 @@ function harness(extra: Partial<OrchestratorDeps> = {}): OrchestratorDeps & { cl
     knownCities: async () => KNOWN_CITIES,
     asOf: async () => "2026-04-28",
     coverage: async (city) => ({ city, inCity: 3, statewide: 100 }),
-    market: { dataThrough: async () => "2026-08-14", stats: async (city) => stats(city), monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], knownCities: async () => KNOWN_CITIES },
+    market: { dataThrough: async () => "2026-08-14", stats: async (city) => stats(city), monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], qualifiedComps: async () => [], knownCities: async () => KNOWN_CITIES },
     ...extra,
   };
 }

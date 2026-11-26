@@ -23,6 +23,8 @@ export interface MetricDef {
   /** Minimum sales before the number is quoted without a caution. */
   minSales: number;
   definition: string;
+  /** One plain sentence or two for a definition answer (D81): what it is, then how this assistant measures it. */
+  plain: string;
   /** What a higher value means for a buyer. */
   higherMeans: string;
   /** Column in the aggregate query, when the metric is a plain aggregate. */
@@ -32,6 +34,7 @@ export interface MetricDef {
 export const METRICS: Record<MetricId, MetricDef> = {
   median_price: {
     id: "median_price",
+    plain: "The median sale price is the middle closed price: half the homes sold for more and half for less.",
     label: "median sale price",
     unit: "usd",
     minSales: 5,
@@ -41,6 +44,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   avg_price: {
     id: "avg_price",
+    plain: "The average sale price is the total of the closed prices divided by the number of sales, so a few expensive sales can pull it up.",
     label: "average sale price",
     unit: "usd",
     minSales: 5,
@@ -50,6 +54,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   ppsf: {
     id: "ppsf",
+    plain: "Price per square foot is a home's closed price divided by its living area, averaged across the sales.",
     label: "price per square foot",
     unit: "usd_per_sqft",
     minSales: 5,
@@ -59,15 +64,17 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   dom: {
     id: "dom",
+    plain: "Days on market (DOM) measures how long a home is on the market. In this assistant's market statistics, it means the days from listing to an accepted contract; the market snapshot gives the median first, and comparison and trend lines use the average.",
     label: "days on market",
     unit: "days",
     minSales: 5,
-    definition: "Average days from listing to an accepted contract. Shorter means homes are going under contract faster.",
+    definition: "Days from listing to an accepted contract. The market snapshot gives the median (half the homes went under contract within that many days) first; comparison and trend lines use the average. Shorter means homes are going under contract faster.",
     higherMeans: "homes sit longer, so buyers have more time",
     column: "avg_dom",
   },
   sale_to_list: {
     id: "sale_to_list",
+    plain: "The sale-to-list ratio is each sale's closed price as a percentage of its final list price, averaged across sales; above 100% means homes sold over asking on average.",
     label: "sale-to-list ratio",
     unit: "pct",
     minSales: 10,
@@ -77,6 +84,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   over_asking_share: {
     id: "over_asking_share",
+    plain: "The share sold over asking is the percentage of closed sales whose price was above the final list price.",
     label: "share sold over asking",
     unit: "pct",
     minSales: 10,
@@ -86,6 +94,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   sold_count: {
     id: "sold_count",
+    plain: "Closed sales is the number of homes that sold in the period shown.",
     label: "closed sales",
     unit: "count",
     minSales: 1,
@@ -95,14 +104,16 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   inventory: {
     id: "inventory",
-    label: "active listings",
+    plain: "Supply is how many homes are for sale. This assistant can't measure it here, because its listing feed is a small sample, not the whole market.",
+    label: "supply (active listings)",
     unit: "count",
     minSales: 1,
-    definition: "Homes currently for sale in the MLS listing feed. The local sample has only 100 active listings statewide, so this is a rough indicator.",
+    definition: "Not measured. The listing feed is a small statewide sample from mid-2025, so supply (inventory, months of supply, pending sales, new listings) is reported as unavailable rather than estimated.",
     higherMeans: "more choice for buyers",
   },
   trend: {
     id: "trend",
+    plain: "The price trend compares the average sale price of the latest complete months with the months before; it reflects which homes sold, not a change in any one home's value.",
     label: "price trend",
     unit: "pct",
     minSales: 20,
@@ -111,6 +122,7 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   price_bands: {
     id: "price_bands",
+    plain: "The price range shows where the closed prices fell: the middle half of sales and the lowest and highest.",
     label: "price range",
     unit: "usd",
     minSales: 8,

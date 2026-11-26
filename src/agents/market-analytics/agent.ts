@@ -22,6 +22,7 @@ import { suggestCitiesFromMessage } from "../../nlu/location.js";
 import { provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
 import { formatCityNotFound } from "../../presentation/market-summary.js";
 import type { AgentReply } from "../property-search/agent.js";
+import { closedRange, compDifference, findComparables, MIN_QUALIFIED_COMPS, type QualifiedCompsFn } from "./comparables.js";
 import { cityFactsFrom, completeMonths, priceCheckFacts, rankingRows, type MarketFacts } from "./facts.js";
 import { isMetricId, METRICS, RANKABLE, type MetricId } from "./metrics.js";
 import { getPriceTrend } from "./python-bridge.js";
@@ -35,6 +36,7 @@ export interface MarketDeps {
   ranking?: typeof getCityRanking;
   comps?: (city: string, window: MarketWindow, options: { limit: number; beds?: number; type?: string; sqftRange?: [number, number] }) => Promise<SoldComp[]>;
   knownCities?: () => Promise<string[]>;
+  qualifiedComps?: QualifiedCompsFn;
 }
 
 export const DEFAULT_WINDOW_MONTHS = 12;
@@ -145,10 +147,10 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
     const cities = await Promise.all(
       question.scope.cities.map(async (name) => {
         const [s, t] = await Promise.all([stats(name, window, segment), metrics.length === 0 || metrics.includes("trend") ? (deps.trend ?? defaultTrend)(name, window.months) : Promise.resolve(null)]);
-        return cityFactsFrom(s, t);
+        return { facts: cityFactsFrom(s, t), sample: s.listingSample ?? null };
       }),
     );
-    return { ...base, kind: "comparison", cities };
+    return { ...base, kind: "comparison", cities: cities.map((c) => c.facts), listingSample: cities[0]?.sample ?? null };
   }
 
   if (question.targetPrice) {
@@ -166,7 +168,7 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
     wantsTrend && !segment ? (deps.trend ?? defaultTrend)(city, window.months) : Promise.resolve(null),
     wantsMonthly ? (deps.monthly ?? getMonthlySeries)(city, window, segment) : Promise.resolve([]),
   ]);
-  const facts: MarketFacts = { ...base, kind: "snapshot", cities: [cityFactsFrom(s, t, monthly, undefined, window.dataThrough)] };
+  const facts: MarketFacts = { ...base, kind: "snapshot", cities: [cityFactsFrom(s, t, monthly, undefined, window.dataThrough)], listingSample: s.listingSample ?? null };
   if (question.comparison === "periods") facts.flags.push("no_prior_year");
   return facts;
 }
@@ -185,8 +187,11 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
     const window = await windowFor(question, deps);
     const segment = segmentFrom(question);
     const sqftRange: [number, number] | undefined = question.sqft ? [Math.round(question.sqft * 0.8), Math.round(question.sqft * 1.2)] : undefined;
-    const comps = await (deps.comps ?? getComps)(city, window, { limit: 5, ...(segment?.beds != null ? { beds: segment.beds } : {}), ...(segment?.type ? { type: segment.type } : {}), ...(sqftRange ? { sqftRange } : {}) });
+    const subject = question.subject;
+    const set = subject ? await findComparables(subject, window, deps.qualifiedComps) : null;
+    const comps = set ? set.comps : await (deps.comps ?? getComps)(city, window, { limit: 5, ...(segment?.beds != null ? { beds: segment.beds } : {}), ...(segment?.type ? { type: segment.type } : {}), ...(sqftRange ? { sqftRange } : {}) });
     const facts: MarketFacts = {
+      ...(set && subject ? { compSet: { label: subject.label, criteria: set.criteria, differences: set.comps.map((c) => compDifference(subject, c)), enough: set.enough, dataThrough: window.dataThrough, nearest: set.radiusMiles != null } } : {}),
       kind: "comps",
       requestedMetrics: [],
       depth: "quick",
@@ -201,7 +206,9 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
       reply: renderComps(facts),
       summary: `showed ${comps.length} comps for ${city}`,
       focus,
-      provenance: [`The ${comps.length} most recent closed sales for ${city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}, newest first, within ${window.start} to ${window.end}.`],
+      provenance: facts.compSet
+        ? [`Comparable sales for ${facts.compSet.label}: ${facts.compSet.criteria}; nearest first, then newest${closedRange(comps, (d) => d) ? `, closed ${closedRange(comps, (d) => d)}` : ""} (sale prices; data through ${window.dataThrough}). At least ${MIN_QUALIFIED_COMPS} are needed before an asking price is judged.`]
+        : [`The ${comps.length} most recent closed sales for ${city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}, newest first, within ${window.start} to ${window.end}.`],
       pendingQuestion: null,
       facts,
     };

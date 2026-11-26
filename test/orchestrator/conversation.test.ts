@@ -100,6 +100,7 @@ function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, pag
       ] }),
       ranking: async () => [],
       comps: async (_city, _window, options) => Array.from({ length: Math.min(options.limit, 12) }, (_, i) => comp(i + 1)),
+      qualifiedComps: async (_subject, _window, radius, limit = 5) => Array.from({ length: Math.min(limit, 5) }, (_, i) => ({ ...comp(i + 1), distanceMiles: radius == null ? null : 0.2 * (i + 1) })),
       knownCities: async () => KNOWN_CITIES,
     },
   };
@@ -328,7 +329,7 @@ describe("follow-up language", () => {
     assert.deepEqual(h.markets, ["Pasadena"]);
     assert.match(market.reply, /\*Pasadena market snapshot\*/);
     assert.match(market.reply, /sale prices, not asking prices/);
-    assert.match(market.reply, /mix of homes sold can move the median/);
+    assert.match(market.reply, /mix of homes sold can move it either way/);
     const why = await orchestrate("u", "why?", h);
     assert.match(why.reply, /Where that came from/);
     assert.match(why.reply, /Closed residential sales for Pasadena/);
@@ -352,16 +353,20 @@ describe("follow-up language", () => {
     const turn = await orchestrate("u", "Can I offer less than asking?", h);
     assert.equal(turn.interpretation.intent, "negotiate");
     assert.match(turn.reply, /^\*2 Test Ave, Pasadena: the negotiating picture\*/);
-    assert.match(turn.reply, /Asking \$1,020,000\./);
-    assert.match(turn.reply, /listed for 5 days/);
+    assert.match(turn.reply, /Asking \$1,020,000 \(asking price\)\./);
+    assert.match(turn.reply, /The feed counted 5 days on market; I can't confirm it is still listed\./);
     assert.match(turn.reply, /No price history is recorded/);
-    assert.match(turn.reply, /5 comparable 3-bed homes around 1,520 sq ft in Pasadena sold between \$900,001 and \$900,005/);
-    assert.match(turn.reply, /sellers got 99\.5% of list price/);
+    assert.match(turn.reply, /5 comparable sales closed Jul 1, 2026 to Jul 5, 2026 for \$900,001 to \$900,005 \(sale prices\), matched on same property type, beds and baths within one, size within 20% of 1,520 sq ft, built within 20 years of 1978, in Pasadena, since the listing has no map location\./);
+    assert.match(turn.reply, /At their \$643 per sq ft, this home's 1,520 sq ft implies about \$977,000 \(an estimate, not an appraisal\)/);
+    assert.match(turn.reply, /sellers got 99\.5% of list price on average \(500 sales closed Mar 31, 2026 to Aug 13, 2026\)/);
+    assert.ok(!/last 12 months/.test(turn.reply), "the real dates, not 'the last 12 months' (D62)");
+    assert.match(turn.reply, /The asking price is above what the comparable homes sold for, which could support an offer below asking\./);
     assert.match(turn.reply, /Condition, the seller's situation, and competing offers matter/);
-    assert.match(turn.reply, /Would you like to see those comparable sales\?/);
+    assert.match(turn.reply, /Would you like to see those comparable sales, with how each one differs\?/);
     const comps = await orchestrate("u", "yes", h);
     assert.equal(comps.interpretation.intent, "comps");
-    assert.match(comps.reply, /\*Recent sales in Pasadena/);
+    assert.match(comps.reply, /^\*Sales most like 2 Test Ave, Pasadena\*\nMatched on: same property type/);
+    assert.match(comps.reply, /#1 2026-07-01: 1 Sold St sold for \$900,001 \| 1,400 sqft \| \$643\/sqft \(\d+ fewer bed|#1 2026-07-01: 1 Sold St sold for \$900,001 \| 1,400 sqft \| \$643\/sqft \(120 sq ft smaller/);
   });
 
   test("IDX-CNV-028 negotiation with nothing opened asks which listing, and a reference answers", async () => {
@@ -378,8 +383,10 @@ describe("follow-up language", () => {
     await orchestrate("u", "give me the full analysis for Pasadena", h);
     const brief = await orchestrate("u", "Too much info. Is it good for buyers or sellers?", h);
     assert.equal(brief.interpretation.market?.depth, "brief");
-    assert.match(brief.reply, /negotiating room|upper hand|fairly balanced|much like/);
-    assert.match(brief.reply, /Well-priced homes can still sell quickly/);
+    // The harness gives only two of the four signals, so no label; the month-to-month change is still shown.
+    assert.match(brief.reply, /^\*Not enough evidence to call Pasadena either way:\* fewer than three of the four market signals are available\./);
+    assert.ok(!/fairly balanced|upper hand/.test(brief.reply));
+    assert.match(brief.reply, /Compared with Apr-May, conditions moved toward buyers \(averages\)/);
     assert.ok(brief.reply.length < 700);
   });
 

@@ -3,11 +3,30 @@
 
 import type { LlmProvider } from "../llm/provider.js";
 import { classifyWithLlm } from "../llm/intent.js";
-import type { UserSession } from "../memory/session.js";
+import { redactContacts, redactEmails, type UserSession } from "../memory/session.js";
 import {
+  ADDRESS_NO,
+  ADDRESS_YES,
+  AGENT_CONTACT,
+  BUY_INTENT,
+  LISTING_EMAIL,
+  WEATHER,
   AUDIO_NO,
   AUDIO_YES,
+  CLOSE_HARD,
+  CLOSE_SOFT,
   CONTINUE_PATTERN,
+  EMAIL_CANCEL,
+  EMAIL_CANCEL_NAMED,
+  EMAIL_NOT_OURS,
+  EMAIL_NOUN,
+  EMAIL_REPORT,
+  EMAIL_REQUEST,
+  EMAIL_SUMMARY,
+  EMAIL_ALERT,
+  STRONG_REPORT,
+  EMAIL_SEND,
+  findEmailAddress,
   EXPLAIN_PATTERN,
   GREETING_PATTERN,
   HELP_PATTERN,
@@ -24,10 +43,22 @@ import {
   RECOMMEND_PATTERN,
   RESET_PATTERN,
   RESUME_PATTERN,
+  SPOKEN_ADDRESS,
   YES_PATTERN,
 } from "../nlu/commands.js";
-import { CITY_DISCOVERY, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
+import { CITY_DISCOVERY, descriptiveWordCount, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
+import { collapseRepeatedWords } from "../nlu/known-terms.js";
+
+/** D85: a plain yes to the primer offer; "show me" or "go ahead" are left for any question still open. */
+const PRIMER_YES = /^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|turn\s+it\s+on|yes,?\s+(?:please|turn\s+it\s+on))\s*(?:please)?\s*[.!]*$/i;
+/** D85: "enable the primer always", "always use the primer", "primer on". */
+const PRIMER_ON = /\b(?:enable|turn\s+on|switch\s+on|start\s+using|activate|use)\s+(?:the\s+)?primer\b|\b(?:always|by\s+default)\s+(?:use|ask|answer\s+from)\s+the\s+primer\b|^\s*(?:the\s+)?primer\s+on\s*[.!]*$/i;
+const PRIMER_OFF = /\b(?:disable|turn\s+off|switch\s+off|stop\s+using|don'?t\s+use|no\s+more)\s+(?:the\s+)?primer\b|^\s*(?:the\s+)?primer\s+off\s*[.!]*$/i;
+const PRIMER_ABOUT = /^\s*(?:what(?:'s|\s+is)\s+the\s+primer|tell\s+me\s+about\s+the\s+primer|is\s+the\s+primer\s+on)\s*[?.!]*$/i;
+
+/** "Tell me more", "more", "go on", "more detail": asked right after a definition. */
+const MORE_ABOUT = /^\s*(?:(?:can\s+you\s+|please\s+)?(?:tell\s+me|say|explain)\s+(?:a\s+(?:bit|little)\s+)?more(?:\s+(?:about\s+(?:that|it|this)|on\s+(?:that|it|this)))?|more(?:\s+(?:detail|details|please|on\s+that|about\s+that))?|go\s+on|details?\s+please|full\s+(?:passage|definition|explanation))\s*(?:please)?\s*[.!?]*$/i;
 import { NOW_QUESTION, parseKnowledgeQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
 import { isMetricId, METRICS } from "../agents/market-analytics/metrics.js";
@@ -46,7 +77,7 @@ export interface RouterContext {
 export const LLM_FALLBACK_THRESHOLD = 0.6;
 
 const HARD_FILTERS = [
-  "city", "minPrice", "maxPrice", "maxPriceExclusive", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
+  "city", "minPrice", "maxPrice", "maxPriceExclusive", "priceTarget", "beds", "maxBeds", "baths", "sqft", "type", "pool", "view", "maxHoa", "garage", "maxDaysOnMarket", "stories",
   "minLotSqft", "minYearBuilt", "maxYearBuilt", "schoolDistrict", "fireplace", "waterfront", "basement", "newConstruction",
 ] as const;
 
@@ -99,7 +130,11 @@ function answers(slot: QuestionSlot | undefined, filters: Partial<PropertyFilter
 }
 
 export async function classifyByRules(message: string, ctx: RouterContext): Promise<Interpretation> {
-  const text = normalize(message);
+  const raw = normalize(message);
+  // An email address is read once, here, for the email workflow. Every other rule, the remembered query,
+  // and the fallback model see the placeholder instead (ADR-0009).
+  const typedAddress = findEmailAddress(raw);
+  const text = redactEmails(raw);
   const { session, knownCities } = ctx;
   const focus = session.discourse.focus;
   const base = emptyInterpretation(text);
@@ -110,11 +145,24 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   // Voice notes are the user's choice, whatever is in focus: "audio on", "audio off", "read that to me".
   const audio = parseAudioCommand(text);
   if (audio) return { ...base, intent: "audio", confidence: 0.95, audio, reasoning: `voice notes: ${audio}` };
+  // The primer is the user's choice too (D85). A yes or no right after it was described answers that offer.
+  if (session.discourse.primerOffered && PRIMER_YES.test(text)) return { ...base, intent: "primer", confidence: 0.95, primer: "on", reasoning: "accepted the primer" };
+  if (session.discourse.primerOffered && AUDIO_NO.test(text)) return { ...base, intent: "primer", confidence: 0.95, primer: "decline", reasoning: "declined the primer" };
+  const primer = PRIMER_OFF.test(text) ? "off" : PRIMER_ON.test(text) ? "offer" : PRIMER_ABOUT.test(text) ? "about" : null;
+  if (primer) return { ...base, intent: "primer", confidence: 0.95, primer, reasoning: `primer: ${primer}` };
 
   // "Do you mean Pasadena?" / "Would you like to see those sales?" answered with yes or no.
   const pendingConfirmation = session.discourse.pendingConfirmation;
   if (pendingConfirmation && YES_PATTERN.test(text)) {
     return { ...pendingConfirmation.interpretation, needsConfirmation: undefined, confirmation: "yes", confidence: 0.95, source: "rules", reasoning: "confirmed the pending question" };
+  }
+  if (pendingConfirmation?.kind === "price" && (NO_PATTERN.test(text) || isDecline(text))) {
+    // "No, under $900k" gives the price instead; a plain no or "skip" searches without one (the budget question follows).
+    const { minPrice: _min, maxPrice: _max, priceTarget: _target, ...rest } = pendingConfirmation.interpretation.filters;
+    void _min; void _max; void _target;
+    const given = await parsePropertyQuery(text);
+    const price = Object.fromEntries((['minPrice', 'maxPrice', 'priceTarget', 'maxPriceExclusive'] as const).filter((k) => given[k] != null).map((k) => [k, given[k]]));
+    return { ...pendingConfirmation.interpretation, filters: { ...rest, ...price }, priceMeaning: given.priceMeaning, needsConfirmation: undefined, confirmation: "no", confidence: 0.95, source: "rules", reasoning: Object.keys(price).length ? "gave a different price" : "declined the suggested price" };
   }
   if (pendingConfirmation && NO_PATTERN.test(text)) {
     if (pendingConfirmation.kind === "city") {
@@ -136,12 +184,92 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...base, intent: "smalltalk", confirmation: "no", confidence: 0.95, reasoning: "declined the offer" };
   }
 
+  // The email workflow (ADR-0009). An open step (the address question, the read-back, the preview) is answered
+  // before any other reading of the message. A read-back and a preview last for one message: the orchestrator
+  // sets them aside when the next message is about something else.
+  const emailState = session.discourse.email;
+  const stage = emailState?.stage;
+  const emailStep = (action: NonNullable<Interpretation["email"]>["action"], reasoning: string, extra: Partial<NonNullable<Interpretation["email"]>> = {}): Interpretation => ({
+    ...base,
+    intent: "email",
+    confidence: 0.95,
+    email: { action, ...extra },
+    reasoning,
+  });
+  // Something given as an address that cannot be used as one: a typo ("pat@example") or one said aloud.
+  const badAddress: "malformed" | "spoken" | null = typedAddress ? null : /\S@\S/.test(raw) ? "malformed" : SPOKEN_ADDRESS.test(text) ? "spoken" : null;
+  if (stage === "confirm_address") {
+    if (typedAddress) return emailStep("address", "gave a different email address", { address: typedAddress });
+    if (badAddress) return emailStep("address", "gave something that is not a usable address", { problem: badAddress });
+    if (ADDRESS_YES.test(text) || AUDIO_YES.test(text) || YES_PATTERN.test(text)) return emailStep("confirm_yes", "confirmed the email address");
+    if (ADDRESS_NO.test(text) || AUDIO_NO.test(text)) return emailStep("confirm_no", "the email address was wrong");
+    if (EMAIL_CANCEL.test(text)) return emailStep("cancel", "cancelled the email before confirming the address");
+  }
+  if (stage === "preview") {
+    // Only a message with the word "send" approves. A bare "yes" is asked for that word.
+    if (EMAIL_SEND.test(text)) return emailStep("send", "approved the email draft");
+    if (EMAIL_CANCEL.test(text) || AUDIO_NO.test(text)) return emailStep("cancel", "cancelled the email draft");
+    if (typedAddress) return emailStep("address", "changed the email address", { address: typedAddress });
+    if (badAddress) return emailStep("address", "gave something that is not a usable address", { problem: badAddress });
+    if (AUDIO_YES.test(text) || YES_PATTERN.test(text) || (CLOSE_SOFT.test(text) && !CLOSE_HARD.test(text))) return emailStep("nudge", "agreed without the word send");
+    if (CLOSE_HARD.test(text)) return emailStep("close", "said goodbye without approving the draft");
+  }
+  if (stage === "address") {
+    if (typedAddress) return emailStep("address", "gave an email address", { address: typedAddress });
+    if (badAddress) return emailStep("address", "gave something that is not a usable address", { problem: badAddress });
+    // A bare "cancel" answers the address question only when that question was the last thing said.
+    if ((EMAIL_CANCEL.test(text) || AUDIO_NO.test(text)) && session.discourse.lastIntent === "email") return emailStep("cancel", "cancelled the email at the address question");
+  }
+  // The whole message must be the cancellation and must name the email: "skip the pool and show the market report" is a question.
+  if (EMAIL_CANCEL_NAMED.test(text) && EMAIL_NOUN.test(text)) return emailStep("cancel", "cancelled the email by name");
+  // Requests the assistant does not handle are answered for what they are, never run as a home search.
+  if (WEATHER.test(text)) return { ...base, intent: "unknown", confidence: 0.95, outOfScope: "weather", reasoning: "asks about the weather" };
+  if (AGENT_CONTACT.test(text)) {
+    const which = parseEmbeddedReference(text);
+    return { ...base, intent: "reference", confidence: 0.9, agentContact: true, ...(which ? { reference: which } : {}), reasoning: "asks for the listing agent's contact" };
+  }
+  // "send it" or "send" alone answers a preview above; here a bare "send both" or "email me these listings" is a listing email.
+  // Alerts when new homes come up: answered as not available, never as an email or a report.
+  if (EMAIL_ALERT.test(text)) return { ...base, intent: "unknown", confidence: 0.95, outOfScope: "alerts", reasoning: "asks for alerts on new listings" };
+  if (LISTING_EMAIL.test(text) && !/\b(?:summary|recap|conversation)\b/i.test(text) && !STRONG_REPORT.test(text) && stage !== "preview") {
+    const include = [...text.matchAll(/#\s?(\d+)/g)].map((m) => Number(m[1]));
+    return emailStep("request", "asked for one listing by email", { kind: "listing", ...(include.length ? { include } : {}), ...(typedAddress ? { address: typedAddress } : {}) });
+  }
+  // A request for something by email (D74-D78). The address is matched on the raw message, since `text` has it redacted.
+  if (EMAIL_REQUEST.test(raw) && !EMAIL_NOT_OURS.test(text)) {
+    const named = findCityMentions(withoutLocationPhrases(text), knownCities)[0]?.city;
+    const marketCity = focus?.kind === "market" ? focus.city : undefined;
+    const reportFor = (city: string | undefined, reasoning: string) => emailStep("request", reasoning, { kind: "report", ...(city ? { city } : {}), ...(typedAddress ? { address: typedAddress } : {}) });
+    // A report by any of its names; "market summary" is a report, a plain summary or recap is the removed feature.
+    if (EMAIL_REPORT.test(text)) return reportFor(named ?? marketCity, "asked for a market report by email");
+    if (EMAIL_SUMMARY.test(text)) return emailStep("unsupported", "conversation-summary email has been removed");
+    if (named) return reportFor(named, "asked for a city's market report by email");
+    // "Email me this": what is on screen decides (D76).
+    if (focus?.kind === "market") return reportFor(marketCity, "asked to email the market on screen");
+    if (focus?.kind === "listings") return emailStep("request", "asked to email the home on screen", { kind: "listing", ...(typedAddress ? { address: typedAddress } : {}) });
+    return emailStep("clarify", "asked to email something without saying what");
+  }
+  if (CLOSE_HARD.test(text) || CLOSE_SOFT.test(text)) {
+    const hardClose = CLOSE_HARD.test(text);
+    if (hardClose && emailState && (stage === "address" || stage === "confirm_address")) return emailStep("close", "said goodbye with an unfinished email");
+    return { ...base, intent: "close", confidence: 0.95, close: hardClose ? "hard" : "soft", reasoning: hardClose ? "said goodbye" : "said thanks" };
+  }
+
   // A bare yes or no right after the audio offer answers it, unless a real question is open.
   if (session.discourse.audioOffered && !pendingConfirmation && !session.discourse.pendingQuestion) {
     if (AUDIO_YES.test(text)) return { ...base, intent: "audio", confidence: 0.9, audio: "on", reasoning: "accepted the audio offer" };
     if (AUDIO_NO.test(text)) return { ...base, intent: "audio", confidence: 0.9, audio: "off", reasoning: "declined the audio offer" };
   }
 
+  // "Tell me more" right after a definition: the full passages for the same question (D81).
+  const lastKnowledge = session.discourse.lastKnowledge;
+  const pagesHomes = focus?.kind === "listings" && /^\s*(?:more|go\s+on)\s*(?:please)?\s*[.!?]*$/i.test(text);
+  if (lastKnowledge && session.discourse.lastIntent === "knowledge" && MORE_ABOUT.test(text) && !pagesHomes) {
+    // The sources follow the mode now (the primer chip may have been cleared since), not the earlier question's.
+    const { sources: _earlier, ...question } = lastKnowledge;
+    void _earlier;
+    return { ...base, intent: "knowledge", confidence: 0.9, knowledge: { ...question, full: true }, reasoning: "asked for more on the last definition" };
+  }
   if (CONTINUE_PATTERN.test(text)) return { ...base, intent: "continue", confidence: 0.95, reasoning: "continuation word" };
   // "And now?" after a saved summary or a snapshot: the live numbers for that city.
   if (NOW_QUESTION.test(text) && focus?.kind === "market" && focus.city) {
@@ -162,6 +290,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return {
       ...base,
       intent: "reference",
+      ...(BUY_INTENT.test(text) ? { purchase: true } : {}),
       confidence: focus?.kind === "listings" || focus?.kind === "comps" ? 0.9 : 0.7,
       reference,
       reasoning: "reference to a shown item",
@@ -202,6 +331,18 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     if (parsed[field] != null) Object.assign(filters, { [field]: parsed[field] });
   }
   if (cityInfo.city) filters.city = cityInfo.city;
+  if (parsed.priceMeaning === "stated" && parsed.priceTarget != null) {
+    if (/#\s?\d/.test(resolvedText)) {
+      // "#2 is $1m?" asks about a home on screen, not for a new price filter (review F6).
+      delete filters.minPrice; delete filters.maxPrice; delete filters.priceTarget;
+      parsed.priceMeaning = null;
+    } else if (slot === "budget") {
+      // The budget question asks for a maximum: "$800k" in reply is that maximum (review F3).
+      delete filters.minPrice; delete filters.priceTarget;
+      filters.maxPrice = parsed.priceTarget;
+      parsed.priceMeaning = null;
+    }
+  }
   // Lot size, year built, and school district are real filters now; "good schools" is still unsupported.
   const covered = new Set([
     ...(parsed.minLotSqft != null ? ["lot size"] : []),
@@ -220,12 +361,22 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     noMaxPrice: parsed.noMaxPrice,
     // A rental budget is never a purchase-price estimate.
     monthlyBudget: parsed.transaction === "rent" ? null : parsed.monthlyBudget,
+    ...(parsed.priceMeaning ? { priceMeaning: parsed.priceMeaning } : {}),
     transaction: parsed.transaction,
     resolvedText,
     pivot: deixis.resolved || undefined,
     ...(unsupported.length ? { unsupported } : {}),
   };
   if (cityInfo.unknown) interp.unknownCity = { raw: cityInfo.unknown, suggestions: suggestCities(cityInfo.unknown, knownCities) };
+  // A capitalized place after "at", "near", or "around" that is not a known city but is close to one: a misspelling.
+  const placeAfter = !cityInfo.city && !cityInfo.unknown ? /\b(?:at|near|around|in)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)\s*[?.!]*$/.exec(text)?.[1] : undefined;
+  if (placeAfter && !knownCities.some((c) => c.toLowerCase() === placeAfter.toLowerCase())) {
+    const close = suggestCities(placeAfter, knownCities);
+    if (close.length) {
+      interp.unknownCity = { raw: placeAfter, suggestions: close };
+      cityInfo.unknown = placeAfter;
+    }
+  }
 
   // Definitional questions (ADR-0008) come before the market rules: "what does days on market mean?" is not a snapshot.
   // A hard filter other than the city or a type word ("what is a 3 bed condo in Irvine") is still a search.
@@ -241,7 +392,8 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     const metric = market.metrics.find(isMetricId);
     // The whole question goes to the retriever (a bare "DOM" embeds poorly); a city phrase is removed when the figure is asked too.
     const city = filters.city ?? market.scope.cities[0] ?? (metric && focus?.kind === "market" ? focus.city : undefined);
-    const query = city ? resolvedText.replace(new RegExp(`\\s+(?:in|for|at|around)\\s+${city}(?=\\s*[?.!]*\\s*$)`, "i"), "") : resolvedText;
+    const asked = collapseRepeatedWords(resolvedText);
+    const query = city ? asked.replace(new RegExp(`\\s+(?:in|for|at|around)\\s+${city}(?=\\s*[?.!]*\\s*$)`, "i"), "") : asked;
     // "What's a good price in Pasadena?": a city with no metric word is a figure or a listing, not a term; the later rules decide.
     const figureNotTerm = knowledgeQ.form === "what_is" && Boolean(city) && !metric;
     if (metric && city) {
@@ -288,11 +440,16 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...interp, intent: "negotiate", confidence: 0.9, ...(target ? { reference: target } : {}), reasoning: "asks about offering below asking" };
   }
 
+  if (parsed.unclearPrice != null && parsed.transaction !== "rent") {
+    return { ...interp, intent: "search", confidence: 0.8, needsConfirmation: { price: parsed.unclearPrice }, reasoning: "a price with a word that is not 'dollar'" };
+  }
+
   const marketish = MARKET_PATTERN.test(resolvedText);
   const compsish = COMPS_PATTERN.test(resolvedText);
 
   const priceCheck = PRICE_CHECK_PATTERN.test(resolvedText);
-  const description = extractDescription(resolvedText, hasFilters(filters), covered);
+  // A sentence naming an unknown place ("homes in Pasenda") is a misspelled city, not a description of a home.
+  const description = cityInfo.unknown && descriptiveWordCount(resolvedText, covered) === 0 ? null : extractDescription(resolvedText, hasFilters(filters), covered);
   const searchVerb = looksLikeSearch(resolvedText);
   const conjunction = /\b(?:and|also|plus|as well as)\b|[;,]\s*(?:and\s+)?(?:tell|is|are|how|what)/i.test(resolvedText);
   // "Are houses getting cheaper here?" while the focus is a listing search: confirm the city first.
@@ -424,7 +581,8 @@ export async function classify(message: string, ctx: RouterContext): Promise<Int
   const threshold = ctx.llmThreshold ?? LLM_FALLBACK_THRESHOLD;
   if (!ctx.llm || byRules.confidence >= threshold) return byRules;
   try {
-    return await classifyWithLlm(message, byRules, ctx);
+    // The model never sees an email address or a phone number.
+    return await classifyWithLlm(redactContacts(message), byRules, ctx);
   } catch (error) {
     console.error("router: LLM fallback failed, keeping the rule result:", error);
     return byRules;

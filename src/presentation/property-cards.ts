@@ -5,7 +5,7 @@ import type { SoldComp } from "../data/sold.js";
 
 export { WHATSAPP_MAX_CARDS };
 
-const TYPE_LABELS: Record<string, string> = {
+export const TYPE_LABELS: Record<string, string> = {
   SingleFamilyResidence: "Single family",
   Condominium: "Condo",
   Townhouse: "Townhouse",
@@ -39,11 +39,46 @@ export function formatPropertyCard(listing: ActiveListing): string {
   return [
     `*${listing.address || "Address not provided"}, ${listing.city}*`,
     `${money(listing.price)} | ${beds}bd/${baths}ba | ${sqft}`,
-    `${type} | ${plural(listing.photoCount, "photo")}` +
-      (listing.daysOnMarket != null ? ` | ${listing.daysOnMarket} days on market` : ""),
+    `${type} | ${plural(listing.photoCount, "photo")}` + (domShort(listing) ? ` | ${domShort(listing)}` : ""),
     ...(extras.length ? [extras.join(" | ")] : []),
     `MLS# ${listing.displayId}`,
   ].join("\n");
+}
+
+type DomFields = Pick<ActiveListing, "daysOnMarket" | "onMarketDate" | "updatedAt"> & { cumulativeDaysOnMarket?: number | null };
+
+/**
+ * D65: the feed's day count is a snapshot taken when the row was last refreshed, not a count to today. The
+ * total across relistings is used when it is higher; a count of 0 on a row refreshed after the listing date
+ * is a reset, not a fact, and is not printed.
+ */
+export function listingDays(listing: DomFields): { days: number; acrossRelistings: boolean } | null {
+  const dom = listing.daysOnMarket;
+  const total = listing.cumulativeDaysOnMarket ?? null;
+  if (total != null && total > (dom ?? 0)) return { days: total, acrossRelistings: true };
+  const reset = (dom == null || dom === 0) && listing.onMarketDate != null && listing.updatedAt != null && listing.updatedAt > listing.onMarketDate;
+  if (dom == null || reset) return null;
+  return { days: dom, acrossRelistings: false };
+}
+
+/** "245 days on market as of Feb 26, 2026" for a card. */
+export function domShort(listing: DomFields): string | null {
+  const d = listingDays(listing);
+  if (!d) return null;
+  const asOf = formatDateLabel(listing.updatedAt);
+  return `${d.days} days on market${d.acrossRelistings ? " across relistings" : ""}${asOf ? ` as of ${asOf}` : ""}`;
+}
+
+/** The full sentence for details and offer advice. */
+export function domSentence(listing: DomFields): string | null {
+  const d = listingDays(listing);
+  const listed = formatDateLabel(listing.onMarketDate);
+  const asOf = formatDateLabel(listing.updatedAt);
+  if (!d) {
+    if (!listed) return null;
+    return listing.daysOnMarket == null ? `Listed ${listed}; the feed reports no day count.` : `Listed ${listed}; the feed's day count was reset, so I can't say how long it has been for sale.`;
+  }
+  return `The feed counted ${d.days} days on market${d.acrossRelistings ? " across relistings" : ""}${asOf ? ` as of ${asOf}` : ""}${listed ? ` (listed ${listed})` : ""}; I can't confirm it is still listed.`;
 }
 
 /** "No HOA" is a confirmed fact; "HOA: fee not reported" is missing data, not a no. */
@@ -159,27 +194,28 @@ export function formatSoldHomeDetails(home: SoldHomeDetails, position?: number, 
     ? `${home.garageSpaces}-car garage${home.flags.attachedGarage ? " (attached)" : ""}`
     : home.flags.attachedGarage === true ? "attached garage" : null;
   const optionalFlags = [
-    home.flags.fireplace != null ? `Fireplace: ${yesNo(home.flags.fireplace)}` : null,
-    home.flags.newConstruction != null ? `New construction: ${yesNo(home.flags.newConstruction)}` : null,
-    home.flags.basement != null ? `Basement: ${yesNo(home.flags.basement)}` : null,
-    home.flags.waterfront != null ? `Waterfront: ${yesNo(home.flags.waterfront)}` : null,
+    home.flags.fireplace != null ? `**Fireplace:** ${yesNo(home.flags.fireplace)}` : null,
+    home.flags.newConstruction != null ? `**New construction:** ${yesNo(home.flags.newConstruction)}` : null,
+    home.flags.basement != null ? `**Basement:** ${yesNo(home.flags.basement)}` : null,
+    home.flags.waterfront != null ? `**Waterfront:** ${yesNo(home.flags.waterfront)}` : null,
   ];
   const homeLine = [
     [size, lot].filter(Boolean).join(" ") || null,
     [home.type ? TYPE_LABELS[home.type] ?? home.type : null, home.yearBuilt ? `built ${home.yearBuilt}` : null, home.levels ? LEVEL_LABELS[home.levels] ?? home.levels : home.stories ? `${home.stories} ${home.stories === 1 ? "story" : "stories"}` : null].filter(Boolean).join(", ") || null,
     garage,
     home.parkingTotal ? `${home.parkingTotal} parking spaces` : null,
-    `Pool: ${yesNo(home.flags.pool)}`,
-    `View: ${yesNo(home.flags.view)}`,
+    `**Pool:** ${yesNo(home.flags.pool)}`,
+    `**View:** ${yesNo(home.flags.view)}`,
     ...optionalFlags,
-    home.hoa != null ? (home.hoa > 0 ? `HOA ${money(home.hoa)}/mo` : "HOA fee reported as $0") : "HOA fee: not reported",
+    // One bold label for every HOA case, like Pool and View; $0 and "not reported" stay distinct.
+    home.hoa != null ? (home.hoa > 0 ? `**HOA fee:** ${money(home.hoa)}/mo` : "**HOA fee:** reported as $0") : "**HOA fee:** not reported",
   ].filter(Boolean).join(". ");
   const location = [
     `${home.city}${home.state ? `, ${home.state}` : ""}${home.zip ? ` ${home.zip}` : ""}`,
-    home.subdivision ? `Subdivision: ${home.subdivision}` : null,
-    home.highSchoolDistrict ? `School district: ${home.highSchoolDistrict}` : null,
-    home.highSchool ? `High school: ${home.highSchool}` : null,
-    home.middleSchool ? `Middle school: ${home.middleSchool}` : null,
+    home.subdivision ? `**Subdivision:** ${home.subdivision}` : null,
+    home.highSchoolDistrict ? `**School district:** ${home.highSchoolDistrict}` : null,
+    home.highSchool ? `**High school:** ${home.highSchool}` : null,
+    home.middleSchool ? `**Middle school:** ${home.middleSchool}` : null,
   ].filter(Boolean).join(". ");
   const map = mapLink(home.latitude, home.longitude);
   const listed = [home.listAgent, home.listOffice ? `(${home.listOffice})` : null].filter(Boolean).join(" ");
@@ -187,14 +223,18 @@ export function formatSoldHomeDetails(home: SoldHomeDetails, position?: number, 
   const representation = [listed ? `Listed by ${listed}` : null, bought ? `Buyer represented by ${bought}` : null].filter(Boolean).join(". ");
   const header = position ? `#${position} ` : "";
   return [
-    `${header}*${home.address || "Address not provided"}, ${home.city}* (sold, not for sale)`,
-    `*Sale:* ${sale}`,
-    `*Home:* ${homeLine}.`,
-    `*Location:* ${location}.${map ? `\nMap: ${map}` : ""}`,
-    ...(representation ? [`*Representation:* ${representation}.`] : []),
-    ...(relisted ? [relistedNote(home, relisted)] : []),
+    `**${header}${home.address || "Address not provided"}, ${home.city}** (sold, not for sale)`,
     "",
-    'Say "more like this" for homes for sale like it, "similar sales" for what homes like it sold for, or "how\'s the market there" for the numbers.',
+    `* **Sale:** ${sale}`,
+    `* **Home:** ${homeLine}.`,
+    `* **Location:** ${location}.`,
+    ...(map ? [`* **Map:** [View on Google Maps](${map})`] : []),
+    ...(representation ? [`* **Representation:** ${representation}.`] : []),
+    ...(relisted ? ["", relistedNote(home, relisted)] : []),
+    "",
+    "---",
+    "",
+    'Say **"more like this"** for homes for sale like it, **"similar sales"** for what homes like it sold for, or **"how\'s the market there"** for the numbers.',
   ].join("\n");
 }
 
@@ -208,11 +248,19 @@ export function soldSourceLine(dataThrough: string, windowLabel: string): string
  * market, it is this listing's own closing and the feed simply predates it; only an older sale
  * is an earlier sale of the same home.
  */
+/**
+ * The status rule every surface applies (cards, details, buying, negotiation, both emails): a sale recorded on or after
+ * the day a listing went on the market is that listing's own closing, so the listing is history, not a home for sale.
+ * A newer listing of the same home would carry a later on-market date and would not match.
+ */
+export function closedAfterListing(sale: LastSale | null | undefined, listing: Pick<ActiveListing, "onMarketDate">): sale is LastSale {
+  return sale != null && listing.onMarketDate != null && sale.closeDate >= listing.onMarketDate;
+}
+
 export function lastSaleNote(sale: LastSale, listing: Pick<ActiveListing, "onMarketDate" | "updatedAt">): string {
   const date = formatDateLabel(sale.closeDate) ?? sale.closeDate;
-  const onMarket = listing.onMarketDate;
-  if (onMarket && sale.closeDate >= onMarket) {
-    return `Recorded as closed ${date} for ${money(sale.closePrice)} (sale price); the listing feed${listing.updatedAt ? ` (${formatDateLabel(listing.updatedAt)})` : ""} predates that sale, so it may no longer be available.`;
+  if (closedAfterListing(sale as LastSale | null, listing)) {
+    return `Sold ${date} for ${money(sale.closePrice)} (sale price), after this listing went on the market. The listing is historical: its asking price is an old one, and I can't confirm a newer listing.`;
   }
   return `Last sold ${date} for ${money(sale.closePrice)} (sale price), before this listing.`;
 }
@@ -231,13 +279,20 @@ export function formatSoldComp(comp: SoldComp): string {
   return `${comp.closeDate}: ${comp.address ?? "Address withheld"} sold for ${money(comp.closePrice)}${size}${ppsf}`;
 }
 
+/** The original remarks and a short preview; the full text is never rewritten. */
+export function listingDescription(listing: Pick<ListingDetails, "remarks">): { preview: string; full: string } | undefined {
+  const full = listing.remarks;
+  if (!full) return undefined;
+  const start = full.slice(0, 597);
+  const preview = full.length > 600
+    ? `${(/\s/.test(full[597] ?? "") ? start : start.replace(/\s+\S*$/, "")).trimEnd()}...`
+    : full;
+  return { preview, full };
+}
+
 /** A fuller card for one listing the user pointed at. */
 export function formatListingDetails(listing: ListingDetails, position?: number, lastSale?: LastSale | null): string {
-  const remarks = listing.remarks
-    ? listing.remarks.length > 600
-      ? `${listing.remarks.slice(0, 597).trimEnd()}...`
-      : listing.remarks
-    : "No description from the listing agent.";
+  const remarks = listingDescription(listing)?.preview ?? "No description from the listing agent.";
   const facts = [
     listing.yearBuilt ? `Built ${listing.yearBuilt}` : null,
     listing.onMarketDate ? `On the market since ${formatDateLabel(listing.onMarketDate)}` : null,

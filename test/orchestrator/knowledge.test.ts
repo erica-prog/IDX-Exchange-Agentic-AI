@@ -7,6 +7,7 @@ import type { KnowledgeFn, KnowledgeHit, KnowledgeResult } from "../../src/agent
 import { companionOf, formatKnowledgeReply, NOT_COVERED, parseKnowledgeJsonForTests } from "./knowledge-helpers.js";
 import type { MarketStats } from "../../src/data/sold.js";
 import { MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
+import { PRIMER_NOT_COVERED } from "../../src/agents/knowledge/agent.js";
 import { orchestrate, type OrchestratorDeps } from "../../src/orchestrator/orchestrate.js";
 import { KNOWN_CITIES } from "./router.test.js";
 
@@ -22,7 +23,7 @@ const STL_METHOD = hit("method:sale-to-list-and-list-to-close", "method", "Sale-
 const STL_METRIC = hit("metric:sale_to_list", "metric", "sale-to-list ratio", "sale-to-list ratio (sale_to_list, measured in percent): Closed price as a percentage of the final list price.", { section: "sale-to-list ratio", score: 0.62, lexical: 2.85 });
 const STL_PRIMER = hit("primer:3:list-price-vs-close-price-why-the-difference-matters-2", "primer", "List Price vs. Close Price: Why the Difference Matters", "The ratio of ClosePrice to ListPrice, often called the sale-to-list ratio, is a key market health indicator.", { section: "section 3 List Price vs. Close Price: Why the Difference Matters", score: 0.6, lexical: 2.85 });
 const COLUMNS = hit("schema:columns:california_sold", "schema", "california_sold columns", "The table california_sold holds closed sales (sold homes). california_sold has 46 columns: sale and listing: ListingKey (bigint), ClosePrice (double); home: YearBuilt (double); location: City (varchar); representation (agents and offices): ListAgentFullName (varchar).", { section: "columns of california_sold", score: 0.68 });
-const HOA_SCHEMA = hit("schema:rets_property:associationfee", "schema", "AssociationFee", "AssociationFee in rets_property: meaning: monthly HOA; missing counts as $0; used by: HOA cap", { section: "table rets_property", score: 0.62, lexical: 1.9 });
+const HOA_SCHEMA = hit("schema:rets_property:associationfee", "schema", "AssociationFee", "AssociationFee in rets_property: meaning: monthly HOA fee; a missing fee is unknown, not $0 (the HOA cap keeps those homes, and replies say \"not reported\"); used by: HOA cap", { section: "table rets_property", score: 0.62, lexical: 1.9 });
 const HOA_TRESTLE = hit("trestle:AssociationFee", "trestle", "AssociationFee", "AssociationFee (Decimal, size 14.2): A fee paid by the homeowner to the Home Owners Association.", { section: "Fields", score: 0.58, lexical: 1.9 });
 const TREND_METRIC = hit("metric:trend", "metric", "price trend", "price trend (trend, measured in percent): Change in the sales-weighted average price between the most recent complete months and the months before them. Partial months are excluded.", { section: "price trend", score: 0.59, lexical: 1 });
 const TREND_METHOD = hit("method:price-trend", "method", "Price trend", "The price trend is the change in the sales-weighted average closed price between the most recent complete months and the months before them. It needs at least 20 sales on each side.", { section: "Price trend", score: 0.55, lexical: 0.95 });
@@ -76,7 +77,7 @@ function harness(): Harness {
       monthly: async () => [],
       trend: async () => null,
       ranking: async () => [],
-      comps: async () => [],
+      comps: async () => [], qualifiedComps: async () => [],
       knownCities: async () => KNOWN_CITIES,
     },
   };
@@ -91,10 +92,11 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.equal(turn.interpretation.intent, "knowledge");
     assert.equal(turn.agent, "ragAgent");
     assert.deepEqual(h.queries, [{ query: "What does DOM mean?", topK: 3 }]);
-    assert.match(turn.reply, /^\*DOM\*\nDOM: Days on Market\./m);
-    assert.match(turn.reply, /From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\./);
-    assert.match(turn.reply, /\*How this assistant counts it: days on market, as this assistant counts it\*/);
-    assert.match(turn.reply, /Where the two definitions differ, the numbers I quote follow my own rule\./);
+    // D81: a plain answer first, then the source line naming the primer's own definition, detail after "tell me more".
+    assert.match(turn.reply, /^\*Days on market\*\nDays on market \(DOM\) measures how long a home is on the market\. In this assistant's market statistics, it means the days from listing to an accepted contract; the market snapshot gives the median first, and comparison and trend lines use the average\./);
+    assert.match(turn.reply, /\nSource: this assistant's rule "Days on market, as this assistant counts it"\. The Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\), defines it as: "Days from listing date to Pending or Close for a single listing period\." The numbers I quote follow this assistant's rule\./);
+    assert.match(turn.reply, /Say "tell me more" for the full passage, or "why\?" for where it came from\.$/);
+    assert.ok(!/cautions|minimum|fewer than 10 sales/.test(turn.reply), "sample-size rules wait for 'tell me more'");
     assert.ok(!/\$[\d,]+|\d+ days on average|closed residential sales/.test(turn.reply), "no market numbers in a definition");
     assert.equal(turn.session.discourse.focus, undefined, "a definition does not take the focus");
   });
@@ -102,8 +104,8 @@ describe("knowledge agent (ADR-0008)", () => {
   test("IDX-KB-011 AC-K2: 'What is a list-to-close ratio?' shows both names, this assistant's rule and the primer passage", async () => {
     const turn = await orchestrate("u", "What is a list-to-close ratio?", harness());
     assert.match(turn.reply, /the handbook calls the same figure the list-to-close ratio/);
-    assert.match(turn.reply, /How this assistant computes it \(its rule "Sale-to-list and list-to-close"\)/);
-    assert.match(turn.reply, /From the Real Estate Data Analyst Primer, section 3/);
+    assert.match(turn.reply, /Source: this assistant's rule "Sale-to-list and list-to-close"\./);
+    assert.match(turn.reply, /The Real Estate Data Analyst Primer, section 3 [^,]+, defines it as: /);
     assert.ok(!turn.reply.includes("metric:sale_to_list"), "chunk ids stay out of the reply");
   });
 
@@ -112,14 +114,14 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(turn.reply, /^\*california_sold columns\*/m);
     assert.match(turn.reply, /california_sold has 46 columns: sale and listing: ListingKey \(bigint\)/);
     assert.match(turn.reply, /representation \(agents and offices\)/);
-    assert.match(turn.reply, /From this assistant's database schema notes \(columns of california_sold\)/);
+    assert.match(turn.reply, /Source: this assistant's database schema notes \(columns of california_sold\)/);
   });
 
   test("IDX-KB-013 AC-K4: 'which column holds the HOA fee' names the column in this project's table and the Trestle field", async () => {
     const turn = await orchestrate("u", "which column holds the HOA fee", harness());
     assert.match(turn.reply, /AssociationFee in rets_property: meaning: monthly HOA/);
-    assert.match(turn.reply, /AssociationFee \(Decimal, size 14\.2\)/);
-    assert.match(turn.reply, /From the Trestle Property field list \(RESO standard\)\./);
+    assert.match(turn.reply, /Trestle Property field list \(RESO standard\): A fee paid by the homeowner to the Home Owners Association/);
+    assert.ok(!turn.reply.includes("size 14.2"), "field sizes wait for 'tell me more'");
     assert.ok(!turn.reply.includes("Where the two definitions differ"), "a column and its field are not a disagreement");
   });
 
@@ -127,7 +129,7 @@ describe("knowledge agent (ADR-0008)", () => {
     const turn = await orchestrate("u", "how do you compute the trend", harness());
     assert.match(turn.reply, /most recent complete months and the months before them/);
     assert.match(turn.reply, /It needs at least 20 sales on each side/);
-    assert.match(turn.reply, /How this assistant computes it \(its rule "Price trend"\)/);
+    assert.match(turn.reply, /Source: this assistant's rule "Price trend"\./);
   });
 
   test("IDX-KB-015 AC-K6: 'what does sale-to-list mean?' after a snapshot gives the definition and the city's current value, each with its source line", async () => {
@@ -138,14 +140,15 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.equal(turn.interpretation.secondary, "knowledge");
     assert.equal(turn.agent, "mixed");
     assert.deepEqual(h.queries.at(-1), { query: "what does sale-to-list mean?", topK: 3 });
-    assert.match(turn.reply, /\*How this assistant counts it: sale-to-list and list-to-close\*/);
+    assert.match(turn.reply, /^\*Sale-to-list ratio\*\nThe sale-to-list ratio is each sale's closed price as a percentage of its final list price, averaged across sales/m);
+    assert.doesNotMatch(turn.reply, /In this assistant's numbers/, "asked by its own name: no second name to explain");
     assert.match(turn.reply, /\*In Pasadena, sales through Aug 14, 2026\*\n\*Pasadena market snapshot\*/);
     assert.ok(!/\bnow\b/i.test(turn.reply.split("*In Pasadena")[1] ?? ""), "the figure is historical, never 'now'");
     assert.match(turn.reply, /Based on 441 closed residential sales \(sale prices, not asking prices\)/);
     assert.match(turn.reply, /Sellers got 103\.2% of list price/);
     assert.ok(!/median of \$/.test(turn.reply), "only the asked metric's figure");
     assert.equal(turn.session.discourse.focus?.kind, "market");
-    assert.ok(turn.session.discourse.provenance?.some((l) => l.startsWith("Knowledge index:")));
+    assert.ok(turn.session.discourse.provenance?.some((l) => l.startsWith("This assistant's rule \"Sale-to-list and list-to-close\"")));
     assert.ok(turn.session.discourse.provenance?.some((l) => l.startsWith("Closed residential sales for Pasadena")));
   });
 
@@ -167,17 +170,17 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.equal(turn.session.discourse.turns.at(-1)?.summary, "no reference material for that question");
     const weather = await orchestrate("u", "what is the weather tomorrow", h);
     assert.equal(weather.interpretation.intent, "unknown");
-    assert.match(weather.reply, /I'm not sure how to help with that/);
+    assert.match(weather.reply, /^I don't have weather information\./);
   });
 
-  test("IDX-KB-018 AC-K10: 'why?' after a definition lists the retrieved chunk ids, their scores, and the floors", async () => {
+  test("IDX-KB-018 AC-K10, D82: 'why?' after a definition names each source and what it contributed, without retrieval scores or chunk ids", async () => {
     const h = harness();
     await orchestrate("u", "What does DOM mean?", h);
     const why = await orchestrate("u", "why?", h);
     assert.match(why.reply, /\*Where that came from\*/);
-    assert.match(why.reply, /Knowledge index: 3 passages retrieved \(exact match on 'DOM'; floors abs 0\.27, gap 0\.12, lexical_min 0\.15; sources searched: method, metric, primer, schema, summary, trestle\)/);
-    assert.match(why.reply, /primer:8:row-dom \(cosine 0\.49, term matched\), shown: From the Real Estate Data Analyst Primer/);
-    assert.match(why.reply, /primer:8:how-it-is-calculated \(cosine 0\.53\): From the Real Estate/);
+    assert.match(why.reply, /• This assistant's rule "Days on market, as this assistant counts it": how this assistant measures it; the numbers I quote follow this rule\./);
+    assert.match(why.reply, /• Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\): its own definition, given for comparison\./);
+    assert.doesNotMatch(why.reply, /cosine|floors|lexical|primer:8:|metric:dom|Knowledge index/, "diagnostics stay in the turn log");
     assert.ok(!why.reply.includes("Days from listing date"), "why? shows ids and sources, not the passages again");
   });
 
@@ -204,7 +207,7 @@ describe("knowledge agent (ADR-0008)", () => {
     const warm = await orchestrate("u", "what does that mean?", h);
     assert.equal(warm.interpretation.knowledge?.deictic, true);
     assert.equal(h.queries.at(-1)?.query, "what does days on market mean");
-    assert.match(warm.reply, /^\*DOM\*/m);
+    assert.match(warm.reply, /^\*Days on market\*/m);
   });
 
   test("IDX-KB-01B the retriever's JSON parses into hits, abstention, floors, and freshness; a stale index is said out loud", () => {
@@ -233,7 +236,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
       const turn = await orchestrate("u", "what does sale-to-list mean?", { ...h, llm });
       assert.equal(turn.agent, "mixed");
       assert.match(turn.reply, /\*In Pasadena, sales through Aug 14, 2026\*/);
-      assert.match(turn.reply, /How this assistant computes it \(its rule "Sale-to-list and list-to-close"\)/);
+      assert.match(turn.reply, /Source: this assistant's rule "Sale-to-list and list-to-close"\./);
       assert.ok(!turn.reply.includes("Model text"), "the definition and its sources are kept");
       assert.equal(llm.calls.length, 0, "no narration call for a definition plus figure");
       assert.equal(turn.trace.llm, undefined);
@@ -311,8 +314,8 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     const turn = await orchestrate("u", "what is DOM in Irvine?", h);
     assert.equal(turn.interpretation.intent, "mixed");
     assert.deepEqual(calls.map((c) => c.sources ?? null), [null, ["method", "metric"]]);
-    assert.match(turn.reply, /\*How this assistant counts it: days on market, as this assistant counts it\*/);
-    assert.match(turn.reply, /Where the two definitions differ, the numbers I quote follow my own rule\./);
+    assert.match(turn.reply, /Source: this assistant's rule "Days on market, as this assistant counts it"\. The Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\), defines it as: /);
+    assert.match(turn.reply, /The numbers I quote follow this assistant's rule\./);
     assert.match(turn.reply, /\*In Irvine, sales through Aug 14, 2026\*/);
     assert.match(turn.reply, /They took 34 days on average to go under contract/);
     assert.equal(turn.trace.tools?.filter((t) => t.name === "knowledge_search").length, 2);
@@ -339,5 +342,109 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.equal(turn.interpretation.source, "llm");
     assert.deepEqual(h.queries, [{ query: odd, topK: 3 }]);
     assert.match(turn.reply, /Escrow is a neutral third-party account/);
+  });
+  test("IDX-KB-050 D81: 'tell me more' right after a definition shows the full passages for the same question; elsewhere it is not a definition", async () => {
+    const h = harness();
+    await orchestrate("u", "What does DOM mean?", h);
+    const more = await orchestrate("u", "tell me more", h);
+    assert.equal(more.interpretation.intent, "knowledge");
+    assert.equal(more.interpretation.knowledge?.full, true);
+    assert.equal(h.queries.at(-1)?.query, "What does DOM mean?");
+    assert.match(more.reply, /^\*DOM\*\nDOM: Days on Market\. Days from listing date to Pending or Close/m);
+    assert.match(more.reply, /From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\./);
+    const other = await orchestrate("w", "tell me more", harness());
+    assert.notEqual(other.interpretation.intent, "knowledge", "with no definition before it, 'tell me more' is not one");
+  });
+
+  test("IDX-KB-051 D83: the HOA column note says a missing fee is unknown, never $0", async () => {
+    const turn = await orchestrate("u", "which column holds the HOA fee", harness());
+    assert.match(turn.reply, /a missing fee is unknown, not \$0/);
+    assert.doesNotMatch(turn.reply, /missing counts as \$0/);
+  });
+  test("IDX-KB-052 D85: 'enable the primer always' describes the primer and asks first; 'yes' turns it on, and definitions then come from the primer first", async () => {
+    const h = harness();
+    const sources: Array<readonly string[] | null> = [];
+    const base = h.knowledge!;
+    h.knowledge = async (query, options) => { sources.push(options?.sources ?? null); return base(query, options); };
+    const offer = await orchestrate("u", "enable the primer always", h);
+    assert.equal(offer.interpretation.intent, "primer");
+    assert.match(offer.reply, /^\*The Real Estate Data Analyst Primer\*\nA reference guide to real-estate data, written for analysts\. Its 11 sections cover /);
+    assert.match(offer.reply, /Home searches, sold homes and market figures work as before\./);
+    assert.match(offer.reply, /Reply "yes" to turn it on, or "no" to leave it off\./);
+    assert.equal(offer.session.prefs?.primer, undefined, "nothing changes before the yes");
+    const yes = await orchestrate("u", "yes", h);
+    assert.equal(yes.session.prefs?.primer, "on");
+    assert.match(yes.reply, /^The primer is on\./);
+    const dom = await orchestrate("u", "What does DOM mean?", h);
+    assert.deepEqual(sources[0], ["primer"], "the primer is searched first");
+    assert.match(dom.reply, /^\*DOM\*\nDays from listing date to Pending or Close for a single listing period\./m);
+    assert.match(dom.reply, /In this assistant's numbers: /);
+    assert.match(dom.reply, /Source: Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\./);
+    const off = await orchestrate("u", "primer off", h);
+    assert.equal(off.session.prefs?.primer, "off");
+    assert.match(off.reply, /^The primer is off\./);
+  });
+
+  test("IDX-KB-053 D85: 'no' leaves the primer off, and a later 'yes' is not taken as an answer to an old offer", async () => {
+    const h = harness();
+    await orchestrate("u", "turn on the primer", h);
+    const no = await orchestrate("u", "no", h);
+    assert.equal(no.interpretation.primer, "decline");
+    assert.equal(no.session.prefs?.primer, undefined);
+    await orchestrate("v", "enable the primer", h);
+    await orchestrate("v", "what does DOM mean?", h);
+    const late = await orchestrate("v", "yes", h);
+    assert.notEqual(late.interpretation.intent, "primer", "the offer lasts one message");
+    assert.equal(late.session.prefs?.primer, undefined);
+  });
+
+  test("IDX-KB-054 D84: with 'Ask the primer' selected, questions are answered from the primer only, and an uncovered one says so instead of searching homes", async () => {
+    const h = harness();
+    const sources: Array<readonly string[] | null> = [];
+    const base = h.knowledge!;
+    h.knowledge = async (query, options) => { sources.push(options?.sources ?? null); return base(query, options); };
+    let searched = 0;
+    h.search = async () => { searched += 1; return { listings: [], page: 1, limit: 5 }; };
+    const dom = await orchestrate("u", "What does DOM mean?", { ...h, primerOnly: true });
+    assert.equal(dom.interpretation.knowledge?.strict, true);
+    assert.deepEqual(sources[0], ["primer"]);
+    assert.match(dom.reply, /Source: Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\./);
+    const homes = await orchestrate("u", "homes in Irvine under 900k", { ...h, primerOnly: true });
+    assert.equal(homes.reply, PRIMER_NOT_COVERED);
+    assert.equal(searched, 0, "no home search with the primer selected");
+    const why = await orchestrate("u", "why?", { ...h, primerOnly: true });
+    assert.equal(why.interpretation.intent, "explain", "'why?' still explains");
+    await orchestrate("u", "What does DOM mean?", { ...h, primerOnly: true });
+    const moreCleared = await orchestrate("u", "tell me more", h);
+    assert.equal(moreCleared.interpretation.knowledge?.sources, undefined, "after Clear, 'tell me more' searches every source");
+    const moreKept = await orchestrate("u", "tell me more", { ...h, primerOnly: true });
+    assert.deepEqual(moreKept.interpretation.knowledge?.sources, ["primer"], "with the primer still selected, it stays primer-only");
+    const cleared = await orchestrate("u", "homes in Irvine under 900k", h);
+    assert.notEqual(cleared.interpretation.intent, "knowledge", "cleared: a search again");
+  });
+  test("IDX-KB-055 review of D81: a bare 'more' after a definition pages the homes on screen; 'tell me more' still gives the passages", async () => {
+    const h = harness();
+    const home = { listingId: "1", displayId: "1", address: "1 Test Ave", city: "Pasadena", zip: null, type: "SingleFamilyResidence", price: 900_000, beds: 3, baths: 2, sqft: 1500, hoa: null, hasHoa: null, pool: false, view: false, garage: null, stories: null, daysOnMarket: 10, previousPrice: null, priceChangedAt: null, onMarketDate: null, updatedAt: null, photoCount: 0 };
+    h.search = async (_f, o) => ({ listings: [home], page: o?.page ?? 1, limit: 5 });
+    // No database: the sale lookup for the cards is stubbed too, so the test neither needs MySQL nor leaves a pool open.
+    h.lastSales = async () => new Map();
+    await orchestrate("u", "homes in Pasadena under 2m", h);
+    await orchestrate("u", "What does DOM mean?", h);
+    const more = await orchestrate("u", "more", h);
+    assert.notEqual(more.interpretation.intent, "knowledge", "homes are on screen: 'more' pages them");
+    await orchestrate("u", "What does DOM mean?", h);
+    const tell = await orchestrate("u", "tell me more", h);
+    assert.equal(tell.interpretation.knowledge?.full, true);
+  });
+
+  test("IDX-KB-056 review of D85: only a plain yes answers the primer offer; 'show me' is left for the question still open", async () => {
+    const h = harness();
+    await orchestrate("u", "enable the primer", h);
+    const showMe = await orchestrate("u", "show me", h);
+    assert.notEqual(showMe.interpretation.intent, "primer");
+    assert.equal(showMe.session.prefs?.primer, undefined);
+    await orchestrate("u", "enable the primer", h);
+    const sure = await orchestrate("u", "sure", h);
+    assert.equal(sure.session.prefs?.primer, "on");
   });
 });

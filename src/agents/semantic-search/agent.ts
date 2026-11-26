@@ -10,6 +10,7 @@ import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
 import { requestedFeatures } from "../../nlu/description.js";
+import { statedPriceNote } from "../property-search/agent.js";
 import { formatListingsForWhatsApp, listingsSourceLine } from "../../presentation/property-cards.js";
 import { describeFilters, type AgentReply } from "../property-search/agent.js";
 
@@ -179,7 +180,9 @@ export async function semanticAgent(
   const seed = Boolean(options.seedId);
   const asOf = await (options.asOf ?? getListingsAsOf)();
   const body = formatSemanticReply(options.seedLabel ?? description, result.listings, result.matches, { filters, page, seed, terms });
-  const reply = `${soldOnlyNote}${result.listings.length ? `${body}\n\n${listingsSourceLine(asOf)}` : body}`;
+  const statedNote = statedPriceNote(interp);
+  const priceNote = statedNote ? `${statedNote.charAt(0).toUpperCase()}${statedNote.slice(1)}.\n\n` : "";
+  const reply = `${priceNote}${soldOnlyNote}${result.listings.length ? `${body}\n\n${listingsSourceLine(asOf)}` : body}`;
   const provenance = [
     seed
       ? `Ranked active listings by cosine similarity between their descriptions and listing ${options.seedId}.`

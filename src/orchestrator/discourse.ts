@@ -92,6 +92,7 @@ export const HELP_TEXT = [
   "• More filters: lot size (\"on half an acre\"), year built (\"built after 2000\"), school district (\"in the Pasadena Unified school district\"), fireplace.",
   "• Negotiating: after \"#2\", ask \"can I offer less than asking?\" for the evidence.",
   "• Definitions: \"what does DOM mean?\", \"which column holds the HOA fee?\", \"how do you compute the trend?\", \"what did your Pasadena summary say?\".",
+  "• Email: \"email me listings #1 and #3\" or \"email me a market report for Pasadena\". I show a preview and send only when you say \"send\".",
   "• Follow-ups: \"more\", \"#2\", \"more like that\", \"why?\", \"never mind the pool\", \"reset\".",
   "• Memory: \"what did we talk about?\" for a recap, \"pick up where we left off\" to resume an earlier search.",
 ].join("\n");

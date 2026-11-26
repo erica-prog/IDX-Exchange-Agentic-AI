@@ -40,6 +40,8 @@ export interface ActiveListing {
   garage: boolean | null;
   stories: number | null;
   daysOnMarket: number | null;
+  /** Days on market across relistings, when the feed reports it (D65). */
+  cumulativeDaysOnMarket?: number | null;
   /** The list price before the last change, when the listing has had one. */
   previousPrice: number | null;
   priceChangedAt: string | null;
@@ -47,13 +49,30 @@ export interface ActiveListing {
   /** When this row was last refreshed from the MLS feed. */
   updatedAt: string | null;
   photoCount: number;
+  /** The first photo URL from the feed, when it is an https link; feed links can expire. */
+  photoUrl?: string | null;
 }
 
 export interface ListingDetails extends ActiveListing {
+  /** Ordered, distinct HTTPS photo URLs supplied by this listing, for its gallery. */
+  photoUrls?: string[];
   remarks: string | null;
   yearBuilt: number | null;
-  /** The first photo URL from the feed, when it is an https link; feed links can expire. */
-  photoUrl?: string | null;
+  /** Map coordinates from the feed, for finding nearby comparable sales (D63). */
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+/** The listing agent as the MLS feed reports them: business contact details, any of which may be missing. */
+export interface ListingAgentContact {
+  listingId: string;
+  name: string | null;
+  office: string | null;
+  email: string | null;
+  phone: string | null;
+  officePhone: string | null;
+  /** When this row was last refreshed from the feed. */
+  updatedAt: string | null;
 }
 
 export interface SearchResult {
@@ -109,7 +128,8 @@ export function buildActiveListingsQuery(
     params.push(filters.maxBeds);
   }
   if (filters.baths) {
-    sql += " AND LM_Dec_3 >= ?";
+    // LM_Dec_3 counts a half bath as a whole one; BathroomsHalf says how many of them were half baths.
+    sql += ` AND ${BATHS_SQL} >= ?`;
     params.push(filters.baths);
   }
   if (filters.sqft) {
@@ -191,6 +211,11 @@ function countPhotos(raw: unknown): number {
   return parsePhotos(raw).length;
 }
 
+/** Feed URLs only: preserve order, drop unsafe schemes and duplicates. Never synthesize photo URLs. */
+export function listingPhotoUrls(raw: unknown): string[] {
+  return [...new Set(parsePhotos(raw).filter((url) => /^https:\/\/[^\s"'<>]+$/i.test(url)))];
+}
+
 /** The first https photo URL, or null; other schemes are never passed through. */
 export function firstPhotoUrl(raw: unknown): string | null {
   const first = parsePhotos(raw).find((p) => /^https:\/\/[^\s"'<>]+$/i.test(p));
@@ -214,9 +239,19 @@ function toFlag(value: unknown): boolean | null {
   return value === 1 || value === "1" || value === true || value === "True";
 }
 
+/** Bathrooms as people count them: the feed's total counts each half bath as one (3 with one half = 2.5). */
+export const BATHS_SQL = "(LM_Dec_3 - 0.5 * LEAST(COALESCE(BathroomsHalf, 0), LM_Dec_3))";
+
+export function bathsFromFeed(total: unknown, half: unknown): number | null {
+  const t = toNumberOrNull(total);
+  if (t == null) return null;
+  const h = toNumberOrNull(half) ?? 0;
+  return h > 0 && h <= t ? t - 0.5 * h : t;
+}
+
 const LISTING_COLUMNS = `L_ListingID, L_DisplayId, L_Address, L_City, L_Zip, L_Type_,
-    L_SystemPrice, L_Keyword2, LM_Dec_3, LM_Int2_3, AssociationFee, AssociationYN,
-    PoolPrivateYN, ViewYN, GarageYN, StoriesTotal, DaysOnMarket, PreviousListPrice,
+    L_SystemPrice, L_Keyword2, LM_Dec_3, BathroomsHalf, LM_Int2_3, AssociationFee, AssociationYN,
+    PoolPrivateYN, ViewYN, GarageYN, StoriesTotal, DaysOnMarket, CumulativeDaysOnMarket, PreviousListPrice,
     PriceChangeTimestamp, OnMarketDate, up_date, L_Photos`;
 
 function toListing(row: RowDataPacket): ActiveListing {
@@ -224,13 +259,14 @@ function toListing(row: RowDataPacket): ActiveListing {
   return {
     listingId: String(row.L_ListingID),
     displayId: String(row.L_DisplayId),
+    photoUrl: firstPhotoUrl(row.L_Photos),
     address: String(row.L_Address ?? ""),
     city: String(row.L_City ?? ""),
     zip: row.L_Zip ?? null,
     type: row.L_Type_ ?? null,
     price: Number(row.L_SystemPrice),
     beds: toNumberOrNull(row.L_Keyword2),
-    baths: toNumberOrNull(row.LM_Dec_3),
+    baths: bathsFromFeed(row.LM_Dec_3, row.BathroomsHalf),
     sqft: toNumberOrNull(row.LM_Int2_3),
     hoa: toNumberOrNull(row.AssociationFee),
     hasHoa: toFlag(row.AssociationYN),
@@ -239,6 +275,7 @@ function toListing(row: RowDataPacket): ActiveListing {
     garage: toFlag(row.GarageYN),
     stories: toNumberOrNull(row.StoriesTotal),
     daysOnMarket: toNumberOrNull(row.DaysOnMarket),
+    cumulativeDaysOnMarket: toNumberOrNull(row.CumulativeDaysOnMarket),
     previousPrice: previous && previous > 0 ? previous : null,
     priceChangedAt: toIsoDate(row.PriceChangeTimestamp),
     onMarketDate: toIsoDate(row.OnMarketDate),
@@ -285,7 +322,7 @@ export async function getActiveListingsByIds(listingIds: readonly string[]): Pro
 
 export function buildListingDetailsQuery(listingId: string): BuiltQuery {
   return {
-    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt
+    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt, LMD_MP_Latitude, LMD_MP_Longitude
     FROM rets_property WHERE L_Status = 'Active' AND L_ListingID = ? LIMIT 1`,
     params: [listingId],
   };
@@ -299,9 +336,49 @@ export async function getListingDetails(listingId: string): Promise<ListingDetai
   if (!row) return null;
   return {
     ...toListing(row),
+    photoUrls: listingPhotoUrls(row.L_Photos),
     remarks: typeof row.L_Remarks === "string" && row.L_Remarks.trim() ? row.L_Remarks.trim() : null,
     yearBuilt: toNumberOrNull(row.YearBuilt),
-    photoUrl: firstPhotoUrl(row.L_Photos),
+    latitude: coordinate(row.LMD_MP_Latitude, 90),
+    longitude: coordinate(row.LMD_MP_Longitude, 180),
+  };
+}
+
+/** A usable coordinate, or null for blanks and the feed's 0 placeholder. */
+function coordinate(value: unknown, limit: number): number | null {
+  const n = toNumberOrNull(value);
+  return n == null || n === 0 || Math.abs(n) > limit ? null : n;
+}
+
+export function buildListingAgentQuery(listingId: string): BuiltQuery {
+  return {
+    sql: `SELECT L_ListingID, ListAgentFullName, LA1_UserFirstName, LA1_UserLastName, LO1_OrganizationName,
+      ListAgentEmail, ListAgentDirectPhone, ListAgentOfficePhone, up_date
+    FROM rets_property WHERE L_Status = 'Active' AND L_ListingID = ? LIMIT 1`,
+    params: [listingId],
+  };
+}
+
+const field = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
+const ADDRESS_LIKE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
+/** The listing agent's business contact for one active listing, or null when the listing is not active. */
+export async function getListingAgentContact(listingId: string): Promise<ListingAgentContact | null> {
+  const { sql, params } = buildListingAgentQuery(listingId);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  const row = rows[0];
+  if (!row) return null;
+  const joined = [field(row.LA1_UserFirstName), field(row.LA1_UserLastName)].filter(Boolean).join(" ");
+  const email = field(row.ListAgentEmail);
+  return {
+    listingId: String(row.L_ListingID),
+    name: field(row.ListAgentFullName) ?? (joined || null),
+    office: field(row.LO1_OrganizationName),
+    email: email && ADDRESS_LIKE.test(email) ? email : null,
+    phone: field(row.ListAgentDirectPhone),
+    officePhone: field(row.ListAgentOfficePhone),
+    // MySQL returns DATETIME columns as Date objects.
+    updatedAt: row.up_date instanceof Date && !Number.isNaN(row.up_date.getTime()) ? row.up_date.toISOString().slice(0, 10) : typeof row.up_date === "string" && /^\d{4}-\d{2}-\d{2}/.test(row.up_date) ? row.up_date.slice(0, 10) : null,
   };
 }
 

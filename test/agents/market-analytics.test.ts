@@ -234,19 +234,24 @@ describe("live MySQL + Python (skipped when the database is unreachable)", async
 // Version 2: data-anchored windows, segments, rankings, facts, renderers.
 // ---------------------------------------------------------------------------
 
-import { cityFactsFrom, factNumbers, priceCheckFacts, verdictFor, type MarketFacts } from "../../src/agents/market-analytics/facts.js";
+import { cityFactsFrom, factNumbers, marketSignals, priceCheckFacts, verdictFor, type MarketFacts } from "../../src/agents/market-analytics/facts.js";
+import { compDifference, criteriaText, findComparables, impliedRange, MIN_QUALIFIED_COMPS } from "../../src/agents/market-analytics/comparables.js";
+import { parseMetrics } from "../../src/nlu/market-question.js";
 import { computeMarketFacts, segmentLabel } from "../../src/agents/market-analytics/agent.js";
 import { formatMetricValue, METRICS } from "../../src/agents/market-analytics/metrics.js";
 import {
   buildCompsQuery,
   buildMarketAggregateQuery,
   buildPriceQuantilesQuery,
+  buildQualifiedCompsQuery,
   getMarketStats,
+  type CompSubject,
+  type SoldComp,
   getSoldDataThrough,
   windowEndingAt,
   type MarketStats,
 } from "../../src/data/sold.js";
-import { renderBrief, renderComparison, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
+import { provenanceFromFacts, renderBrief, renderComparison, renderComps, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
 
 const WINDOW = windowEndingAt("2026-08-14", 12);
 
@@ -254,6 +259,7 @@ function fakeStats(city: string, overrides: Partial<MarketStats> = {}): MarketSt
   return {
     city, group: null, soldCount: 441, avgClosePrice: 1_659_955, avgPricePerSqft: 831, avgDaysOnMarket: 34, listToClosePct: 103.2, overAskingPct: 61.2,
     firstCloseDate: "2026-03-31", lastCloseDate: "2026-08-12", monthsCovered: 6, activeListings: 2,
+    medianDaysOnMarket: 12, priceCutPct: 16.6, quickSalePct: 58, listingSample: { count: 100, firstListed: "2025-06-15", lastListed: "2025-10-02" },
     quantiles: { min: 300_000, p25: 900_000, p50: 1_298_000, p75: 1_900_000, max: 9_000_000 },
     window: WINDOW, ...overrides,
   };
@@ -297,11 +303,14 @@ describe("data-anchored windows and builders", () => {
 });
 
 describe("facts and renderers", () => {
-  test("IDX-MKT-010 verdicts follow the sale-to-list and days-on-market rules", () => {
-    assert.equal(verdictFor({ listToClosePct: 103.2, avgDaysOnMarket: 34, soldCount: 441 }), "seller");
-    assert.equal(verdictFor({ listToClosePct: 99.5, avgDaysOnMarket: 27, soldCount: 3517 }), "balanced");
-    assert.equal(verdictFor({ listToClosePct: 96, avgDaysOnMarket: 50, soldCount: 100 }), "buyer");
-    assert.equal(verdictFor({ listToClosePct: 103, avgDaysOnMarket: 10, soldCount: 4 }), null);
+  test("IDX-MKT-010 the market label needs agreeing closed-sale signals (D59)", () => {
+    // Pasadena-like: every signal at the seller end.
+    assert.equal(verdictFor({ soldCount: 441, listToClosePct: 103.2, medianDaysOnMarket: 12, overAskingPct: 55.1, priceCutPct: 16.6 }), "seller");
+    // Palm Desert-like: every signal at the buyer end.
+    assert.equal(verdictFor({ soldCount: 661, listToClosePct: 96.4, medianDaysOnMarket: 48, overAskingPct: 7.9, priceCutPct: 45.1 }), "buyer");
+    // Too few sales or too few signals: no label at all.
+    assert.equal(verdictFor({ soldCount: 4, listToClosePct: 103, medianDaysOnMarket: 10, overAskingPct: 60, priceCutPct: 10 }), null);
+    assert.equal(verdictFor({ soldCount: 400, listToClosePct: 99.5, medianDaysOnMarket: null, overAskingPct: null, priceCutPct: 20 }), null);
   });
 
   test("IDX-MKT-011 a snapshot renders the requested metric only, with the data-window note when the user named one", () => {
@@ -330,7 +339,7 @@ describe("facts and renderers", () => {
     assert.match(text, /61\.2% of sales closed above the asking price/);
     assert.match(text, /\*Month by month\*/);
     assert.match(text, /Average sale prices were up/);
-    assert.match(text, /\*Bottom line:\* Pasadena looks like a seller's market/);
+    assert.match(text, /\*My read:\* Pasadena looks like a seller's market: sellers got 103\.2% of list price on average, half the homes went under contract within 12 days, 61% sold above asking and 17% had a price cut before selling\./);
     assert.ok(factNumbers(facts).includes(831));
   });
 
@@ -346,11 +355,11 @@ describe("facts and renderers", () => {
       segmentLabel: null, cities: [city], flags: [],
     };
     const snapshot = renderSnapshot(facts);
-    assert.match(snapshot, /\*Bottom line:\* Glendale looks like a seller's market/);
+    assert.match(snapshot, /\*My read:\* Glendale looks like a seller's market/);
     assert.match(snapshot, /One caution: sellers are still getting close to asking, but average sale prices fell \d+\.\d% from/);
     assert.match(snapshot, /not proof that homes lost value/);
     const brief = renderBrief({ ...facts, depth: "brief" });
-    assert.match(brief, /Sellers have the upper hand in Glendale/);
+    assert.match(brief, /\*My read:\* Glendale looks like a seller's market/);
     assert.match(brief, /One caution: .*average sale prices fell/);
     const rising = cityFactsFrom(stats, { dataThrough: "2026-08-14", months: falling.months.map((m, i) => ({ ...m, avgPrice: 1_500_000 + i * 50_000 })) });
     assert.ok(!renderSnapshot({ ...facts, cities: [rising] }).includes("One caution"), "agreeing signals get no caution");
@@ -361,13 +370,13 @@ describe("facts and renderers", () => {
       kind: "comparison", requestedMetrics: [], depth: "quick",
       window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false },
       segmentLabel: null,
-      cities: [cityFactsFrom(fakeStats("Glendale", { avgPricePerSqft: 745, avgDaysOnMarket: 27 }), null), cityFactsFrom(fakeStats("Pasadena"), null)],
+      cities: [cityFactsFrom(fakeStats("Glendale", { avgPricePerSqft: 745, avgDaysOnMarket: 27, medianDaysOnMarket: 9 }), null), cityFactsFrom(fakeStats("Pasadena"), null)],
       flags: [],
     };
     const text = renderComparison(facts);
     assert.match(text, /^\*Glendale vs Pasadena\*/);
     assert.match(text, /Price per square foot: Glendale \$745\/sq ft \| Pasadena \$831\/sq ft \(Glendale lower by 10%\)/);
-    assert.match(text, /Days on market: Glendale 27 days \| Pasadena 34 days/);
+    assert.match(text, /Days on market \(median\): Glendale 9 days \| Pasadena 12 days/);
   });
 
   test("IDX-MKT-014 rankings list cities with the metric and sample size", () => {
@@ -432,6 +441,144 @@ describe("facts and renderers", () => {
   });
 });
 
+describe("market reading, supply, and comparables (D59-D64, review of 2026-11-22)", () => {
+  const snapshotOf = (stats: MarketStats, requested: string[] = [], depth: MarketFacts["depth"] = "quick"): MarketFacts => ({
+    kind: "snapshot", requestedMetrics: requested as MarketFacts["requestedMetrics"], depth,
+    window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false },
+    segmentLabel: null, cities: [cityFactsFrom(stats, null)], listingSample: stats.listingSample ?? null, flags: [],
+  });
+  // San Diego's real figures, Mar 31 to Aug 14, 2026.
+  const SAN_DIEGO_SIGNALS = { soldCount: 3517, avgClosePrice: 1_181_767, avgPricePerSqft: 726, avgDaysOnMarket: 27.1, listToClosePct: 99.5, overAskingPct: 35.7, priceCutPct: 25.7, medianDaysOnMarket: 14, quickSalePct: 51.5, quantiles: { min: 100_000, p25: 700_000, p50: 950_000, p75: 1_400_000, max: 9_000_000 } };
+
+  test("IDX-MKT-030 San Diego is no longer 'fairly balanced': it leans toward sellers, with the signal named", () => {
+    const sd = fakeStats("San Diego", SAN_DIEGO_SIGNALS);
+    assert.equal(verdictFor({ ...sd, listToClosePct: 99.5 }), "leans_seller");
+    const text = renderSnapshot(snapshotOf(sd));
+    assert.ok(!/balanced/i.test(text), "no 'balanced' label when a signal is at an extreme");
+    assert.match(text, /Half the homes went under contract within 14 days \(median; the average was 27 days, pulled up by slower sales\)\./);
+    assert.match(text, /Sellers got 99\.5% of list price on average; 36% of sales closed above asking and 26% had a price cut first\./);
+    assert.ok(!/room to negotiate\./.test(text.split("*My read:*")[0]!), "the numbers carry no reading of their own");
+    // The numbers were just given, so the read names the middle signals instead of repeating them.
+    assert.match(text, /\*My read:\* San Diego leans toward sellers: half the homes went under contract within 14 days\. Sale-to-list, the share over asking and the share with a price cut are in the middle\. It isn't a clear seller's market\./);
+    assert.equal((text.match(/99\.5%/g) ?? []).length, 1, "each number appears once");
+  });
+
+  test("IDX-MKT-031 'balanced' only when every signal is in the middle; opposing signals read as mixed", () => {
+    const la = fakeStats("Los Angeles", { soldCount: 3135, listToClosePct: 100.2, medianDaysOnMarket: 21, overAskingPct: 38.4, priceCutPct: 24.6 });
+    assert.equal(cityFactsFrom(la, null).verdict, "balanced");
+    assert.match(renderSnapshot(snapshotOf(la)), /\*My read:\* Los Angeles looks balanced: none of the signals is at either extreme\./);
+    assert.match(renderBrief({ ...snapshotOf(la), depth: "brief" }), /\*My read:\* Los Angeles looks balanced: no signal is at either extreme \(sellers got 100\.2% of list price on average, half the homes went under contract within 21 days, 38% sold above asking and 25% had a price cut before selling\)\./);
+    // A made-up city: none of the 40 busiest reads as mixed with the real figures.
+    const mixed = fakeStats("Example City", { soldCount: 574, listToClosePct: 99.8, medianDaysOnMarket: 12, overAskingPct: 43.6, priceCutPct: 37.1 });
+    const city = cityFactsFrom(mixed, null);
+    assert.equal(city.verdict, "mixed");
+    assert.deepEqual(city.signals?.map((s) => s.lean), ["middle", "seller", "middle", "buyer"]);
+    assert.match(renderSnapshot(snapshotOf(mixed)), /\*My read:\* Mixed signals in Example City: half the homes went under contract within 12 days, pointing to competition, while 37% had a price cut before selling, pointing to room to negotiate\./);
+    const leansBuyer = fakeStats("Irvine", { soldCount: 794, listToClosePct: 98, medianDaysOnMarket: 23, overAskingPct: 17.3, priceCutPct: 32.8 });
+    assert.equal(cityFactsFrom(leansBuyer, null).verdict, "leans_buyer");
+    const few = fakeStats("Winters", { soldCount: 6 });
+    assert.equal(cityFactsFrom(few, null).verdict, null);
+    assert.ok(!renderSnapshot(snapshotOf(few)).includes("My read"));
+  });
+
+  test("IDX-MKT-037 the brief leads with the same reading as the snapshot; month-to-month change is evidence; under 10 sales makes no call", () => {
+    const sd = fakeStats("San Diego", SAN_DIEGO_SIGNALS);
+    const monthly = [["2026-04", 800, 1_150_000, 30, 99.8], ["2026-05", 800, 1_160_000, 29, 99.7], ["2026-06", 800, 1_190_000, 26, 99.4], ["2026-07", 800, 1_210_000, 24, 99.2]].map(([group, soldCount, avgClosePrice, avgDaysOnMarket, listToClosePct]) => ({
+      city: "San Diego", group: group as string, soldCount: soldCount as number, avgClosePrice: avgClosePrice as number, avgPricePerSqft: 700, avgDaysOnMarket: avgDaysOnMarket as number, listToClosePct: listToClosePct as number, overAskingPct: 35, firstCloseDate: null, lastCloseDate: null, monthsCovered: 1,
+    }));
+    const facts: MarketFacts = { ...snapshotOf(sd), depth: "brief", cities: [cityFactsFrom(sd, null, monthly, undefined, "2026-08-14")] };
+    const brief = renderBrief(facts);
+    assert.match(brief, /^\*My read:\* San Diego leans toward sellers/);
+    assert.match(brief, /\nCompared with Apr-May, conditions look much the same \(averages\): sales take less time \(25 days vs 30 days\)/);
+    assert.ok(!/upper hand|negotiating room|Well-priced homes can still sell quickly/.test(brief));
+    const thin = fakeStats("Winters", { soldCount: 6 });
+    const thinBrief = renderBrief({ ...snapshotOf(thin), depth: "brief", cities: [cityFactsFrom(thin, null, monthly.map((m) => ({ ...m, soldCount: 3 })), undefined, "2026-08-14")] });
+    assert.match(thinBrief, /^\*Not enough sales in Winters to call it either way\* \(6 sales\)\./);
+    assert.ok(!/Compared with/.test(thinBrief), "no month-to-month call from 6 sales");
+  });
+
+  test("IDX-MKT-032 supply is 'unavailable' with the reason: inventory, months of supply, pending sales, new listings", () => {
+    for (const q of ["what's the inventory in San Diego", "months of supply in San Diego", "pending sales in San Diego", "how many new listings in San Diego"]) {
+      assert.ok(parseMetrics(q).includes("inventory"), q);
+    }
+    const text = renderSnapshot(snapshotOf(fakeStats("San Diego", { ...SAN_DIEGO_SIGNALS, activeListings: 25 }), ["inventory"]));
+    assert.match(text, /Unavailable: I can't measure supply \(active inventory, months of supply, pending sales, or new listings\), because the listing feed here is a sample of 100 active listings statewide, listed Jun 15, 2025 to Oct 2, 2025, so it can't be set against these sales\./);
+    assert.ok(!/right now/.test(text), "never 'active listings right now'");
+    const record = cityFactsFrom(fakeStats("San Diego", { ...SAN_DIEGO_SIGNALS, activeListings: 37 }), null);
+    assert.equal("inventory" in record.metrics, false, "no listing count in the facts the narrator may quote");
+    assert.ok(!factNumbers({ ...snapshotOf(fakeStats("San Diego", { ...SAN_DIEGO_SIGNALS, activeListings: 37 })) }).includes(37));
+    const why = provenanceFromFacts(snapshotOf(fakeStats("San Diego", SAN_DIEGO_SIGNALS))).join("\n");
+    assert.match(why, /Market reading: four closed-sale signals/);
+    assert.match(why, /Unavailable: I can't measure supply/);
+  });
+
+  test("IDX-MKT-033 comparisons quote median days on market and a reading per city", () => {
+    const facts: MarketFacts = {
+      kind: "comparison", requestedMetrics: ["dom"], depth: "quick",
+      window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false },
+      segmentLabel: null, cities: [cityFactsFrom(fakeStats("Pasadena"), null), cityFactsFrom(fakeStats("San Diego", SAN_DIEGO_SIGNALS), null)], flags: [],
+    };
+    const text = renderComparison(facts);
+    assert.match(text, /Days on market \(median\): Pasadena 12 days \| San Diego 14 days/);
+    assert.match(text, /My read, from sale-to-list, median days to contract, share over asking, and share with a price cut: Pasadena reads as a seller's market; San Diego reads as leaning toward sellers\./);
+  });
+
+  test("IDX-MKT-034 the new queries bind every value; comparables use distance, nearest first, at most 50 rows", () => {
+    const agg = buildMarketAggregateQuery({ cities: ["San Diego"] }, WINDOW);
+    assert.match(agg.sql, /OriginalListPrice > ListPrice/);
+    assert.match(agg.sql, /DaysOnMarket <= 14/);
+    const q = buildPriceQuantilesQuery({ cities: ["San Diego"] }, WINDOW);
+    assert.match(q.sql, /AS dom_p50/);
+    assert.equal(placeholderCount(q.sql), q.params.length);
+    const subject: CompSubject = { city: "Irvine", type: "SingleFamilyResidence", beds: 5, baths: 3, sqft: 2769, yearBuilt: 1976, latitude: 33.68, longitude: -117.82 };
+    const near = buildQualifiedCompsQuery(subject, WINDOW, 1, 999);
+    assert.equal(placeholderCount(near.sql), near.params.length);
+    assert.match(near.sql, /HAVING distance_miles <= \?/);
+    assert.match(near.sql, /ORDER BY distance_miles ASC, CloseDate DESC/);
+    assert.match(near.sql, /BedroomsTotal BETWEEN \? AND \?/);
+    assert.match(near.sql, /YearBuilt BETWEEN \? AND \?/);
+    assert.ok(!near.sql.includes("Irvine") && !near.sql.includes("33.68"), "values are parameters, never SQL text");
+    assert.equal(near.params.at(-1), 50);
+    const half = buildQualifiedCompsQuery({ ...subject, baths: 2.5 }, WINDOW, 1);
+    const bathsAt = half.sql.split("?").findIndex((part) => /BathroomsTotalInteger BETWEEN $/.test(part.trimEnd() + " "));
+    assert.ok(bathsAt >= 0);
+    assert.deepEqual([half.params[bathsAt], half.params[bathsAt + 1]], [1.5, 3.5], "baths within one of 2.5, not 1 to 4");
+    const city = buildQualifiedCompsQuery({ ...subject, latitude: null, longitude: null }, WINDOW, 1);
+    assert.match(city.sql, /City = \?/);
+    assert.ok(!/HAVING/.test(city.sql));
+    assert.equal(placeholderCount(city.sql), city.params.length);
+  });
+
+  test("IDX-MKT-035 comparables widen 1 mile, 2 miles, then the city; each says how it differs; fewer than 3 is 'not enough'", async () => {
+    const subject: CompSubject = { city: "Irvine", type: "SingleFamilyResidence", beds: 5, baths: 3, sqft: 2769, yearBuilt: 1976, latitude: 33.68, longitude: -117.82 };
+    const sale = (n: number, extra: Partial<SoldComp> = {}): SoldComp => ({ listingKey: n, address: `${n} Comp`, city: "Irvine", closeDate: "2026-06-30", closePrice: 3_000_000, listPrice: 3_000_000, livingArea: 2_769, beds: 5, baths: 3, daysOnMarket: 9, pricePerSqft: 1_083, distanceMiles: 0.5, yearBuilt: 1976, ...extra });
+    const radii: Array<number | null> = [];
+    const widened = await findComparables(subject, WINDOW, async (_s, _w, r) => { radii.push(r); return r === 1 ? [sale(1)] : r === 2 ? [sale(1), sale(2), sale(3)] : []; });
+    assert.deepEqual(radii, [1, 2]);
+    assert.equal(widened.radiusMiles, 2);
+    assert.ok(widened.enough);
+    assert.match(widened.criteria, /within 2 miles$/);
+    const thin = await findComparables(subject, WINDOW, async (_s, _w, r) => (r === 1 ? [sale(1), sale(2)] : r === 2 ? [sale(1)] : []));
+    assert.equal(thin.comps.length, 2, "the largest set found is kept");
+    assert.equal(thin.enough, false);
+    assert.equal(MIN_QUALIFIED_COMPS, 3);
+    const noMap = await findComparables({ ...subject, latitude: null, longitude: null }, WINDOW, async (_s, _w, r) => (r == null ? [sale(1), sale(2), sale(3)] : []));
+    assert.equal(noMap.radiusMiles, null);
+    assert.match(noMap.criteria, /in Irvine, since the listing has no map location$/);
+    assert.equal(compDifference(subject, sale(4, { distanceMiles: 0.9, beds: 4, livingArea: 2_832, yearBuilt: 1971 })), "0.9 mi away; 1 fewer bed, 60 sq ft larger, built 1971, 5 years older");
+    assert.equal(compDifference(subject, sale(5, { distanceMiles: 0.04 })), "under 0.1 mi away; similar size and layout");
+    assert.deepEqual(impliedRange(subject, [sale(1, { pricePerSqft: 1_042 }), sale(2, { pricePerSqft: 1_317 }), sale(3)]), { low: 2_885_000, high: 3_647_000, ppsfLow: 1_042, ppsfHigh: 1_317 });
+    assert.equal(impliedRange(subject, [sale(1), sale(2)]), null, "no implied range from fewer than 3 sales");
+    assert.match(criteriaText(subject, 1), /^same property type, beds and baths within one, size within 20% of 2,769 sq ft, built within 20 years of 1976, within 1 mile$/);
+    const facts: MarketFacts = {
+      kind: "comps", requestedMetrics: [], depth: "quick", window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false }, segmentLabel: null,
+      cities: [{ city: "Irvine", n: 2, first: null, last: null, monthsCovered: 0, metrics: {}, trend: null, months: [], verdict: null, flags: [] }],
+      comps: [sale(1), sale(2)], compSet: { label: "19 Rippling, Irvine", criteria: thin.criteria, differences: ["0.5 mi away; similar size and layout", "0.5 mi away; similar size and layout"], enough: false }, flags: [],
+    };
+    assert.match(renderComps(facts), /^\*Sales most like 19 Rippling, Irvine\*\nMatched on: .*Only 2, too few to judge an asking price\.\n#1 2026-06-30: 1 Comp sold for \$3,000,000 .*\(0\.5 mi away; similar size and layout\)/);
+  });
+});
+
 describe("live MySQL market v2 (skipped when the database is unreachable)", async () => {
   let available = false;
   before(async () => {
@@ -453,5 +600,17 @@ describe("live MySQL market v2 (skipped when the database is unreachable)", asyn
     assert.ok((stats.quantiles.p50 ?? 0) > 0);
     const segment = await getMarketStats("San Diego", windowEndingAt(through, 12), { beds: 3, type: "Condominium" });
     assert.ok(segment.soldCount > 0 && segment.soldCount < stats.soldCount * 10);
+  });
+
+  test("IDX-MKT-036 the live signals and listing sample come back for San Diego", async (t) => {
+    if (!available) return t.skip("MySQL unavailable");
+    const through = await getSoldDataThrough();
+    const stats = await getMarketStats("San Diego", windowEndingAt(through, 12));
+    assert.ok((stats.medianDaysOnMarket ?? 0) > 0 && (stats.medianDaysOnMarket ?? 0) <= (stats.avgDaysOnMarket ?? 0), "the median sits below the skewed average");
+    assert.ok((stats.priceCutPct ?? -1) >= 0 && (stats.priceCutPct ?? 101) <= 100);
+    assert.ok((stats.quickSalePct ?? -1) >= 0);
+    assert.ok((stats.listingSample?.count ?? 0) > 0);
+    assert.match(stats.listingSample?.firstListed ?? "", /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(marketSignals(stats).length === 4);
   });
 });

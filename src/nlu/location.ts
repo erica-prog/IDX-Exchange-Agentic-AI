@@ -91,7 +91,8 @@ export function suggestCitiesFromMessage(message: string, knownCities: readonly 
 export function suggestCities(input: string, knownCities: readonly string[], limit = 3): string[] {
   const needle = input.replace(/\s+/g, " ").trim().toLowerCase();
   if (needle.length < 3) return [];
-  const maxDistance = needle.length <= 5 ? 1 : 2;
+  // Longer names tolerate one more slip ("Pasenda" is three edits from "Pasadena"); this only ever suggests.
+  const maxDistance = needle.length <= 5 ? 1 : needle.length <= 6 ? 2 : 3;
   return knownCities
     .map((city) => ({ city, distance: editDistance(needle, city.toLowerCase()) }))
     .filter(({ distance }) => distance <= maxDistance)

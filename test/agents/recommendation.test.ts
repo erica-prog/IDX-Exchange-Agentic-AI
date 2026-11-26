@@ -85,6 +85,7 @@ function harness(): Harness {
       trend: async () => null,
       ranking: async () => [],
       comps: async (_c: string, _w: unknown, o: { limit: number }) => Array.from({ length: Math.min(o.limit, 8) }, (_, i) => comp(i + 1)),
+      qualifiedComps: async (_s: unknown, _w: unknown, radius: number | null, limit = 5) => Array.from({ length: Math.min(limit, 5) }, (_, i) => ({ ...comp(i + 1), distanceMiles: radius == null ? null : 0.2 * (i + 1) })),
       knownCities: async () => KNOWN_CITIES,
     },
   });
@@ -95,7 +96,8 @@ beforeEach(() => useSessionStore(new MemorySessionStore()));
 
 describe("agent registry", () => {
   test("IDX-REC-010 the registry names the agents and routes each intent to one agent", () => {
-    assert.deepEqual(Object.keys(AGENT_REGISTRY), ["propertySearchAgent", "marketStatsAgent", "recommendationAgent", "semanticSearchAgent", "ragAgent"]);
+    assert.deepEqual(Object.keys(AGENT_REGISTRY), ["propertySearchAgent", "marketStatsAgent", "recommendationAgent", "semanticSearchAgent", "emailDraftAgent", "ragAgent"]);
+    assert.equal(agentFor("email")?.name, "emailDraftAgent");
     assert.equal(agentFor("knowledge")?.name, "ragAgent");
     assert.equal(agentFor("search")?.name, "propertySearchAgent");
     assert.equal(agentFor("market")?.name, "marketStatsAgent");
@@ -130,7 +132,7 @@ describe("recommendationAgent in conversation", () => {
     assert.match(turn.reply, /Comps: 12 similar sales suggest about \$415,000 \(estimate\); asking \$440,000 is in line with comps \(-1\.2%\)/);
     assert.match(turn.reply, /Comps: only 2 comparable sales in the last 6 months, so no price check/);
     assert.match(turn.reply, /well above comps \(\+22\.4%\)/);
-    assert.match(turn.reply, /The closest match is in San Jacinto; say "same city only" to stay in Hemet/);
+    assert.match(turn.reply, /in Hemet; the rest are the closest matches in other cities; say "same city only" to stay in Hemet/);
     assert.match(turn.reply, /Source: MLS listing feed, asking prices; listings were active as of/);
     assert.equal(turn.session.discourse.focus?.mode, "recommend");
     assert.deepEqual(h.requests[0]?.filters, { maxPrice: 500_000 });

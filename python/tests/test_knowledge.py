@@ -140,7 +140,7 @@ SCHEMA_FIXTURE = """# Data schema notes
 | Column | Meaning | Used by |
 | --- | --- | --- |
 | `L_Keyword2` | **bedrooms** (confusing name) | beds filter |
-| `AssociationFee` | monthly HOA; missing counts as $0 | HOA cap |
+| `AssociationFee` | monthly HOA fee; a missing fee is unknown, not $0 | HOA cap |
 
 ## california_sold (closed sales)
 
@@ -249,7 +249,9 @@ class SchemaMethodMetricTest(unittest.TestCase):
         self.assertGreaterEqual(len(method), 10)
         by_term = {c.term: c for c in method}
         self.assertIn("Market verdict", by_term)
-        self.assertIn("101%", by_term["Market verdict"].text)  # verdictFor in facts.ts
+        # SIGNAL_BANDS and verdictFor in facts.ts (D59)
+        for band in ("100.5%", "98.5%", "14 or fewer", "40 or more", "45% or more", "35% or more", "fewer than three signals"):
+            self.assertIn(band, by_term["Market verdict"].text)
         self.assertIn("seller's market", by_term["Market verdict"].aliases)
         self.assertNotIn("Aliases:", by_term["Market verdict"].text)
         self.assertIn("DOM", by_term["Days on market, as this assistant counts it"].aliases)
