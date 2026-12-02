@@ -251,7 +251,7 @@ import {
   windowEndingAt,
   type MarketStats,
 } from "../../src/data/sold.js";
-import { provenanceFromFacts, renderBrief, renderComparison, renderComps, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
+import { marketFollowUp, provenanceFromFacts, renderBrief, renderComparison, renderComps, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
 
 const WINDOW = windowEndingAt("2026-08-14", 12);
 
@@ -377,6 +377,20 @@ describe("facts and renderers", () => {
     assert.match(text, /^\*Glendale vs Pasadena\*/);
     assert.match(text, /Price per square foot: Glendale \$745\/sq ft \| Pasadena \$831\/sq ft \(Glendale lower by 10%\)/);
     assert.match(text, /Days on market \(median\): Glendale 9 days \| Pasadena 12 days/);
+  });
+
+  test("IDX-MKT-038 D139: market renderers carry no typed hint; marketFollowUp gives the closing line and its buttons by kind", () => {
+    const base = { requestedMetrics: [], window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false }, segmentLabel: null, flags: [] };
+    const pasadena = cityFactsFrom(fakeStats("Pasadena"), null);
+    const brief: MarketFacts = { ...base, kind: "snapshot", depth: "brief", cities: [pasadena] };
+    assert.doesNotMatch(renderBrief(brief), /Say "/);
+    assert.match(renderBrief(brief), /data through Aug 14, 2026\.$/, "the source sentence stays");
+    assert.deepEqual(marketFollowUp(brief), { text: 'Say "why?" for the numbers or "full analysis" for everything.', actions: [{ label: "Full analysis", message: "full analysis" }] });
+    const comparison: MarketFacts = { ...base, kind: "comparison", depth: "quick", cities: [cityFactsFrom(fakeStats("Glendale"), null), pasadena] };
+    assert.doesNotMatch(renderComparison(comparison), /Say "/);
+    assert.deepEqual(marketFollowUp(comparison), { text: 'Say "why?" for how these are computed, or name a third city.', actions: [] });
+    assert.equal(marketFollowUp({ ...base, kind: "snapshot", depth: "analysis", cities: [pasadena] }), undefined, "the full snapshot has no hint");
+    assert.equal(marketFollowUp({ ...base, kind: "comps", depth: "quick", cities: [pasadena], comps: [] }), undefined, "no sales, nothing to open");
   });
 
   test("IDX-MKT-014 rankings list cities with the metric and sample size", () => {

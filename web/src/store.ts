@@ -51,6 +51,8 @@ function message(v: unknown): v is ChatMessage {
     (v.activity === undefined || strings(v.activity)) &&
     (v.sourceLines === undefined || strings(v.sourceLines)) &&
     (v.live === undefined || typeof v.live === "boolean") &&
+    (v.actions === undefined ||
+      (Array.isArray(v.actions) && v.actions.every((a) => object(a) && typeof a.label === "string" && typeof a.message === "string"))) &&
     (v.after === undefined || typeof v.after === "string") &&
     (v.description === undefined || (object(v.description) && typeof v.description.preview === "string" && typeof v.description.full === "string")) &&
     (v.photo === undefined ||

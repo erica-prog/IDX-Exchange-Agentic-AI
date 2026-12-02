@@ -24,6 +24,7 @@ import {
 import type { Intent, Interpretation } from "../nlu/interpretation.js";
 import { hasFilters } from "../nlu/interpretation.js";
 import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, type TurnRecord } from "../observability/turn-log.js";
+import type { FollowUp } from "../presentation/follow-up.js";
 import { closedAfterListing, domSentence, formatDateLabel, formatListingDetails, listingDescription, listingDays, formatSoldComp, formatSoldHomeDetails, percentOfList, relistedNote } from "../presentation/property-cards.js";
 import { CLOSING_THANKS, setAsideEmailStep } from "../agents/email/agent.js";
 import { ragAgent } from "../agents/knowledge/agent.js";
@@ -98,6 +99,9 @@ export interface TurnResult {
   /** Ordered photo URLs of the home opened in this reply; never diagnostic text. */
   listingPhotos?: { title: string; urls: string[] };
   listingDescription?: { preview: string; full: string };
+  /** The closing invitation (D139). `reply` already ends with its text for WhatsApp; the web chat drops that
+   * paragraph and shows the actions as buttons. */
+  followUp?: FollowUp;
   /** Where this reply's figures and listings came from, as the agent wrote it. */
   provenance: string[];
   interpretation: Interpretation;
@@ -187,6 +191,9 @@ interface TurnIdentity {
   /** WhatsApp or web chat, from the raw ID; never logged (D69). */
   channel: Channel;
 }
+
+/** D140 (answer first, ADR-0005): a first message that asks something gets the answer without the introduction. */
+const ANSWERS_DIRECTLY = new Set<Intent>(["search", "sold_search", "describe", "hybrid", "market", "comps", "price_check", "knowledge", "negotiate", "recommend", "mixed"]);
 
 export const WELCOME =
   "Hi! I'm AI IDXExchange, your real estate assistant. I can help you find homes, explore recent sales, and understand local market data. Ask naturally, for example \"Find three-bedroom homes in Irvine under $1.2 million\" or \"How's the market in San Diego?\" Type help anytime for examples.";
@@ -975,6 +982,8 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
             provenance: [...definition.provenance, ...market.provenance],
             pendingQuestion: market.pendingQuestion ?? null,
             facts: market.facts,
+            // One closing line (AC-C7): the figure's, since "tell me more" does not follow a mixed answer.
+            ...(market.followUp ? { followUp: market.followUp } : {}),
           },
           agent: "mixed",
         };
@@ -994,6 +1003,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
           provenance: [...listings.provenance, ...market.provenance],
           pendingQuestion: listings.pendingQuestion,
           sessionChanges: { ...market.sessionChanges, ...listings.sessionChanges },
+          ...(market.followUp ? { followUp: market.followUp } : {}),
         },
         agent: "mixed",
       };
@@ -1190,7 +1200,8 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const { reply, agent } = outcome;
   const hint = ["smalltalk", "help", "unknown", "continue"].includes(interp.intent) && !interp.confirmation ? priorHint(session) : null;
   // A new conversation gets one short introduction, on its first reply only.
-  const welcome = session.conversationStep === 0 && !session.discourse.prior.length && !["help", "smalltalk"].includes(interp.intent) ? WELCOME : null;
+  // Help and smalltalk include it already; a direct question is answered without it (D140).
+  const welcome = session.conversationStep === 0 && !session.discourse.prior.length && !["help", "smalltalk"].includes(interp.intent) && !ANSWERS_DIRECTLY.has(interp.intent) ? WELCOME : null;
   const previousFocus = session.discourse.focus;
   const changesFocus = reply.focus != null && JSON.stringify(reply.focus) !== JSON.stringify(previousFocus);
   const discourseFromReply = (reply.sessionChanges?.discourse as UserSession["discourse"] | undefined) ?? session.discourse;
@@ -1281,9 +1292,12 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     ...(interp.intent === "email" || emailAfter ? { email: { action: interp.email?.action ?? null, kind: emailAfter?.kind ?? null, stage: emailAfter?.stage ?? null, ...(aside ? { setAside: true } : {}) } } : {}),
   };
   logTurn(trace);
-  const text = [narrated.text, aside, hint].filter(Boolean).join("\n\n");
+  // The follow-up closes the answer itself, after any narration, so a rewrite can never drop or reword it.
+  const followUp = ok ? reply.followUp : undefined;
+  const text = [narrated.text, followUp?.text, aside, hint].filter(Boolean).join("\n\n");
   return {
     reply: text,
+    ...(followUp ? { followUp } : {}),
     ...(welcome ? { welcome } : {}),
     ...(offer ? { audioOffer: AUDIO_OFFER } : {}),
     ...(speak ? { spoken: script } : {}),

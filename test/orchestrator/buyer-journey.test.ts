@@ -364,7 +364,8 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.ok(!JSON.stringify(offer!.trace.tools).includes("33.68"), "coordinates stay out of the turn log");
     assert.match(yes!.reply, /^\*Sales most like 19 Rippling, Irvine\*\nMatched on: .*within 2 miles\. Sale prices, nearest first\.\n#1 2026-05-11: 1 Comp Lane sold for \$2,950,000 .*\(1\.3 mi away; similar size and layout\)/);
     assert.match(yes!.reply, /#4 .*\(1\.6 mi away; 1 fewer bed, 250 sq ft larger\)/);
-    assert.match(yes!.reply, /Source: MLS closed sales, data through Aug 14, 2026\. Say "#2" for a sale's details; the numbers now point to these sales/);
+    assert.match(yes!.reply, /Source: MLS closed sales, data through Aug 14, 2026\. The numbers now point to these sales/);
+    assert.match(yes!.reply, /\n\nSay "#2" for a sale's details\.$/, "D139: the hint is the reply's one closing line");
     // "more" does not page on with sales that don't match.
     const [more] = await talk(["more"], h);
     assert.equal(more!.reply, 'Those are all the sales that match 19 Rippling, Irvine by the rules shown. Say "what sold recently in Irvine" for other sales there.');

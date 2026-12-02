@@ -1,12 +1,12 @@
 /* The guide pages: Primer overview, lessons, User prompt guide, the Guides menu, and the shared footer
  * (Figma "Web - improvements"). Colours and sizes follow the design; type uses the site's DM Sans. */
 .site-page {
-  --guide-ink: #292b2a;
-  --guide-muted: #6d716d;
-  --guide-line: #e4e6e2;
-  --guide-soft: #f6f6f5;
-  --guide-green-bg: #eef2ea;
-  --guide-green: #475943;
+  --guide-ink: var(--ink);
+  --guide-muted: var(--ink-2);
+  --guide-line: var(--border-subtle);
+  --guide-soft: var(--canvas-2);
+  --guide-green-bg: var(--accent-tint);
+  --guide-green: var(--accent-text);
   color: var(--guide-ink);
 }
 .site-page main {
@@ -32,18 +32,18 @@
   border: 0;
   background: none;
   font-size: 14px;
-  color: #656565;
+  color: var(--ink-2);
   cursor: pointer;
   position: relative;
 }
 .guides-trigger:hover,
 .guides-trigger[aria-expanded="true"] {
-  color: #111;
+  color: var(--ink);
   /* Like the links beside it: the text darkens, with no box behind it (D103). */
   background: none;
 }
 .guides-trigger.is-current {
-  color: var(--guide-ink, #292b2a);
+  color: var(--guide-ink, var(--ink));
   font-weight: 500;
 }
 .guides-trigger.is-current::after {
@@ -53,7 +53,7 @@
   right: 0;
   bottom: -36px;
   height: 2px;
-  background: #292b2a;
+  background: var(--brand);
 }
 .guides-panel {
   position: absolute;
@@ -62,9 +62,9 @@
   z-index: 30;
   width: 306px;
   padding: 3px 0;
-  border: 1px solid #e4e6e2;
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background: #fff;
+  background: var(--canvas);
   box-shadow: 0 12px 28px rgb(0 0 0 / 0.06);
 }
 .guides-panel a {
@@ -74,16 +74,16 @@
   margin: 0 8px;
   padding: 8px 11px 10px;
   border-radius: 6px;
-  color: #292b2a;
+  color: var(--ink);
 }
 .guides-panel a + a {
-  border-top: 1px solid #e4e6e2;
+  border-top: 1px solid var(--border-subtle);
   border-radius: 0 0 6px 6px;
   padding-top: 15px;
   margin-top: 4px;
 }
 .guides-panel a:hover {
-  background: #f6f6f5;
+  background: var(--canvas-3);
 }
 .guides-panel strong {
   font-size: 14px;
@@ -91,15 +91,15 @@
   line-height: 20px;
 }
 .guides-panel span {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 20px;
-  color: #6d716d;
+  color: var(--ink-2);
 }
 .mobile-nav-group {
   padding: 12px 0 2px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.2px;
-  color: #8b8b8b;
+  color: var(--ink-3);
   text-transform: uppercase;
 }
 .landing-mobile-nav a.mobile-nav-sub {
@@ -109,7 +109,7 @@
 /* Shared parts */
 .guide-eyebrow {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 17px;
   letter-spacing: 0.4px;
@@ -135,13 +135,13 @@
 }
 .guide-button-dark {
   background: var(--guide-ink);
-  color: #fff !important;
+  color: var(--canvas) !important;
 }
 .guide-button-dark:hover {
-  background: #414141;
+  background: var(--brand);
 }
 .guide-button-light {
-  background: #fff;
+  background: var(--canvas);
   border-color: var(--guide-line);
   color: var(--guide-ink);
 }
@@ -153,7 +153,7 @@
 }
 .guide-source {
   margin: 34px 0 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--guide-muted);
 }
 .site-page a:focus-visible,
@@ -272,7 +272,7 @@
   padding: 17px 15px 20px;
   border: 1px solid var(--guide-line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--canvas);
   display: flex;
   flex-direction: column;
 }
@@ -402,7 +402,7 @@
 }
 .lesson-nav-title,
 .lesson-nav-group > span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   letter-spacing: 0.3px;
@@ -509,13 +509,13 @@
   border-bottom: 1px solid var(--guide-line);
 }
 .lesson-meta span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.3px;
   color: var(--guide-muted);
 }
 .lesson-meta small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--guide-muted);
 }
 .lesson-article section {
@@ -556,7 +556,7 @@
   gap: 11px;
 }
 .lesson-flow-step small {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-muted);
@@ -581,7 +581,7 @@
 .lesson-note > span,
 .lesson-example > span {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   letter-spacing: 0.3px;
@@ -592,8 +592,8 @@
   line-height: 22px;
 }
 .lesson-assistant {
-  background: #fff;
-  border: 1px solid #d6dbd1;
+  background: var(--canvas);
+  border: 1px solid var(--border-subtle);
 }
 .lesson-table {
   margin: 28px 0 0;
@@ -614,7 +614,7 @@
   padding: 14px 16px;
   background: var(--guide-soft);
   text-align: left;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.3px;
   color: var(--guide-muted);
@@ -639,7 +639,7 @@
 }
 .lesson-table figcaption {
   margin-top: 15px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   color: var(--guide-muted);
 }
@@ -705,7 +705,7 @@
 .lesson-field small {
   display: block;
   margin-top: 16px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 17px;
   color: var(--guide-muted);
@@ -721,7 +721,7 @@
 }
 .lesson-next small {
   grid-column: 1;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-muted);
@@ -751,7 +751,7 @@
   width: 160px;
 }
 .lesson-toc > span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-muted);
@@ -794,7 +794,7 @@
   gap: 16px;
 }
 .guide-nav-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-muted);
@@ -892,7 +892,7 @@
   border: 0;
   border-radius: 4px;
   background: none;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 17px;
   color: var(--guide-green);
@@ -963,7 +963,7 @@
   background: var(--guide-soft);
 }
 .guide-panel > span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-green);
@@ -1028,7 +1028,7 @@
   background: var(--guide-soft);
 }
 .guide-example > span {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 15px;
   color: var(--guide-muted);
@@ -1104,7 +1104,7 @@
   text-decoration: underline;
 }
 .guide-continue small {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
   color: var(--guide-muted);
 }
@@ -1130,7 +1130,7 @@
 /* The site footer, shared by the landing page and every guide page (D105-D107). Its shell matches the header's
    width and padding at every breakpoint, so the two logos line up. */
 .site-footer {
-  border-top: 1px solid #e7e7e7;
+  border-top: 1px solid var(--border-subtle);
 }
 .site-footer-shell {
   max-width: 1360px;
@@ -1155,20 +1155,20 @@
   height: 29px;
 }
 .site-footer .landing-brand small {
-  font-size: 7px;
+  font-size: 12px;
 }
 .site-footer-text p {
   margin: 0;
   font-size: 12px;
   line-height: 19px;
-  color: #6d716d;
+  color: var(--ink-2);
 }
 .site-footer-text small {
   display: block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 17px;
-  color: #8a8d8a;
+  color: var(--ink-3);
 }
 .site-footer-links {
   display: flex;
@@ -1179,12 +1179,12 @@
 }
 .site-footer-links a,
 .site-footer-legal a {
-  color: #6d716d;
+  color: var(--ink-2);
 }
 .site-footer-links a:hover,
 .site-footer-legal a:hover,
 .site-footer-links .site-footer-chat {
-  color: #292b2a;
+  color: var(--ink);
 }
 .site-footer-chat {
   font-weight: 500;
@@ -1195,10 +1195,10 @@
   gap: 16px;
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid #f0f0ef;
-  font-size: 11px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 12px;
   line-height: 17px;
-  color: #8a8d8a;
+  color: var(--ink-3);
 }
 
 /* Narrower screens */
@@ -1417,4 +1417,28 @@
     font-size: 14px;
     line-height: 21px;
   }
+}
+
+/* AC-W2 (plan chat-ux-refresh, D149): 44px hit areas for the site's navigation and controls. Links inside a
+   sentence keep their size (WCAG 2.5.8 exempts inline links); everything that stands alone as a control grows. */
+.landing-desktop-nav a,
+.landing-desktop-nav button,
+.landing-mobile-nav a,
+.site-footer-links a,
+.site-footer-legal a,
+.guide-nav a,
+.lesson-nav a,
+.lesson-toc a,
+.guide-continue a,
+.preview-topic-switcher button,
+.preview-new-chat,
+.preview-sidebar button {
+  min-height: var(--target);
+  display: inline-flex;
+  align-items: center;
+}
+.prompt-copy,
+.landing-mobile-toggle {
+  min-width: var(--target);
+  min-height: var(--target);
 }

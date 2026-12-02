@@ -3,8 +3,9 @@ import { test, expect, type Locator } from "@playwright/test";
 // The prompt guide's sidebar (D115-D118): one row style for the guide links and the sections, a grey hover or focus,
 // and a green row for the section being read.
 
-const SOFT = "rgb(246, 246, 245)"; // --guide-soft: hover and keyboard focus
-const GREEN = "rgb(238, 242, 234)"; // --guide-green-bg: the current page or section
+// Since the theme refresh (D149) the guide colours are the shared tokens: --canvas-2 and --accent-tint.
+const SOFT = "rgb(248, 250, 252)"; // --guide-soft: hover and keyboard focus
+const GREEN = "rgb(239, 246, 255)"; // --guide-green-bg (now the accent tint): the current page or section
 
 /** The left edge of a link's text, not of its box. */
 function textLeft(link: Locator) {

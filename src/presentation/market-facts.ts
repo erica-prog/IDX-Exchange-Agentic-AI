@@ -4,6 +4,7 @@ import { LOW_VOLUME_SALES, SIGNAL_BANDS, type CityFacts, type MarketFacts, type 
 import type { ListingSample } from "../data/sold.js";
 import { formatMetricValue, METRICS, type MetricId } from "../agents/market-analytics/metrics.js";
 import { monthLabel } from "../agents/market-analytics/trend.js";
+import { followUp, type FollowUp, type ReplyAction } from "./follow-up.js";
 import { formatSoldComp } from "./property-cards.js";
 import { dateRange, formatDate, money, trendSentence } from "./market-summary.js";
 
@@ -188,7 +189,7 @@ export function renderBrief(facts: MarketFacts): string {
       }
     }
   }
-  lines.push("", `${c.n.toLocaleString("en-US")} closed sales (sale prices)${dateRange(c.first, c.last)}, data through ${formatDate(facts.window.dataThrough, true)}. Say "why?" for the numbers or "full analysis" for everything.`);
+  lines.push("", `${c.n.toLocaleString("en-US")} closed sales (sale prices)${dateRange(c.first, c.last)}, data through ${formatDate(facts.window.dataThrough, true)}.`);
   return lines.join("\n");
 }
 
@@ -387,7 +388,6 @@ export function renderComparison(facts: MarketFacts): string {
   if (low.length) lines.push("", `Fewer than ${LOW_VOLUME_SALES} sales in ${low.join(" and ")}, so treat those numbers as rough.`);
   const note = dataNote(facts);
   if (note) lines.push("", note);
-  lines.push("", 'Say "why?" for how these are computed, or name a third city.');
   return lines.join("\n");
 }
 
@@ -428,7 +428,6 @@ export function renderPriceCheck(facts: MarketFacts): string {
     lines.push(read);
   }
   if (p.n < LOW_VOLUME_SALES) lines.push("", `Only ${p.n} comparable ${salesWord(p.n)}, so this is a rough check.`);
-  lines.push("", `Say "what sold recently in ${c.city}" to see the comparable sales.`);
   return lines.join("\n");
 }
 
@@ -444,13 +443,40 @@ export function renderComps(facts: MarketFacts, page = 1): string {
       `Matched on: ${set.criteria}. Sale prices, ${set.nearest === false ? "newest" : "nearest"} first.${set.enough ? "" : ` Only ${comps.length}, too few to judge an asking price.`}`,
       ...comps.map((comp, i) => `#${i + 1} ${formatSoldComp(comp)} (${set.differences[i] ?? ""})`),
       "",
-      `Source: MLS closed sales${set.dataThrough ? `, data through ${formatDate(set.dataThrough, true)}` : ""}. Say "#2" for a sale's details; the numbers now point to these sales, not the homes listed earlier.`,
+      `Source: MLS closed sales${set.dataThrough ? `, data through ${formatDate(set.dataThrough, true)}` : ""}. The numbers now point to these sales, not the homes listed earlier.`,
     ].join("\n");
   }
   if (!comps.length) return `I don't have recent closed sales${segment} for ${c.city}${facts.window.explicit ? ` in ${facts.window.label}` : ""}.`;
   const heading = page > 1 ? `*More sales in ${c.city}${segment}*` : `*Recent sales in ${c.city}${segment}*`;
   // Numbered so "#2" opens the sale (ADR-0007); the ids in the focus are `sold:<ListingKey>`.
-  return [heading, ...comps.map((c, i) => `#${i + 1} ${formatSoldComp(c)}`), "", 'Say "#2" for a sale\'s details, "more" for older sales, or "how\'s the market there" for the summary.'].join("\n");
+  return [heading, ...comps.map((c, i) => `#${i + 1} ${formatSoldComp(c)}`)].join("\n");
+}
+
+/**
+ * The invitation that closes a market reply (D139), apart from the rendered text: a line on WhatsApp, buttons
+ * on the web. "Why?" has no button because the web shows the same provenance in its source disclosure.
+ */
+export function marketFollowUp(facts: MarketFacts): FollowUp | undefined {
+  const c = facts.cities[0];
+  if (facts.kind === "comps") {
+    if (!facts.comps?.length) return undefined;
+    const open: ReplyAction = { label: "Open sale #1", message: "#1" };
+    if (facts.compSet) return followUp('Say "#2" for a sale\'s details.', [open]);
+    return followUp('Say "#2" for a sale\'s details, "more" for older sales, or "how\'s the market there" for the summary.', [
+      open,
+      { label: "Older sales", message: "more" },
+      { label: "Market summary", message: "how's the market there" },
+    ]);
+  }
+  if (facts.kind === "price_check") {
+    if (!c || !facts.priceCheck?.n) return undefined;
+    return followUp(`Say "what sold recently in ${c.city}" to see the comparable sales.`, [{ label: `Recent sales in ${c.city}`, message: `what sold recently in ${c.city}` }]);
+  }
+  if (facts.kind === "comparison") return followUp('Say "why?" for how these are computed, or name a third city.');
+  if (facts.kind === "snapshot" && facts.depth === "brief" && c && c.n > 0) {
+    return followUp('Say "why?" for the numbers or "full analysis" for everything.', [{ label: "Full analysis", message: "full analysis" }]);
+  }
+  return undefined;
 }
 
 export function renderMarketFacts(facts: MarketFacts): string {

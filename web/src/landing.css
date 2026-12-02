@@ -1,9 +1,9 @@
 .landing {
-  --landing-ink: #232323;
-  --landing-muted: #696969;
-  --landing-line: #e5e5e5;
+  --landing-ink: var(--ink);
+  --landing-muted: var(--ink-2);
+  --landing-line: var(--border-subtle);
   color: var(--landing-ink);
-  background: #fff;
+  background: var(--canvas);
   font-size: 16px;
   line-height: 1.6;
   overflow-x: clip;
@@ -14,7 +14,7 @@
 }
 .landing a:focus-visible,
 .landing button:focus-visible {
-  outline: 2px solid #555;
+  outline: 2px solid var(--focus);
   outline-offset: 5px;
 }
 .landing-skip {
@@ -22,18 +22,18 @@
   top: 8px;
   left: 8px;
   z-index: 100;
-  background: #fff;
+  background: var(--canvas);
   padding: 12px 18px;
   transform: translateY(-160%);
-  border: 1px solid #ddd;
+  border: 1px solid var(--border-subtle);
   border-radius: 5px;
 }
 .landing-skip:focus {
   transform: translateY(0);
 }
 .landing-header {
-  border-bottom: 1px solid #eee;
-  background: #fff;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--canvas);
 }
 .landing-nav-shell {
   max-width: 1360px;
@@ -55,13 +55,13 @@
 .landing-brand-mark {
   width: 52px;
   height: 40px;
-  color: #333333;
+  color: var(--ink);
   display: grid;
   place-items: center;
 }
 .landing-brand strong {
   display: block;
-  font-family: "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-display);
   font-size: 21px;
   font-weight: 300;
   line-height: 1;
@@ -70,11 +70,11 @@
 }
 .landing-brand small {
   display: block;
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 2px;
   line-height: 1;
   margin-top: 8px;
-  color: #727272;
+  color: var(--ink-3);
 }
 .landing-desktop-nav {
   display: flex;
@@ -84,10 +84,10 @@
 }
 .landing-desktop-nav a {
   font-size: 14px;
-  color: #656565;
+  color: var(--ink-2);
 }
 .landing-desktop-nav a:hover {
-  color: #111;
+  color: var(--ink);
 }
 .landing-button {
   display: inline-flex;
@@ -107,20 +107,20 @@
     border-color 0.15s;
 }
 .landing-button-dark {
-  background: #252525;
-  color: #fff;
+  background: var(--brand);
+  color: var(--canvas);
 }
 .landing-button-dark:hover {
-  background: #414141;
+  background: var(--brand);
 }
 .landing-button-light {
-  border-color: #dedede;
-  background: #fff;
-  color: #333;
+  border-color: var(--border-subtle);
+  background: var(--canvas);
+  color: var(--ink);
 }
 .landing-button-light:hover {
-  background: #f4f4f4;
-  border-color: #c5c5c5;
+  background: var(--canvas-3);
+  border-color: var(--border-control);
 }
 .landing-mobile-toggle,
 .landing-mobile-nav {
@@ -136,10 +136,10 @@
 }
 .landing-eyebrow {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 2px;
-  color: #777;
+  color: var(--ink-3);
   line-height: 1.6;
 }
 .hero-intro h1 {
@@ -150,12 +150,12 @@
   margin: 23px 0;
 }
 .hero-intro h1 span {
-  color: #858585;
+  color: var(--ink-3);
 }
 .hero-intro > p:not(.hero-note) {
   font-size: 17px;
   line-height: 1.8;
-  color: #686868;
+  color: var(--ink-2);
   margin: 0 auto;
   max-width: 650px;
 }
@@ -168,7 +168,7 @@
 }
 .hero-note {
   font-size: 12px;
-  color: #858585;
+  color: var(--ink-3);
   margin: 14px 0 0;
 }
 .hero-showcase {
@@ -176,8 +176,8 @@
   max-width: 1360px;
   margin: 52px auto 0;
   padding: 32px 235px 48px;
-  background: #f7f7f7;
-  border: 1px solid #f0f0f0;
+  background: var(--canvas-3);
+  border: 1px solid var(--border-subtle);
   border-radius: 3px;
   min-height: 570px;
 }
@@ -186,8 +186,8 @@
   z-index: 1;
   max-width: 760px;
   margin: auto;
-  border: 1px solid #dcdcdc;
-  background: #fff;
+  border: 1px solid var(--border-subtle);
+  background: var(--canvas);
   border-radius: 11px;
   overflow: hidden;
   box-shadow:
@@ -196,14 +196,14 @@
 }
 .window-toolbar {
   height: 42px;
-  border-bottom: 1px solid #e8e8e8;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   gap: 15px;
   padding: 0 16px;
-  background: #fdfdfd;
-  color: #6f6f6f;
-  font-size: 11px;
+  background: var(--canvas-2);
+  color: var(--ink-2);
+  font-size: 12px;
 }
 .window-dots {
   display: flex;
@@ -213,14 +213,14 @@
   display: block;
   height: 6px;
   width: 6px;
-  background: #d6d6d6;
+  background: var(--border-subtle);
   border-radius: 50%;
 }
 .window-label {
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 1px;
   margin-left: auto;
-  color: #8c8c8c;
+  color: var(--ink-3);
 }
 .preview-layout {
   display: grid;
@@ -231,15 +231,15 @@
   display: none;
 }
 .preview-sidebar {
-  background: #f8f8f8;
-  border-right: 1px solid #e9e9e9;
+  background: var(--canvas-3);
+  border-right: 1px solid var(--border-subtle);
   padding: 21px 11px;
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 .preview-mini-brand {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.4px;
   font-weight: 600;
   display: flex;
@@ -248,36 +248,36 @@
   margin-bottom: 18px;
 }
 .preview-new-chat {
-  border: 1px solid #e4e4e4;
+  border: 1px solid var(--border-subtle);
   border-radius: 4px;
   background: white;
-  font-size: 10px;
+  font-size: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 7px;
 }
 .preview-sidebar-label {
-  font-size: 8px;
+  font-size: 12px;
   letter-spacing: 1px;
-  color: #989898;
+  color: var(--ink-3);
   margin: 17px 5px 6px;
 }
 .preview-sidebar button {
-  font-size: 10px;
+  font-size: 12px;
   text-align: left;
   padding: 9px 7px;
   border-radius: 4px;
-  color: #777;
+  color: var(--ink-3);
 }
 .preview-sidebar button.current {
-  background: #eaeaea;
-  color: #333;
+  background: var(--border-subtle);
+  color: var(--ink);
 }
 .preview-sidebar > small {
   margin: auto 4px 0;
-  font-size: 8px;
-  color: #959595;
+  font-size: 12px;
+  color: var(--ink-3);
   padding-top: 20px;
 }
 .preview-conversation {
@@ -288,10 +288,10 @@
 }
 .preview-question {
   align-self: flex-end;
-  background: #f0f0f0;
+  background: var(--canvas-3);
   padding: 9px 11px;
   border-radius: 9px 9px 2px 9px;
-  font-size: 10px;
+  font-size: 12px;
   max-width: 95%;
   margin-bottom: 24px;
 }
@@ -299,17 +299,17 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 550;
 }
 .preview-assistant-name > span {
   display: grid;
   place-items: center;
-  background: #f0f0f0;
+  background: var(--canvas-3);
   width: 21px;
   height: 21px;
   border-radius: 4px;
-  color: #6e6e6e;
+  color: var(--ink-2);
 }
 .preview-conversation h3 {
   font-size: 16px;
@@ -319,13 +319,13 @@
   margin: 10px 0;
 }
 .preview-conversation > p {
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.9;
-  color: #737373;
+  color: var(--ink-3);
   margin: 0 0 12px;
 }
 .preview-homes {
-  border-top: 1px solid #ededed;
+  border-top: 1px solid var(--border-subtle);
   margin: 6px 0 10px;
 }
 .preview-homes > div {
@@ -333,51 +333,51 @@
   justify-content: space-between;
   gap: 9px;
   align-items: center;
-  border-bottom: 1px solid #ededed;
+  border-bottom: 1px solid var(--border-subtle);
   padding: 10px 0;
 }
 .preview-homes strong {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 550;
   display: block;
 }
 .preview-homes small {
   display: block;
-  font-size: 8px;
-  color: #8e8e8e;
+  font-size: 12px;
+  color: var(--ink-3);
   margin-top: 3px;
 }
 .preview-homes > div > span {
   text-align: right;
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
 }
 .preview-source {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #e9e9e9;
+  border: 1px solid var(--border-subtle);
   border-radius: 5px;
   padding: 9px;
-  font-size: 8px;
-  color: #777;
+  font-size: 12px;
+  color: var(--ink-3);
   margin-top: auto;
 }
 .preview-source svg {
   flex-shrink: 0;
 }
 .preview-caveat {
-  font-size: 8px;
-  color: #999;
+  font-size: 12px;
+  color: var(--ink-3);
   margin: 7px 0 14px;
 }
 .preview-composer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 10px;
-  color: #858585;
-  border: 1px solid #e3e3e3;
+  font-size: 12px;
+  color: var(--ink-3);
+  border: 1px solid var(--border-subtle);
   border-radius: 7px;
   padding: 10px 11px;
   gap: 6px;
@@ -385,7 +385,7 @@
 .preview-composer > span {
   width: 22px;
   height: 22px;
-  background: #f0f0f0;
+  background: var(--canvas-3);
   border-radius: 4px;
   display: grid;
   place-items: center;
@@ -414,7 +414,7 @@
   display: block;
   width: 100%;
   height: 1px;
-  background: #d2d2d2;
+  background: var(--border-subtle);
   margin-bottom: 14px;
 }
 .showcase-note h2 {
@@ -426,7 +426,7 @@
 }
 .showcase-note p {
   font-size: 13px;
-  color: #7a7a7a;
+  color: var(--ink-3);
   line-height: 1.7;
   margin: 0;
 }
@@ -438,10 +438,10 @@
   gap: 20px;
   padding: 0 20px;
   font-size: 12px;
-  color: #8a8a8a;
+  color: var(--ink-3);
 }
 .showcase-caption > span:first-child {
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 1.6px;
 }
 .landing-explainer {
@@ -463,25 +463,25 @@
 }
 .explainer-heading h2 span,
 .whatsapp-copy h2 span {
-  color: #858585;
+  color: var(--ink-3);
 }
 .explainer-heading p {
   font-size: 16px;
   line-height: 1.8;
-  color: #777;
+  color: var(--ink-3);
 }
 .explainer-items article {
   padding: 23px 0;
-  border-bottom: 1px solid #e5e5e5;
+  border-bottom: 1px solid var(--border-subtle);
 }
 .explainer-items article:first-child {
   padding-top: 0;
 }
 .explainer-kicker {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 1.5px;
-  color: #898989;
+  color: var(--ink-3);
 }
 .explainer-items h3 {
   font-size: 21px;
@@ -492,14 +492,14 @@
 }
 .explainer-items p {
   font-size: 15px;
-  color: #757575;
+  color: var(--ink-3);
   line-height: 1.8;
   margin: 0;
   max-width: 470px;
 }
 .landing-whatsapp {
-  background: #f5f5f5;
-  border-block: 1px solid #ebebeb;
+  background: var(--canvas-3);
+  border-block: 1px solid var(--border-subtle);
   display: grid;
   grid-template-columns: minmax(0, 540px) minmax(0, 440px);
   gap: 100px;
@@ -511,7 +511,7 @@
 .whatsapp-copy > p {
   font-size: 16px;
   line-height: 1.9;
-  color: #737373;
+  color: var(--ink-3);
   max-width: 460px;
 }
 .whatsapp-steps {
@@ -527,7 +527,7 @@
   align-items: flex-start;
 }
 .whatsapp-steps svg {
-  color: #707070;
+  color: var(--ink-2);
   margin-top: 4px;
   flex-shrink: 0;
 }
@@ -540,13 +540,13 @@
   display: block;
   font-size: 14px;
   line-height: 1.7;
-  color: #818181;
+  color: var(--ink-3);
   margin-top: 3px;
 }
 .whatsapp-link-note {
   display: block;
   font-size: 12px;
-  color: #8a8a8a;
+  color: var(--ink-3);
   margin-top: 12px;
 }
 .phone-scene {
@@ -558,8 +558,8 @@
 }
 .phone-outline {
   width: 300px;
-  background: #fff;
-  border: 6px solid #333;
+  background: var(--canvas);
+  border: 6px solid var(--brand);
   border-radius: 38px;
   box-shadow:
     0 28px 50px #0000000a,
@@ -574,9 +574,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 24px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
-  background: #fff;
+  background: var(--canvas);
 }
 .phone-camera {
   position: absolute;
@@ -585,13 +585,13 @@
   transform: translateX(-50%);
   width: 78px;
   height: 20px;
-  background: #282828;
+  background: var(--brand);
   border-radius: 20px;
 }
 .phone-battery {
   width: 17px;
   height: 8px;
-  border: 1px solid #656565;
+  border: 1px solid var(--brand);
   border-radius: 2px;
   position: relative;
 }
@@ -599,25 +599,25 @@
   content: "";
   position: absolute;
   inset: 1px;
-  background: #555;
+  background: var(--brand);
   border-radius: 1px;
 }
 .phone-chat-header {
   display: flex;
   align-items: center;
   gap: 9px;
-  background: #fafafa;
-  border-block: 1px solid #eee;
+  background: var(--canvas-2);
+  border-block: 1px solid var(--border-subtle);
   padding: 14px 15px;
 }
 .phone-agent-icon {
   width: 34px;
   height: 34px;
-  background: #eaeaea;
+  background: var(--border-subtle);
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #5b5b5b;
+  color: var(--ink-2);
 }
 .phone-chat-header strong {
   font-size: 13px;
@@ -625,34 +625,34 @@
   display: block;
 }
 .phone-chat-header small {
-  font-size: 10px;
-  color: #919191;
+  font-size: 12px;
+  color: var(--ink-3);
   display: block;
 }
 .phone-chat-header > svg {
   margin-left: auto;
-  color: #888;
+  color: var(--ink-3);
 }
 .phone-chat-body {
   display: flex;
   flex-direction: column;
   gap: 15px;
   padding: 21px 14px 27px;
-  background: #f0f0f0;
+  background: var(--canvas-3);
   min-height: 390px;
 }
 .phone-day {
   align-self: center;
-  background: #e7e7e7;
+  background: var(--border-subtle);
   border-radius: 4px;
   padding: 4px 8px;
-  color: #868686;
-  font-size: 7px;
+  color: var(--ink-3);
+  font-size: 12px;
   letter-spacing: 0.6px;
   margin-bottom: 3px;
 }
 .phone-bubble {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.65;
   border-radius: 9px;
   padding: 10px 12px;
@@ -661,14 +661,14 @@
 }
 .phone-bubble small {
   display: block;
-  font-size: 8px;
-  color: #969696;
+  font-size: 12px;
+  color: var(--ink-3);
   text-align: right;
   line-height: 1.2;
   margin-top: 4px;
 }
 .phone-bubble-sent {
-  background: #dfdfdf;
+  background: var(--border-subtle);
   align-self: flex-end;
   border-top-right-radius: 2px;
 }
@@ -681,28 +681,28 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #fafafa;
+  background: var(--canvas-2);
   padding: 11px;
-  color: #929292;
+  color: var(--ink-3);
 }
 .phone-composer > span {
-  background: #fff;
-  border: 1px solid #e6e6e6;
+  background: var(--canvas);
+  border: 1px solid var(--border-subtle);
   flex: 1;
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 12px;
   padding: 7px 12px;
 }
 .phone-home-bar {
   height: 4px;
   width: 90px;
   border-radius: 6px;
-  background: #333;
+  background: var(--brand);
   margin: 2px auto 9px;
 }
 .phone-caption {
   font-size: 12px;
-  color: #8a8a8a;
+  color: var(--ink-3);
   margin: 22px 0 0;
   text-align: center;
 }
@@ -719,7 +719,7 @@
 }
 .landing-closing > p {
   font-size: 12px;
-  color: #8b8b8b;
+  color: var(--ink-3);
   margin: 19px 0 0;
 }
 @media (min-width: 1600px) {
@@ -741,18 +741,18 @@
     display: flex;
     gap: 6px;
     padding: 9px 14px;
-    border-bottom: 1px solid #e9e9e9;
+    border-bottom: 1px solid var(--border-subtle);
   }
   .preview-topic-switcher button {
     flex: 1;
     padding: 9px 12px;
     border-radius: 4px;
-    color: #707070;
+    color: var(--ink-2);
     font-size: 12px;
   }
   .preview-topic-switcher button[aria-pressed="true"] {
-    background: #eeeeee;
-    color: #333333;
+    background: var(--canvas-3);
+    color: var(--ink);
   }
   .hero-showcase {
     padding: 30px 188px;
@@ -811,7 +811,7 @@
     height: 34px;
   }
   .landing-brand small {
-    font-size: 7px;
+    font-size: 12px;
     letter-spacing: 1.6px;
   }
   .landing-desktop-nav,
@@ -822,26 +822,26 @@
     display: grid;
     place-items: center;
     padding: 8px;
-    color: #505050;
+    color: var(--ink-2);
     border-radius: 5px;
   }
   .landing-mobile-nav {
     display: flex;
     flex-direction: column;
-    border-top: 1px solid #eee;
+    border-top: 1px solid var(--border-subtle);
     padding: 8px 22px 18px;
     gap: 0;
   }
   .landing-mobile-nav a {
     font-size: 15px;
     padding: 10px 0;
-    color: #555;
+    color: var(--ink-2);
   }
   .landing-hero {
     padding-top: 47px;
   }
   .landing-eyebrow {
-    font-size: 9px;
+    font-size: 12px;
     letter-spacing: 1.4px;
   }
   .hero-intro {
@@ -870,7 +870,7 @@
     min-height: 46px;
   }
   .hero-note {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.7;
     margin-top: 14px;
   }
@@ -896,37 +896,37 @@
     padding: 20px 17px 16px;
   }
   .preview-conversation > p {
-    font-size: 11px;
+    font-size: 12px;
   }
   .preview-conversation h3 {
     font-size: 17px;
   }
   .preview-question {
-    font-size: 10px;
+    font-size: 12px;
   }
   .preview-homes strong,
   .preview-homes > div > span {
-    font-size: 11px;
+    font-size: 12px;
   }
   .preview-homes small {
-    font-size: 9px;
+    font-size: 12px;
   }
   .preview-source {
-    font-size: 9px;
+    font-size: 12px;
   }
   .preview-caveat {
-    font-size: 9px;
+    font-size: 12px;
   }
   .preview-composer {
-    font-size: 11px;
+    font-size: 12px;
   }
   .window-toolbar {
-    font-size: 10px;
+    font-size: 12px;
     padding-inline: 12px;
     gap: 10px;
   }
   .window-label {
-    font-size: 7px;
+    font-size: 12px;
   }
   .showcase-note {
     position: static;
@@ -964,7 +964,7 @@
     line-height: 1.6;
   }
   .showcase-caption > span:first-child {
-    font-size: 8px;
+    font-size: 12px;
     letter-spacing: 1.2px;
   }
   .showcase-caption > span:last-child {
@@ -1016,7 +1016,7 @@
     font-size: 13px;
   }
   .whatsapp-link-note {
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
   }
   .phone-scene {
@@ -1035,7 +1035,7 @@
     line-height: 1.2;
   }
   .landing-closing > p {
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.8;
     max-width: 300px;
     margin: 17px auto 0;

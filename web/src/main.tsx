@@ -163,7 +163,9 @@ function App() {
     }
   }, [chats]);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth" });
+    // AC-W10: a script's smooth scroll ignores the CSS rule, so the preference is read here too.
+    const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    bottom.current?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
   }, [activeId, active?.messages.length, busy]);
   useEffect(() => {
     if (modal && !dialog.current?.open) {
@@ -693,6 +695,20 @@ function App() {
                             : "Sample data · not verified MLS records"}
                         </span>
                       </div>
+                      {m.actions?.length ? (
+                        <div className="reply-actions" role="group" aria-label="Follow-up actions">
+                          {m.actions.map((a) => (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              key={a.message}
+                              onClick={() => void send(a.message)}
+                            >
+                              {a.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
                       {m.suggestions && (
                         <div className="suggestions">
                           {m.suggestions.map((s) => (

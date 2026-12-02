@@ -5,7 +5,7 @@
 // scripted demo, which needs no server (the browser tests use it).
 
 import { demoClient } from "./demo.js";
-import type { ChatClient, ChatMessage, Home } from "./types.js";
+import type { ChatClient, ChatMessage, Home, ReplyAction } from "./types.js";
 
 interface ServerHome {
   id: string;
@@ -27,7 +27,20 @@ interface ServerReply {
   photo?: { url?: unknown; alt?: unknown; count?: unknown; urls?: unknown; title?: unknown };
   description?: { preview?: unknown; full?: unknown };
   sourceLines?: unknown;
+  actions?: unknown;
   error?: unknown;
+}
+
+const MAX_ACTIONS = 4;
+
+/** Only well-formed buttons with short text; anything else from the server is ignored. */
+function toActions(value: unknown): ReplyAction[] {
+  if (!Array.isArray(value)) return [];
+  return (value as Array<{ label?: unknown; message?: unknown } | null>)
+    .filter((a): a is ReplyAction => a !== null && typeof a === "object" && typeof a.label === "string" && typeof a.message === "string")
+    .map((a) => ({ label: a.label.trim().slice(0, 60), message: a.message.trim().slice(0, 200) }))
+    .filter((a) => a.label && a.message)
+    .slice(0, MAX_ACTIONS);
 }
 
 const UNREACHABLE =
@@ -73,6 +86,7 @@ export function createLiveClient(fetcher: typeof fetch = fetch): ChatClient {
       if (!response.ok || typeof body.text !== "string") {
         return { text: typeof body.error === "string" ? body.error : UNREACHABLE, live: true };
       }
+      const actions = toActions(body.actions);
       const sourceLines = Array.isArray(body.sourceLines) ? body.sourceLines.filter((l): l is string => typeof l === "string") : [];
       return {
         text: body.text,
@@ -87,6 +101,7 @@ export function createLiveClient(fetcher: typeof fetch = fetch): ChatClient {
               ...(typeof body.photo.title === "string" ? { title: body.photo.title } : {}) } }
           : {}),
         ...(sourceLines.length ? { sourceLines } : {}),
+        ...(actions.length ? { actions } : {}),
       };
     },
     async forget(conversationId) {

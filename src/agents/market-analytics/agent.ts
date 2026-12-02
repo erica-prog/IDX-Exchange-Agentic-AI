@@ -19,7 +19,7 @@ import { soldIdFor } from "../../data/sold-homes.js";
 import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, MarketQuestion } from "../../nlu/interpretation.js";
 import { suggestCitiesFromMessage } from "../../nlu/location.js";
-import { provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
+import { marketFollowUp, provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
 import { formatCityNotFound } from "../../presentation/market-summary.js";
 import type { AgentReply } from "../property-search/agent.js";
 import { closedRange, compDifference, findComparables, MIN_QUALIFIED_COMPS, type QualifiedCompsFn } from "./comparables.js";
@@ -211,6 +211,7 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
         : [`The ${comps.length} most recent closed sales for ${city}${facts.segmentLabel ? ` (${facts.segmentLabel})` : ""}, newest first, within ${window.start} to ${window.end}.`],
       pendingQuestion: null,
       facts,
+      ...withFollowUp(facts),
     };
   }
 
@@ -232,5 +233,11 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
     provenance: provenanceFromFacts(facts),
     pendingQuestion: null,
     facts,
+    ...withFollowUp(facts),
   };
+}
+
+function withFollowUp(facts: MarketFacts): Pick<AgentReply, "followUp"> {
+  const next = marketFollowUp(facts);
+  return next ? { followUp: next } : {};
 }

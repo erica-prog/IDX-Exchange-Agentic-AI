@@ -127,8 +127,8 @@ export async function narrateKnowledge(reply: string, facts: KnowledgeFacts, llm
     const city = summary.term.replace(/\s+summary$/i, "");
     notes.push(`That is a saved document, not a live read. Ask "how's the market in ${city}?" for the current numbers.`);
   }
-  if (facts.stale?.length) notes.push("(My reference index is older than its sources, so this may be out of date.)");
-  return { text: [answer, sources.join("\n"), ...notes, 'Say "why?" to see which reference passages I used.'].join("\n\n"), usage: usageRecord, outcome: "narrated" };
+  // The stale-index notice is in the provenance and the follow-up hint comes from the agent (D139, D143).
+  return { text: [answer, sources.join("\n"), ...notes].join("\n\n"), usage: usageRecord, outcome: "narrated" };
 }
 
 /** The narrator the orchestrator calls after a knowledge reply. */

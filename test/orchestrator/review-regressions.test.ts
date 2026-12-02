@@ -205,7 +205,8 @@ describe("review regressions: confirmations, recall, onboarding, numbering", () 
 
   test("IDX-REV-010 a new conversation gets the welcome once; 'How do I get started?' is help; help needs no market data", async () => {
     const h = harness();
-    const first = await orchestrate("u", "homes in Hemet under 500k", h);
+    // Since D140 a direct question is answered without the introduction (IDX-REV-041); a message that is not a question (here a reference with nothing shown) still gets it.
+    const first = await orchestrate("u", "#2", h);
     assert.equal(first.welcome, WELCOME);
     const second = await orchestrate("u", "more", h);
     assert.equal(second.welcome, undefined);
@@ -339,3 +340,14 @@ describe("sold-homes plan S0: the review of the Pasadena turn", () => {
   });
 });
 
+describe("chat UX refresh: answer first (D140, AC-C1)", () => {
+  test("IDX-REV-041 a first message that asks something is answered without the welcome; one that asks nothing still gets it", async () => {
+    for (const [user, message] of [["a", "homes in Hemet under 500k"], ["b", "how's the market in Irvine?"]] as const) {
+      const turn = await orchestrate(user, message, harness());
+      assert.equal(turn.welcome, undefined, message);
+      assert.ok(!turn.reply.includes("I'm AI IDXExchange"), message);
+    }
+    assert.equal((await orchestrate("c", "#2", harness())).welcome, WELCOME, "nothing was asked: the introduction helps");
+    assert.match((await orchestrate("d", "hi", harness())).reply, /I'm AI IDXExchange/, "a greeting is still answered with it");
+  });
+});

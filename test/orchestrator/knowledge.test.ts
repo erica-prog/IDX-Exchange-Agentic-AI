@@ -7,8 +7,9 @@ import type { KnowledgeFn, KnowledgeHit, KnowledgeResult } from "../../src/agent
 import { companionOf, formatKnowledgeReply, NOT_COVERED, parseKnowledgeJsonForTests } from "./knowledge-helpers.js";
 import type { MarketStats } from "../../src/data/sold.js";
 import { MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
-import { PRIMER_NOT_COVERED } from "../../src/agents/knowledge/agent.js";
+import { knowledgeProvenance, PRIMER_NOT_COVERED } from "../../src/agents/knowledge/agent.js";
 import { orchestrate, type OrchestratorDeps } from "../../src/orchestrator/orchestrate.js";
+import { toWebReply } from "../../src/channels/web/server.js";
 import { KNOWN_CITIES } from "./router.test.js";
 
 function hit(chunkId: string, source: string, term: string, text: string, extra: Partial<KnowledgeHit> = {}): KnowledgeHit {
@@ -210,12 +211,13 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(warm.reply, /^\*Days on market\*/m);
   });
 
-  test("IDX-KB-01B the retriever's JSON parses into hits, abstention, floors, and freshness; a stale index is said out loud", () => {
+  test("IDX-KB-01B the retriever's JSON parses into hits, abstention, floors, and freshness; a stale index is named in the provenance, not the answer (D143)", () => {
     const parsed = parseKnowledgeJsonForTests('{"query":"x","abstain":false,"reason":"exact match on \'DOM\'","best_cosine":0.49,"sources":["primer"],"floors":{"abs":0.27},"stale":["method: knowledge/method.md changed after the chunks were built"],"results":[{"chunk_id":"primer:8:row-dom","source":"primer","title":"Real Estate Data Analyst Primer","section":"section 8","term":"DOM","text":"DOM: Days on Market.","aliases":["days on market"],"meta":{},"score":0.4858,"lexical":1.0},{"text":"no id"}]}');
     assert.equal(parsed.hits.length, 1);
     assert.deepEqual([parsed.hits[0]?.chunkId, parsed.hits[0]?.aliases, parsed.bestCosine, parsed.stale.length], ["primer:8:row-dom", ["days on market"], 0.49, 1]);
     const { text, shown } = formatKnowledgeReply(parsed);
-    assert.match(text, /\(My reference index is older than its sources, so this may be out of date\.\)/);
+    assert.doesNotMatch(text, /older than its sources/);
+    assert.ok(knowledgeProvenance("x", parsed, shown).some((line) => /older than its sources/.test(line)), "still said under \"why?\" and in the web's source disclosure");
     assert.equal(shown.length, 1);
     assert.equal(companionOf([STL_METHOD, STL_METRIC, STL_PRIMER])?.chunkId, STL_PRIMER.chunkId, "a document passage is preferred next to this assistant's own rule");
     assert.equal(companionOf([TREND_METRIC, TREND_METHOD])?.chunkId, TREND_METHOD.chunkId, "else any other source the question named");
@@ -446,5 +448,27 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     await orchestrate("u", "enable the primer", h);
     const sure = await orchestrate("u", "sure", h);
     assert.equal(sure.session.prefs?.primer, "on");
+  });
+});
+
+describe("knowledge answers: follow-ups and freshness (chat UX refresh D139, D140, D143)", () => {
+  test("IDX-KB-057 a first definition has no welcome and one closing hint, which the web shows as a 'Tell me more' button; a stale index stays out of the answer", async () => {
+    const h = harness();
+    const first = await orchestrate("u", "What does days on market mean?", h);
+    assert.equal(first.welcome, undefined, "AC-C1");
+    assert.equal((first.reply.match(/Say "/g) ?? []).length, 1, "AC-C7: one hint line on WhatsApp");
+    assert.match(first.reply, /\n\nSay "tell me more" for the full passage, or "why\?" for where it came from\.$/);
+    assert.deepEqual(first.followUp?.actions, [{ label: "Tell me more", message: "tell me more" }]);
+    const web = toWebReply(first);
+    assert.doesNotMatch(web.text, /Say "/, "AC-C7: no typed hint on the web");
+    assert.deepEqual(web.actions, [{ label: "Tell me more", message: "tell me more" }]);
+    const more = await orchestrate("u", "tell me more", h);
+    assert.equal((more.reply.match(/Say "/g) ?? []).length, 1);
+    assert.equal(toWebReply(more).actions, undefined, "'why?' is the web's source disclosure, not a button");
+    assert.doesNotMatch(toWebReply(more).text, /Say "/);
+    const staleIndex: Harness = { ...harness(), knowledge: async () => ({ ...result([DOM, DOM_METHOD]), stale: ["method: knowledge/method.md changed after the chunks were built"] }) };
+    const old = await orchestrate("s", "What does DOM mean?", staleIndex);
+    assert.doesNotMatch(old.reply, /older than its sources/, "AC-C6");
+    assert.ok(old.provenance.some((line) => /older than its sources/.test(line)), "AC-C6: still in the provenance");
   });
 });

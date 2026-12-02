@@ -7,6 +7,7 @@ import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, KnowledgeAsk } from "../../nlu/interpretation.js";
 import { DEFAULT_SNAPSHOT_METRICS, METRICS, type MetricDef, type MetricId } from "../market-analytics/metrics.js";
 import type { AgentReply } from "../property-search/agent.js";
+import { followUp, type FollowUp } from "../../presentation/follow-up.js";
 import { runKnowledgeSearch, type KnowledgeFn, type KnowledgeHit, type KnowledgeResult } from "./python-bridge.js";
 
 export interface KnowledgeDeps {
@@ -67,7 +68,15 @@ export function companionOf(hits: KnowledgeHit[]): KnowledgeHit | undefined {
 export interface FormattedKnowledge {
   text: string;
   shown: KnowledgeHit[];
+  /** The closing invitation, kept out of `text` (D139). */
+  followUp?: FollowUp;
 }
+
+/** After a full passage: "why?" names the sources; the web shows them in its source disclosure instead. */
+export const WHY_FOLLOW_UP = followUp('Say "why?" for where it came from.');
+
+/** After a short definition: more of the passage, or its sources. */
+export const MORE_FOLLOW_UP = followUp('Say "tell me more" for the full passage, or "why?" for where it came from.', [{ label: "Tell me more", message: "tell me more" }]);
 
 /** The first sentences of a long passage, cut at a sentence or line boundary once `words` is reached. */
 export function excerpt(text: string, words: number = SUMMARY_EXCERPT_WORDS): { text: string; truncated: boolean } {
@@ -99,11 +108,9 @@ export function formatKnowledgeReply(result: KnowledgeResult): FormattedKnowledg
   if (top.source === "summary") {
     const city = top.term.replace(/\s+summary$/i, "");
     blocks.push(`That is a saved document, not a live read. Ask "how's the market in ${city}?" for the current numbers. Ask "the full analysis for ${city}" for the whole picture.`);
-  } else {
-    blocks.push('Say "why?" for where it came from.');
   }
-  if (result.stale.length) blocks.push("(My reference index is older than its sources, so this may be out of date.)");
-  return { text: blocks.join("\n\n"), shown: companion ? [top, companion] : [top] };
+  // D143: a stale index is named in the provenance ("why?" and the web's source disclosure), not in the answer.
+  return { text: blocks.join("\n\n"), shown: companion ? [top, companion] : [top], ...(top.source === "summary" ? {} : { followUp: WHY_FOLLOW_UP }) };
 }
 
 /** Where a passage comes from, as a reader would name it (D82). */
@@ -191,9 +198,7 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
     if (theirs) lines.push(`${capitalize(sourceLabel(other))}: ${theirs}`);
   }
   lines.push(source);
-  if (result.stale.length) lines.push("(My reference index is older than its sources, so this may be out of date.)");
-  lines.push('Say "tell me more" for the full passage, or "why?" for where it came from.');
-  return { text: lines.join("\n"), shown: other ? [primary, other] : [primary] };
+  return { text: lines.join("\n"), shown: other ? [primary, other] : [primary], followUp: MORE_FOLLOW_UP };
 }
 
 /** "Why?" after a definition (D82): each source by name and what it contributed. Retrieval scores stay in the turn log. */
@@ -237,7 +242,7 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
     const rule = own.hits[0];
     if (rule && !own.error) result = { ...result, hits: [...result.hits, { ...rule, lexical: Math.max(rule.lexical, 1) }] };
   }
-  const { text, shown } = ask.full ? formatKnowledgeReply(result) : formatShortKnowledge(result, ask);
+  const { text, shown, followUp: next } = ask.full ? formatKnowledgeReply(result) : formatShortKnowledge(result, ask);
   const defined = shown[0]?.term;
   // A saved summary makes its city the subject, so "and now?", "why?", and "more" follow it.
   const summaryCity = shown[0]?.source === "summary" ? shown[0].term.replace(/\s+summary$/i, "") : undefined;
@@ -248,6 +253,7 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
     provenance: knowledgeProvenance(ask.query, result, shown),
     pendingQuestion: null,
     ...(focus ? { focus } : {}),
+    ...(next ? { followUp: next } : {}),
     sessionChanges: { discourse: { ...session.discourse, lastKnowledge: { query: ask.query, ...(ask.metric ? { metric: ask.metric } : {}), ...(ask.sources ? { sources: ask.sources } : {}) } } },
     // For the grounded rewrite (IDX_LLM=on): the passages, never more than the retriever returned.
     facts: { kind: "knowledge", query: ask.query, hits: result.hits, shown: shown.map((h) => h.chunkId), abstain: result.abstain || Boolean(result.error), stale: result.stale },

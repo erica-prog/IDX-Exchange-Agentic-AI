@@ -30,19 +30,19 @@ test("IDX-UI-027 D103/D104: Guides lines up with the other nav links and keeps a
     await guides.hover();
     await expect(guides).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     // Off the guides it darkens like a link; on a guide page it is already the current item's ink.
-    await expect(guides).toHaveCSS("color", path === "/" ? "rgb(17, 17, 17)" : "rgb(41, 43, 42)");
+    await expect(guides).toHaveCSS("color", "rgb(17, 24, 39)"); // --ink on every page since D149
   }
 
   // The prompt card's Copy button keeps its own green hover.
   const copy = page.locator(".prompt-copy").first();
   await copy.hover();
-  await expect(copy).toHaveCSS("background-color", "rgb(238, 242, 234)");
+  await expect(copy).toHaveCSS("background-color", "rgb(239, 246, 255)"); // --accent-tint (D149)
 
   // The landing page's chat preview imitates the chat, so its topic buttons keep the chat's grey hover.
   await page.goto("/");
   const topic = page.locator(".preview-sidebar button:not(.current)").first();
   await topic.hover();
-  await expect(topic).toHaveCSS("background-color", "rgb(238, 238, 238)");
+  await expect(topic).toHaveCSS("background-color", "rgb(241, 245, 249)"); // --canvas-3 (D149)
 
   // The phone menu button has no grey box either.
   await page.setViewportSize({ width: 375, height: 812 });

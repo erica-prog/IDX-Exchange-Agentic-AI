@@ -42,7 +42,8 @@ describe("knowledge narration with citation grounding", () => {
     assert.equal(outcome.outcome, "narrated");
     assert.match(outcome.text, /^DOM means days on market/);
     assert.match(outcome.text, /\n\[1\] From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\.\n\[2\] How this assistant computes it \(its rule "Days on market, as this assistant counts it"\)\./);
-    assert.match(outcome.text, /Say "why\?" to see which reference passages I used\.$/);
+    // D139: the follow-up hint is the agent's, appended by the orchestrator after narration; the rewrite carries none.
+    assert.doesNotMatch(outcome.text, /Say "/);
     assert.deepEqual(outcome.usage, { calls: 1, inputTokens: 100, outputTokens: 20 });
     assert.match(llm.calls[0]?.system ?? "", /Answer using\nonly the context below/);
     assert.match(llm.calls[0]?.user ?? "", /\[1\] Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\): DOM: Days on Market\./);
@@ -90,15 +91,15 @@ describe("knowledge narration with citation grounding", () => {
 });
 
 describe("knowledge narration: the review round of 2026-11-04", () => {
-  test("IDX-KB-046 the stale note and the saved-document line survive a rewrite, and the fallback log carries codes only", async () => {
+  test("IDX-KB-046 the saved-document line survives a rewrite, the stale note stays out of it (D143), and the fallback log carries codes only", async () => {
     const summary = hit("summary:pasadena-2026-11-04", "summary", "This assistant's saved market summary", "Pasadena summary generated 2026-11-04, sales data through 2026-08-14", "Pasadena summary", "Pasadena sold for a median of $1,298,000 in 441 sales.", 0.57, 1);
     const facts: KnowledgeFacts = { kind: "knowledge", query: "what did your Pasadena summary say", hits: [summary], shown: [summary.chunkId], abstain: false, stale: ["schema_doc: docs/data-schema.md changed after the chunks were built"] };
     const narrated = await narrateKnowledge("template", facts, new StubLlm({ text: ["Pasadena's median was $1,298,000 across 441 sales [1]."] }));
     assert.equal(narrated.outcome, "narrated");
     assert.match(narrated.text, /\[1\] From this assistant's saved market summary: Pasadena summary generated 2026-11-04, sales data through 2026-08-14\./);
     assert.match(narrated.text, /That is a saved document, not a live read\. Ask "how's the market in Pasadena\?" for the current numbers\./);
-    assert.match(narrated.text, /\(My reference index is older than its sources, so this may be out of date\.\)/);
-    assert.match(narrated.text, /Say "why\?" to see which reference passages I used\.$/);
+    assert.doesNotMatch(narrated.text, /older than its sources/, "D143: the stale notice is in the provenance, not the answer");
+    assert.doesNotMatch(narrated.text, /Say "/);
     const logged: string[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => logged.push(args.map(String).join(" "));

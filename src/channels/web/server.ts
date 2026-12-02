@@ -53,6 +53,16 @@ export interface WebReply {
   /** The opened home's first MLS photo. The link can expire, so the page shows "Photo unavailable" when it fails. */
   description?: { preview: string; full: string };
   photo?: { url: string; alt: string; count: number; urls?: string[]; title?: string };
+  /** Buttons that send their message as the next turn (D139); the typed hint they replace is not in `text`. */
+  actions?: Array<{ label: string; message: string }>;
+}
+
+/** The reply without its closing hint paragraph, which the orchestrator appended for text channels (D139). */
+export function withoutFollowUp(reply: string, followUp: TurnResult["followUp"]): string {
+  if (!followUp?.text) return reply;
+  if (reply === followUp.text) return "";
+  const at = reply.lastIndexOf(`\n\n${followUp.text}`);
+  return at < 0 ? reply : reply.slice(0, at) + reply.slice(at + 2 + followUp.text.length);
 }
 
 export interface WebServerOptions {
@@ -84,10 +94,13 @@ const DETAIL_HEADING = /^(?:#\d+\s+)?\*([^*\n]+)\*/;
  * What the page draws for one turn. When the reply is a numbered list of homes and the agent returned exactly
  * those homes, the cards carry them and the list leaves the text; otherwise the text is shown as written.
  */
-export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription">): WebReply {
+export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription" | "followUp">): WebReply {
+  // Typed hints become buttons on the web (D139): the hint paragraph leaves the text.
+  const reply = withoutFollowUp(turn.reply, turn.followUp);
+  const actions = (turn.followUp?.actions ?? []).filter((a) => a.label.trim() && a.message.trim());
   // A photo link becomes a picture on the page, tied to the home whose card it sits in; the long link leaves the text.
-  const photoLine = PHOTO_LINE.exec(turn.reply);
-  const heading = photoLine ? DETAIL_HEADING.exec(turn.reply) : null;
+  const photoLine = PHOTO_LINE.exec(reply);
+  const heading = photoLine ? DETAIL_HEADING.exec(reply) : null;
   const urls = [...new Set((turn.listingPhotos?.urls ?? []).filter((url) => /^https:\/\/[^\s"'<>]+$/i.test(url)))];
   // Associate the gallery with the displayed photo, including historical listing details.
   const matchingGallery = photoLine && urls[0] === photoLine[2];
@@ -96,7 +109,7 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
     ...(matchingGallery ? { urls, title: turn.listingPhotos!.title } : {}),
   } : undefined;
   // No count here (D112): the MLS deletes most photos of a changed listing, and only the page can tell which still load.
-  const written = photo ? turn.reply.replace(PHOTO_LINE, "The listing’s first MLS photo is shown above.") : turn.reply;
+  const written = photo ? reply.replace(PHOTO_LINE, "The listing’s first MLS photo is shown above.") : reply;
   const blocks = written.split(/\n\s*\n/);
   const cards = blocks.filter((b) => CARD_BLOCK.test(b));
   const shown = turn.shown ?? [];
@@ -141,6 +154,7 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
     ...(turn.provenance.length ? { sourceLines: turn.provenance } : {}),
     ...(photo ? { photo } : {}),
     ...(description ? { description } : {}),
+    ...(actions.length ? { actions } : {}),
   };
 }
 

@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, describe, test } from "node:test";
 
 import type { SearchFn } from "../../src/agents/property-search/agent.js";
-import { createWebServer, MAX_BODY_BYTES, toWebReply, TURNS_PER_MINUTE, VISITOR_COOKIE, type WebReply } from "../../src/channels/web/server.js";
+import { createWebServer, MAX_BODY_BYTES, toWebReply, TURNS_PER_MINUTE, VISITOR_COOKIE, withoutFollowUp, type WebReply } from "../../src/channels/web/server.js";
 import type { ActiveListing } from "../../src/data/listings.js";
 import { getSession, MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
 import type { OrchestratorDeps } from "../../src/orchestrator/orchestrate.js";
@@ -105,6 +105,19 @@ describe("web chat server", () => {
     for (let i = 0; i < TURNS_PER_MINUTE; i++) last = await post({ conversationId: CHAT_A, message: "help" }, { Cookie: first.cookie! });
     assert.equal(last.status, 429);
     assert.match(last.reply.error ?? "", /Too many messages/);
+  });
+
+  test("IDX-WEB-016 D139: the closing hint leaves the web text and its actions come back as buttons; WhatsApp keeps the line", () => {
+    const followUp = { text: 'Say "#2" for a sale\'s details, "more" for older sales.', actions: [{ label: "Older sales", message: "more" }] };
+    const reply = `*Recent sales in Pasadena*\n#1 7 Sample Ave\n\n${followUp.text}`;
+    const web = toWebReply({ reply, provenance: [], followUp });
+    assert.equal(web.text, "*Recent sales in Pasadena*\n#1 7 Sample Ave");
+    assert.deepEqual(web.actions, followUp.actions);
+    assert.equal(withoutFollowUp(`${reply}\n\nAn aside.`, followUp), "*Recent sales in Pasadena*\n#1 7 Sample Ave\n\nAn aside.");
+    assert.equal(withoutFollowUp(followUp.text, followUp), "");
+    assert.equal(withoutFollowUp("No hint here.", followUp), "No hint here.");
+    assert.equal(toWebReply({ reply, provenance: [] }).actions, undefined, "no follow-up, no buttons, text as written");
+    assert.equal(toWebReply({ reply, provenance: [] }).text, reply);
   });
 
   test("IDX-WEB-006 a reply that is not a list of homes is passed through as written, and sold homes are labelled as sale prices", () => {

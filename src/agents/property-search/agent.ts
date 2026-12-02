@@ -8,6 +8,7 @@ import type { LastSale } from "../../data/sold-homes.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
 import { priceBand, type PropertyFilters } from "../../nlu/property-filters.js";
+import type { FollowUp } from "../../presentation/follow-up.js";
 import { formatListingsForWhatsApp, lastSaleNote, listingsSourceLine } from "../../presentation/property-cards.js";
 import { soldHomesAgent, type SoldDeps, type SoldHomesOptions } from "./sold.js";
 
@@ -42,6 +43,8 @@ export interface AgentReply {
   spoken?: string;
   /** Keep this turn out of the summary email's record (it holds a third party's contact details). */
   unrecorded?: boolean;
+  /** The invitation that closes the reply, kept apart from `reply` (D139): a line on WhatsApp, buttons on the web. */
+  followUp?: FollowUp;
 }
 
 export const FILTER_FIELDS = [

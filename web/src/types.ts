@@ -38,6 +38,11 @@ export interface ListingDescriptionData {
   preview: string;
   full: string;
 }
+/** A button under an answer that sends `message` as the next turn (D139). */
+export interface ReplyAction {
+  label: string;
+  message: string;
+}
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -55,6 +60,8 @@ export interface ChatMessage {
   sourceLines?: string[];
   /** True when the reply came from the real assistant, not the scripted demo. */
   live?: boolean;
+  /** Live replies: follow-up buttons in place of the typed hints a text channel shows. */
+  actions?: ReplyAction[];
 }
 export interface Conversation {
   id: string;
