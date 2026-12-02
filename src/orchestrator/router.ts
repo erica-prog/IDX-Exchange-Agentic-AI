@@ -482,9 +482,10 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...interp, intent: "sold_search", confidence: 0.85, ...(window ? { soldWindow: window } : {}), ...(freshSearch ? { freshSearch: true } : {}), reasoning: "asks for homes that sold" };
   }
 
-  // A city-only reply to a market question stays a market question.
+  // A city-only reply to a market question stays a market question. A message that asks its own
+  // recent-sales question ("what sold recently in Pasadena") is not a city reply: it routes below as comps.
   const onlyCity = filters.city && Object.keys(filters).filter((k) => k !== "maxPriceExclusive").length === 1 && !parsed.noMaxPrice;
-  if (onlyCity && !searchVerb && !description && session.discourse.lastIntent === "market" && (slot === "city" || slot === "confirm_city" || focus?.kind === "market")) {
+  if (onlyCity && !compsish && !searchVerb && !description && session.discourse.lastIntent === "market" && (slot === "city" || slot === "confirm_city" || focus?.kind === "market")) {
     interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
     return { ...interp, intent: "market", confidence: 0.85, reasoning: "city reply to a market question" };
   }

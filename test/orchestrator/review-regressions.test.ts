@@ -339,3 +339,25 @@ describe("sold-homes plan S0: the review of the Pasadena turn", () => {
   });
 });
 
+
+describe("routing: a recent-sales question after a market answer", () => {
+  test("IDX-REV-042 'what sold recently in Pasadena' after a Pasadena market snapshot lists the sales, as it does as a first message", async () => {
+    const h = harness();
+    const market = await orchestrate("u", "How is the market in Pasadena?", h);
+    assert.equal(market.interpretation.intent, "market");
+    const turn = await orchestrate("u", "what sold recently in Pasadena", h);
+    assert.equal(turn.interpretation.intent, "comps", turn.interpretation.reasoning);
+    assert.equal(h.comps, 1);
+    assert.deepEqual(h.markets, ["Pasadena"], "no second market snapshot");
+    const tools = turn.trace.tools ?? [];
+    assert.ok(tools.some((t) => t.name === "sold_comps" && t.args.city === "Pasadena"), JSON.stringify(tools));
+    assert.ok(!tools.some((t) => t.name === "market_stats"), JSON.stringify(tools));
+    assert.match(turn.reply, /\*Recent sales in Pasadena\*/);
+    assert.ok(!/market snapshot/.test(turn.reply), turn.reply);
+    // A bare city reply and a statistics question after a market answer are still market questions.
+    const bare = await orchestrate("v", "How is the market in Pasadena?", h);
+    assert.equal(bare.interpretation.intent, "market");
+    assert.equal((await orchestrate("v", "Irvine", h)).interpretation.intent, "market");
+    assert.equal((await orchestrate("v", "median sale price in Glendale", h)).interpretation.intent, "market");
+  });
+});
