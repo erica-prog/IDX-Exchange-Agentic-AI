@@ -8,7 +8,8 @@ import type { LastSale } from "../../data/sold-homes.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
 import { priceBand, type PropertyFilters } from "../../nlu/property-filters.js";
-import type { FollowUp } from "../../presentation/follow-up.js";
+import { followUp, type FollowUp } from "../../presentation/follow-up.js";
+import type { ReplyView } from "../../presentation/reply-view.js";
 import { formatListingsForWhatsApp, lastSaleNote, listingsSourceLine } from "../../presentation/property-cards.js";
 import { soldHomesAgent, type SoldDeps, type SoldHomesOptions } from "./sold.js";
 
@@ -45,6 +46,8 @@ export interface AgentReply {
   unrecorded?: boolean;
   /** The invitation that closes the reply, kept apart from `reply` (D139): a line on WhatsApp, buttons on the web. */
   followUp?: FollowUp;
+  /** A structured view of the same answer for surfaces that draw components (D138). WhatsApp uses `reply`. */
+  view?: ReplyView;
 }
 
 export const FILTER_FIELDS = [
@@ -397,6 +400,9 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
   return steps.length > 8 ? [...steps.slice(0, 7), steps.at(-1)!] : steps;
 }
 
+/** The closing invitation after a page of homes with nothing left to ask. */
+export const GENERIC_INVITATION = 'Tell me what to change, say "#2" for details, "what sold here" for recent sales, or ask "how\'s the market there" for the numbers.';
+
 function nextInvitation(
   session: UserSession,
   filters: Partial<PropertyFilters>,
@@ -413,7 +419,7 @@ function nextInvitation(
     return { text: QUESTIONS.type, slot: "type", changes: { typeAsked: true } };
   }
   return {
-    text: 'Tell me what to change, say "#2" for details, "what sold here" for recent sales, or ask "how\'s the market there" for the numbers.',
+    text: GENERIC_INVITATION,
     slot: null,
     changes: {},
   };
@@ -436,6 +442,8 @@ export interface PropertySearchOptions {
   cities?: (filters: Partial<PropertyFilters>, limit?: number) => Promise<CityListingCount[]>;
   /** Page to fetch; 1 starts a new result set. */
   page?: number;
+  webGrid?: boolean;
+  exact?: boolean;
   /** Notes to prepend, such as refinements that were applied. */
   notes?: string[];
   /** Active listings statewide and in a city; when given, a city with none pivots to its sales (ADR-0007). */
@@ -455,6 +463,8 @@ export interface PropertySearchOptions {
 function soldOptions(options: PropertySearchOptions, extra: Partial<SoldHomesOptions> = {}): SoldHomesOptions {
   return {
     ...(options.sold ? { sold: options.sold } : {}),
+    webGrid: options.webGrid,
+    exact: options.exact,
     ...(options.page ? { page: options.page } : {}),
     ...(options.notes ? { notes: options.notes } : {}),
     ...(options.windowMonths ? { windowMonths: options.windowMonths } : {}),
@@ -504,6 +514,7 @@ export async function propertySearchAgent(
   const search = options.search ?? searchActiveListings;
   const asOf = options.asOf ?? getListingsAsOf;
   const page = options.page ?? 1;
+  const limit = options.webGrid ? 4 : WHATSAPP_MAX_CARDS;
   // A new search in another city starts from this message's filters, not the old search's.
   const reset: Partial<UserSession> = interp.freshSearch ? clearedFilters() : {};
   const base: UserSession = { ...session, ...reset };
@@ -550,7 +561,7 @@ export async function propertySearchAgent(
 
   // A city with no active listings: say so and show what sold there, instead of asking for a budget (ADR-0007).
   const pivotToSold = async (): Promise<AgentReply | null> => {
-    if (!options.coverage || !filters.city || page !== 1) return null;
+    if (options.exact || !options.coverage || !filters.city || page !== 1) return null;
     const coverage = await options.coverage(filters.city);
     if (coverage.inCity > 0) return null;
     const soldInterp: Interpretation = { ...interp, intent: "sold_search", filters: {}, noMaxPrice: false, monthlyBudget: null };
@@ -573,7 +584,7 @@ export async function propertySearchAgent(
     };
   }
 
-  let { listings } = await search(filters, { page, limit: WHATSAPP_MAX_CARDS });
+  let { listings } = await search(filters, { page, limit });
   let effective = filters;
   let relaxedNote: string | null = null;
 
@@ -582,9 +593,9 @@ export async function propertySearchAgent(
     const pivot = await pivotToSold();
     if (pivot) return pivot;
   }
-  if (listings.length === 0 && page === 1) {
+  if (!options.exact && listings.length === 0 && page === 1) {
     for (const step of relaxationSteps(filters)) {
-      const attempt = await search(step.filters, { page: 1, limit: WHATSAPP_MAX_CARDS });
+      const attempt = await search(step.filters, { page: 1, limit });
       if (attempt.listings.length > 0) {
         listings = attempt.listings;
         effective = step.filters;
@@ -598,15 +609,18 @@ export async function propertySearchAgent(
   const dataAsOf = await asOf();
   const provenance = [
     `Active listings from the MLS listing feed matching: ${summary}. Prices are asking prices, not sale prices.`,
-    `Sorted by asking price, lowest first; at most 5 per page${dataAsOf ? `; listing feed last updated ${dataAsOf}` : ""}.`,
+    `Sorted by asking price, lowest first; at most ${limit} per page${dataAsOf ? `; listing feed last updated ${dataAsOf}` : ""}.`,
     ...(relaxedNote ? [`Nothing matched exactly, so the results are ${relaxedNote}.`] : []),
   ];
 
   if (listings.length === 0) {
-    const reply =
-      page > 1
+    const reply = options.webGrid
+      ? page > 1
+        ? `That's everything I have for ${summary}.\n\n${listingsSourceLine(dataAsOf)}`
+        : `I couldn't find any active listings for ${summary}, ${options.exact ? "with these filters" : "even after loosening the requirements"}. ${options.exact ? "Choose another property type below, or try another city or budget." : "Try a nearby city or fewer requirements."}\n\n${listingsSourceLine(dataAsOf)}`
+      : page > 1
         ? `That's everything I have for ${summary}. Say "reset" to start a new search, or change a requirement.`
-        : `I couldn't find any active listings for ${summary}, even after loosening the requirements. Try a nearby city${filters.maxPrice != null ? ', or say "no max" to search every price' : " or fewer requirements"}.`;
+        : `I couldn't find any active listings for ${summary}, ${options.exact ? "with these filters" : "even after loosening the requirements"}. Try a nearby city${filters.maxPrice != null ? ', or say "no max" to search every price' : " or fewer requirements"}.`;
     return {
       reply,
       summary: `no results for ${summary}`,
@@ -649,8 +663,21 @@ export async function propertySearchAgent(
   }
 
   const invitation = page === 1 && !relaxedNote ? nextInvitation(merged, filters, interp.answersQuestion) : { text: "", slot: null, changes: {} };
-  const paging = listings.length === WHATSAPP_MAX_CARDS ? 'Reply "more" for the next page.' : "That's all of them.";
-  const footer = [paging, invitation.text].filter(Boolean).join(" ");
+  // D139: questions stay in the reply; the generic invitation and paging are the closing follow-up.
+  const morePages = listings.length === limit;
+  const generic = invitation.slot === null && invitation.text === GENERIC_INVITATION;
+  const webTypeQuestion = Boolean(options.webGrid && invitation.slot === "type");
+  const invitationText = options.webGrid && invitation.text === QUESTIONS.beds ? "Any minimum number of bedrooms?" : invitation.text;
+  const footer = [morePages ? "" : "That's all of them.", generic || webTypeQuestion ? "" : invitationText].filter(Boolean).join(" ");
+  // Review F9: the bedrooms question already says "or say more for the next page"; the line is not repeated.
+  const pagingInQuestion = /say "more"/i.test(invitation.text) && !generic;
+  const hint = [morePages && !pagingInQuestion ? 'Reply "more" for the next page.' : "", generic ? invitation.text : ""].filter(Boolean).join(" ");
+  const next = hint
+    ? followUp(hint, [
+        ...(morePages && !pagingInQuestion ? [{ label: "More homes", message: "more" }] : []),
+        ...(generic ? [{ label: "Recent sales here", message: "what sold here" }, { label: "Market summary", message: "how's the market there" }] : []),
+      ])
+    : undefined;
   const prefix = notes.length ? `${capitalize(notes.join(". "))}.\n\n` : "";
 
   const focus: Focus = {
@@ -669,8 +696,9 @@ export async function propertySearchAgent(
     results: listings,
     focus,
     provenance,
-    pendingQuestion: invitation.slot,
+    pendingQuestion: webTypeQuestion ? null : invitation.slot,
     sessionChanges: { ...changes, ...invitation.changes, page, lastResults: listings },
+    ...(next ? { followUp: next } : {}),
   };
 }
 

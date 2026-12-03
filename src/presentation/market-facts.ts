@@ -3,8 +3,9 @@
 import { LOW_VOLUME_SALES, SIGNAL_BANDS, type CityFacts, type MarketFacts, type MarketSignal, type MarketVerdict } from "../agents/market-analytics/facts.js";
 import type { ListingSample } from "../data/sold.js";
 import { formatMetricValue, METRICS, type MetricId } from "../agents/market-analytics/metrics.js";
-import { monthLabel } from "../agents/market-analytics/trend.js";
+import { median, monthLabel } from "../agents/market-analytics/trend.js";
 import { followUp, type FollowUp, type ReplyAction } from "./follow-up.js";
+import type { MarketKpi, MarketMonth, MarketPanelView } from "./reply-view.js";
 import { formatSoldComp } from "./property-cards.js";
 import { dateRange, formatDate, money, trendSentence } from "./market-summary.js";
 
@@ -107,6 +108,14 @@ function pct(v: number | null): string {
   return v == null ? "n/a" : `${Number(v.toFixed(1))}%`;
 }
 
+/** Why a snapshot has no price trend: a filtered segment never gets one; otherwise the months are too thin. */
+function noTrendReason(facts: MarketFacts): string {
+  if (facts.flags.includes("trend_unavailable")) return "The price trend is unavailable right now (the calculation did not run), so no monthly figures are shown.";
+  return facts.segmentLabel
+    ? "No price trend is computed for a filtered set of homes, so the monthly figures are context only."
+    : "There aren't enough sales per month yet to call a reliable price trend.";
+}
+
 /** "Homes also took longer to sell" plus the composition caveat, after a trend sentence. */
 function trendContext(c: CityFacts): string[] {
   const out: string[] = [];
@@ -201,11 +210,11 @@ export function renderTypes(facts: MarketFacts): string {
   const lines = [heading, ""];
   for (const c of facts.cities) {
     lines.push(
-      `${c.label ?? c.city}: ${c.n.toLocaleString("en-US")} ${salesWord(c.n)}, median ${money(c.metrics.median_price ?? 0)}${c.metrics.dom != null ? `, ${days(c.metrics.dom)} on market` : ""}; prices ${priceMove(c.momentum)}.`,
+      `${c.label ?? c.city}: ${c.n.toLocaleString("en-US")} ${salesWord(c.n)}, median ${money(c.metrics.median_price ?? 0)}${c.metrics.dom != null ? `, ${days(c.metrics.dom)} on market` : ""}; average (mean) sale price ${priceMove(c.momentum)}.`,
     );
   }
   if (combined) {
-    lines.push("", `All types combined: ${combined.n.toLocaleString("en-US")} ${salesWord(combined.n)}, median ${money(combined.metrics.median_price ?? 0)}; prices ${priceMove(combined.momentum)}.`);
+    lines.push("", `All types combined: ${combined.n.toLocaleString("en-US")} ${salesWord(combined.n)}, median ${money(combined.metrics.median_price ?? 0)}; average (mean) sale price ${priceMove(combined.momentum)}.`);
   }
   const first = facts.cities[0];
   if (first?.share && first.momentum) {
@@ -298,7 +307,8 @@ function monthTable(c: CityFacts, dataThrough: string): string[] {
   const counts = rows.map((m) => m.soldCount).sort((a, b) => a - b);
   const typical = counts[Math.floor(counts.length / 2)] ?? 0;
   return [
-    "*Month by month* (average sale price; months marked are excluded from the trend)",
+    // Re-review N2: a flag says what the month is, not that the trend left it out (only edge months are left out).
+    "*Month by month* (average sale price; a marked month is partial or has too few sales to read on its own)",
     ...rows.map((m) => {
       const flag = m.month === throughMonth && partial ? " (partial month)" : m.soldCount < typical * 0.25 ? " (too few sales)" : "";
       return `${monthLabel(m.month)}: ${money(m.avgPrice!)} avg, ${m.soldCount} ${salesWord(m.soldCount)}${m.avgDom != null ? `, ${Math.round(m.avgDom)} days` : ""}${flag}`;
@@ -336,7 +346,7 @@ export function renderSnapshot(facts: MarketFacts): string {
   const sentences = mergePriceSentences(quickOrder.map((id) => metricSentence(id, c)).filter((s): s is string => Boolean(s)));
   const cautions = quickOrder.map((id) => caution(c, id)).filter(Boolean);
   if (quickOrder.includes("trend") && !c.trend && c.n >= LOW_VOLUME_SALES) {
-    sentences.push("There aren't enough sales per month yet to call a reliable price trend.");
+    sentences.push(noTrendReason(facts));
   }
   if (targeted.includes("trend")) sentences.push(...trendContext(c));
   if (facts.requestedMetrics.includes("inventory")) sentences.push(supplyUnavailable(facts.listingSample));
@@ -453,6 +463,94 @@ export function renderComps(facts: MarketFacts, page = 1): string {
 }
 
 /**
+ * D144: the dated monthly observations a chart may draw, by the rule the trend itself uses (summarizeTrend): months
+ * with sales, without the partial month the data ends in, without a first month the window starts part-way through,
+ * and without thin edge months (under a quarter of the median month). A thin month inside the range is kept for the
+ * table but flagged, so it is never drawn as a point. Below LOW_VOLUME_SALES sales there are no months to chart.
+ */
+export function chartMonths(c: CityFacts, dataThrough: string, windowStart?: string): MarketMonth[] {
+  if (c.n < LOW_VOLUME_SALES) return [];
+  let rows = c.months.filter((m) => m.soldCount > 0 && m.avgPrice != null);
+  if (Number(dataThrough.slice(8, 10)) < 28) rows = rows.filter((m) => m.month !== dataThrough.slice(0, 7));
+  // Monthly rows from the sales table start on the window's first day; a window that starts mid-month makes that month partial.
+  if (windowStart && Number(windowStart.slice(8, 10)) > 1) rows = rows.filter((m) => m.month !== windowStart.slice(0, 7));
+  const typical = rows.length ? median(rows.map((m) => m.soldCount)) : 0;
+  while (rows.length && rows[0]!.soldCount < typical * 0.25) rows = rows.slice(1);
+  while (rows.length && rows[rows.length - 1]!.soldCount < typical * 0.25) rows = rows.slice(0, -1);
+  return rows.map((m) => ({
+    ...(m.soldCount < typical * 0.25 ? { thin: true } : {}),
+    month: m.month,
+    label: `${monthLabel(m.month)} ${m.month.slice(0, 4)}`,
+    sales: m.soldCount,
+    avgPrice: Math.round(m.avgPrice!),
+    avgPpsf: m.avgPricePerSqft != null ? Math.round(m.avgPricePerSqft) : null,
+    avgDom: m.avgDom != null ? Math.round(m.avgDom) : null,
+  }));
+}
+
+/**
+ * D138/D145: the one-city snapshot as a panel for the web: the scope above the KPIs, the KPIs, the complete months,
+ * and the mean comparison apart from the median. Built only for the plain snapshot the text covers in the same
+ * terms; a targeted, brief, comparison, or thin answer stays text.
+ */
+export function marketPanelView(facts: MarketFacts): MarketPanelView | null {
+  if (facts.kind !== "snapshot" || facts.depth === "brief" || facts.cities.length !== 1 || facts.requestedMetrics.length) return null;
+  const c = facts.cities[0]!;
+  if (c.n < 2) return null;
+  const m = c.metrics;
+  const join = (parts: Array<string | null | false | undefined>) => parts.filter((p): p is string => Boolean(p)).join(" · ") || undefined;
+  const unavailable = "Unavailable";
+  // Shares are whole percents and ratios one decimal, exactly as the text writes them.
+  const kpis: MarketKpi[] = [
+    {
+      label: "Median sale price",
+      value: m.median_price != null ? money(m.median_price) : unavailable,
+      detail: join([m.avg_price != null && `Average ${money(m.avg_price)}`, m.ppsf != null && `average ${money(m.ppsf)} per sq ft`]),
+    },
+    {
+      label: "Median days to contract",
+      value: m.median_dom != null ? days(m.median_dom) : unavailable,
+      detail: join([m.dom != null && `Average ${days(m.dom)}`, m.quick_sale_share != null && `${Math.round(m.quick_sale_share)}% under contract within two weeks`]),
+    },
+    {
+      label: "Mean sale-to-list ratio",
+      value: m.sale_to_list != null ? pct(m.sale_to_list) : unavailable,
+      detail: join([m.over_asking_share != null && `${Math.round(m.over_asking_share)}% of sales closed above asking`]),
+    },
+    {
+      label: "Price-cut share",
+      value: m.price_cut_share != null ? `${Math.round(m.price_cut_share)}%` : unavailable,
+      detail: m.price_cut_share != null ? "Had a price cut before selling" : undefined,
+    },
+  ].map((k) => (k.detail ? k : { label: k.label, value: k.value }));
+  const t = c.trend;
+  const segment = facts.segmentLabel ? ` ${facts.segmentLabel}` : "";
+  const notes = [
+    dataNote(facts),
+    ...(["median_price", "ppsf", "dom", "sale_to_list"] as MetricId[]).map((id) => caution(c, id)),
+    c.n < LOW_VOLUME_SALES ? `With only ${c.n} ${salesWord(c.n)}, treat these numbers as a rough guide rather than a market read.` : null,
+    !t && c.n >= LOW_VOLUME_SALES ? noTrendReason(facts) : null,
+  ].filter((n): n is string => Boolean(n));
+  const read = c.n >= LOW_VOLUME_SALES && c.verdict ? marketRead(c, true) : null;
+  return {
+    kind: "marketPanel",
+    title: `${c.label ?? c.city} market snapshot`,
+    city: c.city,
+    scope: `${c.n.toLocaleString("en-US")} closed residential${segment} ${salesWord(c.n)} (sale prices, not asking prices)${dateRange(c.first, c.last)} · data through ${formatDate(facts.window.dataThrough, true)}`,
+    kpis,
+    // The Python trend reads whole months from the 1st; the monthly table (a segment) starts at the window's first day.
+    months: chartMonths(c, facts.window.dataThrough, c.trend ? undefined : facts.window.start),
+    ...(facts.flags.includes("trend_unavailable") ? { chartUnavailable: true } : {}),
+    ...(t && t.priorAvg != null && t.recentSales != null && t.priorSales != null
+      ? { meanChange: { direction: t.direction, pct: Number(Math.abs(t.changePct).toFixed(1)), recentLabel: t.recentLabel, priorLabel: t.priorLabel, recentAvg: Math.round(t.recentAvg), priorAvg: Math.round(t.priorAvg), recentSales: t.recentSales, priorSales: t.priorSales } }
+      : {}),
+    ...(read ? { read: `${read}${mixedSignals(c)}` } : {}),
+    ...(c.verdict && c.n >= LOW_VOLUME_SALES ? { verdict: capitalize(verdictLabel(c.verdict)) } : {}),
+    notes,
+  };
+}
+
+/**
  * The invitation that closes a market reply (D139), apart from the rendered text: a line on WhatsApp, buttons
  * on the web. "Why?" has no button because the web shows the same provenance in its source disclosure.
  */
@@ -472,7 +570,7 @@ export function marketFollowUp(facts: MarketFacts): FollowUp | undefined {
     if (!c || !facts.priceCheck?.n) return undefined;
     return followUp(`Say "what sold recently in ${c.city}" to see the comparable sales.`, [{ label: `Recent sales in ${c.city}`, message: `what sold recently in ${c.city}` }]);
   }
-  if (facts.kind === "comparison") return followUp('Say "why?" for how these are computed, or name a third city.');
+  if (facts.kind === "comparison") return followUp('Say "why?" for how these are computed, or name a third city.', [], "Name a third city to add it to the comparison.");
   if (facts.kind === "snapshot" && facts.depth === "brief" && c && c.n > 0) {
     return followUp('Say "why?" for the numbers or "full analysis" for everything.', [{ label: "Full analysis", message: "full analysis" }]);
   }
@@ -515,7 +613,7 @@ export function provenanceFromFacts(facts: MarketFacts): string[] {
   for (const c of facts.cities) {
     if (c.momentum) lines.push(`${c.label ?? c.city}: ${c.momentum.recentLabel} vs ${c.momentum.priorLabel}, complete months only, weighted by sales (${c.momentum.sales[1]} vs ${c.momentum.sales[0]} sales).`);
     if (c.trend) lines.push(`${c.city} trend compares ${c.trend.recentLabel} with ${c.trend.priorLabel}, weighting each month by its sales (${c.trend.changePct.toFixed(1)}%).`);
-    else if (used.includes("trend")) lines.push(`${c.city}: no trend quoted, fewer than 20 sales in a comparison window or too few complete months.`);
+    else if (used.includes("trend")) lines.push(facts.segmentLabel ? `${c.city}: no trend quoted; no price trend is computed for a filtered set of homes.` : `${c.city}: no trend quoted, fewer than 20 sales in a comparison window or too few complete months.`);
     if (c.flags.includes("partial_last_month_dropped")) lines.push("The final partial month is excluded from the trend.");
     if (c.flags.includes("low_volume")) lines.push(`${c.city}: fewer than ${LOW_VOLUME_SALES} sales, so no market verdict is given.`);
   }

@@ -33,7 +33,7 @@ test("IDX-UI-044 AC-W2: every control has a 44px hit area on desktop and phone, 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/chat");
   await page.getByRole("button", { name: /Find a place to call home/ }).click();
-  await expect(page.getByRole("button", { name: /The garden bungalow/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /The garden bungalow.*View details/ })).toBeVisible();
   expect(await smallControls(page), "with an answer and its controls on screen").toEqual([]);
   const answer = page.locator(".answer-text").first();
   await expect(answer).toHaveCSS("font-size", "16px");

@@ -368,7 +368,9 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.match(yes!.reply, /\n\nSay "#2" for a sale's details\.$/, "D139: the hint is the reply's one closing line");
     // "more" does not page on with sales that don't match.
     const [more] = await talk(["more"], h);
-    assert.equal(more!.reply, 'Those are all the sales that match 19 Rippling, Irvine by the rules shown. Say "what sold recently in Irvine" for other sales there.');
+    // D139: the invitation is the reply's closing line (a button on the web).
+    assert.equal(more!.reply, 'Those are all the sales that match 19 Rippling, Irvine by the rules shown.\n\nSay "what sold recently in Irvine" for other sales there.');
+    assert.deepEqual(more!.followUp?.actions, [{ label: "Recent sales in Irvine", message: "what sold recently in Irvine" }]);
   });
 
   test("IDX-NEG-002 fewer than three qualified sales gives no lean either way", async () => {

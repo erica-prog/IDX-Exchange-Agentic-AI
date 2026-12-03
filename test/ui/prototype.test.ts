@@ -95,3 +95,30 @@ test('IDX-UI-038 full listing descriptions reach the live client and survive bro
   saveChats(storage, [{ id: 'description-chat', title: 'Home', updatedAt: 1, messages: [{ ...reply, id: 'reply', role: 'assistant' }] }]);
   assert.deepEqual(loadChats(storage).chats[0]?.messages[0]?.description, description);
 });
+
+test('IDX-UI-054 D162: the live client sends resultAction, attaches pageId to each home, and round-trips resultPage through storage', async () => {
+  const { createLiveClient } = await import('../../web/src/client.js');
+  const pageId = '11111111-1111-4111-8111-111111111101';
+  const sent: unknown[] = [];
+  const client = createLiveClient((async (_url: string, init: { body: string }) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(
+      JSON.stringify({
+        text: 'Homes',
+        resultPage: { id: pageId, type: 'Condominium', more: true },
+        homes: [{ id: '7', position: 1, address: '7 Sample Ave', city: 'Irvine', price: 750_000, priceKind: 'asking', beds: 2, baths: 2, sqft: 1_100 }],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  }) as unknown as typeof fetch);
+  const reply = await client.reply('Filter by property type', [], 'chat-inline', { resultAction: { page: pageId, kind: 'filter', type: 'Condominium' } });
+  assert.deepEqual(sent, [{ conversationId: 'chat-inline', message: 'Filter by property type', resultAction: { page: pageId, kind: 'filter', type: 'Condominium' } }]);
+  assert.deepEqual(reply.resultPage, { id: pageId, type: 'Condominium', more: true });
+  assert.equal(reply.homes?.[0]?.pageId, pageId);
+  const values = new Map<string, string>();
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+  saveChats(storage, [{ id: 'chat-inline', title: 'Inline', updatedAt: 1, messages: [{ ...reply, id: 'r1', role: 'assistant' }] }]);
+  const reloaded = loadChats(storage).chats[0]?.messages[0];
+  assert.deepEqual(reloaded?.resultPage, reply.resultPage);
+  assert.equal(reloaded?.homes?.[0]?.pageId, pageId);
+});

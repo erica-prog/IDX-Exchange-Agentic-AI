@@ -30,6 +30,7 @@ export interface AgentDeps {
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
   details?: (listingId: string) => Promise<ListingDetails | null>;
+  webGrid?: boolean;
   /** Retrieval over the knowledge index (ADR-0008). */
   knowledge?: KnowledgeFn;
   /** Who is asking and what is on screen, for the email workflow (ADR-0009). */
@@ -56,6 +57,7 @@ export const AGENT_REGISTRY = {
         coverage: deps.coverage,
         sold: deps.sold,
         lastSales: deps.lastSales,
+        ...(deps.webGrid ? { webGrid: true } : {}),
         ...(deps.byIds ? { activeByIds: deps.byIds } : {}),
       }),
   },

@@ -86,7 +86,7 @@ export interface Discourse {
   /** D85: the primer was just described and a yes or no answers it (one message only). */
   primerOffered?: boolean;
   /** The last definition question, so "tell me more" shows its full passages (D81). */
-  lastKnowledge?: { query: string; metric?: string; sources?: string[] };
+  lastKnowledge?: { query: string; metric?: string; sources?: string[]; section?: string; seen?: string[] };
   lastReferencedCity?: string;
   /** The last listings focus, kept when the focus moves to a market snapshot, so "#2" still resolves. */
   lastListings?: Focus;
@@ -197,6 +197,7 @@ export interface UserSession extends Partial<PropertyFilters> {
   lastQuestion?: string;
   page?: number;
   lastResults?: ActiveListing[];
+  webPages?: Array<{ id: string; focus: Focus }>;
   conversationStep: number;
   updatedAt?: number;
   discourse: Discourse;

@@ -1,3 +1,4 @@
+import type { ResultAction, ResultType } from "../../src/presentation/result-page.js";
 import type {
   ChatClient,
   ChatMessage,
@@ -193,9 +194,77 @@ export function createDemoReply(
     suggestions: scenarios.map((s) => s.prompt),
   };
 }
+const DEMO_PAGE_PREFIX = "11111111-1111-4111-8111-1111111111";
+const DEMO_TYPES: Array<Exclude<ResultType, null>> = ["SingleFamilyResidence", "Condominium", "Townhouse"];
+const DEMO_CATALOG = Array.from({ length: 9 }, (_, i) => {
+  const n = i + 1;
+  const type = DEMO_TYPES[i % DEMO_TYPES.length]!;
+  return {
+    type,
+    home: {
+      id: `demo-${n}`,
+      name: `${100 + n} Olive Walk`,
+      city: "Pasadena",
+      askingPrice: 750_000 + n * 25_000,
+      beds: 2 + (n % 2),
+      baths: 2,
+      sqft: 1_100 + n * 40,
+      description: `Sample ${type} home #${n}.`,
+      priceLabel: "asking price",
+      kind: type === "Condominium" ? ("condo" as const) : type === "Townhouse" ? ("townhouse" as const) : ("house" as const),
+      lat: 34.14 + n * 0.001,
+      lng: -118.15,
+    } satisfies Home,
+  };
+});
+
+function demoPageId(type: ResultType, page: number): string {
+  const code = type === "Condominium" ? "1" : type === "Townhouse" ? "2" : type === "SingleFamilyResidence" ? "3" : "0";
+  return `${DEMO_PAGE_PREFIX}${code}${page}`;
+}
+
+function parseDemoPage(id: string): { type: ResultType; page: number } | null {
+  if (!id.startsWith(DEMO_PAGE_PREFIX) || id.length !== 36) return null;
+  const code = id[34];
+  const page = Number(id[35]);
+  if (!Number.isInteger(page) || page < 1) return null;
+  const type: ResultType = code === "1" ? "Condominium" : code === "2" ? "Townhouse" : code === "3" ? "SingleFamilyResidence" : code === "0" ? null : undefined as never;
+  return type === undefined ? null : { type, page };
+}
+
+function demoResultAction(action: ResultAction): Omit<ChatMessage, "id" | "role"> {
+  const parsed = parseDemoPage(action.page);
+  if (!parsed) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
+  if (action.kind === "open") {
+    const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
+    if (!entry) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
+    return { text: `*${entry.home.name}, ${entry.home.city}*\n\n${entry.home.description}`, live: true };
+  }
+  if (action.kind === "similar") {
+    const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
+    if (!entry) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
+    const others = DEMO_CATALOG.filter((item) => item.home.id !== action.home).slice(0, 2).map((item) => item.home);
+    return { text: `Homes like ${entry.home.name}, ${entry.home.city}:`, homes: others, after: "Source: sample listing feed, asking prices.", live: true };
+  }
+  const type = action.kind === "filter" ? action.type : parsed.type;
+  const page = action.kind === "next" ? parsed.page + 1 : 1;
+  const pool = DEMO_CATALOG.filter((item) => !type || item.type === type).map((item) => item.home);
+  const slice = pool.slice((page - 1) * 4, page * 4);
+  const id = demoPageId(type, page);
+  const more = slice.length === 4;
+  return {
+    text: `Here's what I found for ${type ?? "homes"} in Pasadena (asking prices):`,
+    live: true,
+    resultPage: { id, type, more },
+    homes: slice.map((h) => ({ ...h, pageId: id })),
+    after: `${more ? "" : "That's all of them.\n\n"}Source: sample listing feed, asking prices.`,
+  };
+}
+
 export const demoClient: ChatClient = {
   live: false,
-  async reply(message, history) {
+  async reply(message, history, _conversationId, options) {
+    if (options?.resultAction) return demoResultAction(options.resultAction);
     await new Promise((resolve) => setTimeout(resolve, 900));
     return createDemoReply(message, history);
   },

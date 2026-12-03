@@ -20,6 +20,10 @@ export interface TrendReading {
   recentLabel: string;
   priorLabel: string;
   recentAvg: number;
+  /** AC-C8: the earlier mean and both sample sizes, so the comparison is stated in full. */
+  priorAvg?: number;
+  recentSales?: number;
+  priorSales?: number;
 }
 
 // Below these, month-to-month swings are mostly noise from a handful of sales.
@@ -94,5 +98,8 @@ export function summarizeTrend(trend: PriceTrend | null): TrendReading | null {
     recentLabel: rangeLabel(recent),
     priorLabel: rangeLabel(prior),
     recentAvg: recentStats.avg,
+    priorAvg: priorStats.avg,
+    recentSales: recentStats.sales,
+    priorSales: priorStats.sales,
   };
 }

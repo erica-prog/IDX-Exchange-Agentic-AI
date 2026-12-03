@@ -51,6 +51,9 @@ export interface ActiveListing {
   photoCount: number;
   /** The first photo URL from the feed, when it is an https link; feed links can expire. */
   photoUrl?: string | null;
+  /** Map coordinates from the feed (D154), null for blanks and the feed's 0 placeholder. */
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface ListingDetails extends ActiveListing {
@@ -252,7 +255,7 @@ export function bathsFromFeed(total: unknown, half: unknown): number | null {
 const LISTING_COLUMNS = `L_ListingID, L_DisplayId, L_Address, L_City, L_Zip, L_Type_,
     L_SystemPrice, L_Keyword2, LM_Dec_3, BathroomsHalf, LM_Int2_3, AssociationFee, AssociationYN,
     PoolPrivateYN, ViewYN, GarageYN, StoriesTotal, DaysOnMarket, CumulativeDaysOnMarket, PreviousListPrice,
-    PriceChangeTimestamp, OnMarketDate, up_date, L_Photos`;
+    PriceChangeTimestamp, OnMarketDate, up_date, L_Photos, LMD_MP_Latitude, LMD_MP_Longitude`;
 
 function toListing(row: RowDataPacket): ActiveListing {
   const previous = toNumberOrNull(row.PreviousListPrice);
@@ -260,6 +263,8 @@ function toListing(row: RowDataPacket): ActiveListing {
     listingId: String(row.L_ListingID),
     displayId: String(row.L_DisplayId),
     photoUrl: firstPhotoUrl(row.L_Photos),
+    latitude: coordinate(row.LMD_MP_Latitude, 90),
+    longitude: coordinate(row.LMD_MP_Longitude, 180),
     address: String(row.L_Address ?? ""),
     city: String(row.L_City ?? ""),
     zip: row.L_Zip ?? null,
@@ -322,7 +327,7 @@ export async function getActiveListingsByIds(listingIds: readonly string[]): Pro
 
 export function buildListingDetailsQuery(listingId: string): BuiltQuery {
   return {
-    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt, LMD_MP_Latitude, LMD_MP_Longitude
+    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt
     FROM rets_property WHERE L_Status = 'Active' AND L_ListingID = ? LIMIT 1`,
     params: [listingId],
   };

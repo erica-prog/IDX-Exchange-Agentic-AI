@@ -34,6 +34,7 @@ const server = createWebServer({
   secureCookie: settings.secureCookie,
   trustPersonHeader: settings.trustPersonHeader,
   dailyLimit: settings.dailyLimit,
+  maps: settings.maps,
 });
 server.on("error", (error: NodeJS.ErrnoException) => {
   console.error(error.code === "EADDRINUSE" ? `Port ${port} is already in use. Stop the other server, or set IDX_WEB_PORT.` : `web server: ${error.code ?? error.name}`);

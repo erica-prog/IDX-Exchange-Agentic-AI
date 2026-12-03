@@ -1,4 +1,5 @@
 import { WHATSAPP_MAX_CARDS } from "../channels/whatsapp/format.js";
+import { followUp } from "./follow-up.js";
 import type { ActiveListing, ListingDetails } from "../data/listings.js";
 import { isSoldHome, type LastSale, type SoldHome, type SoldHomeDetails } from "../data/sold-homes.js";
 import type { SoldComp } from "../data/sold.js";
@@ -152,11 +153,11 @@ export function formatSoldHomeCard(home: SoldHome): string {
   ].join("\n");
 }
 
-function yesNo(value: boolean | null): string {
+export function yesNo(value: boolean | null): string {
   return value == null ? "not reported" : value ? "yes" : "no";
 }
 
-function acres(sqft: number | null, given: number | null): string | null {
+export function acres(sqft: number | null, given: number | null): string | null {
   const value = given ?? (sqft ? sqft / 43_560 : null);
   return value ? `${value >= 10 ? Math.round(value) : value.toFixed(2).replace(/0$/, "")} acres` : null;
 }
@@ -167,7 +168,7 @@ export function mapLink(latitude: number | null, longitude: number | null): stri
   return `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
 }
 
-const LEVEL_LABELS: Record<string, string> = { One: "one level", Two: "two levels", ThreeOrMore: "three or more levels", MultiSplit: "split level", "One,Two": "one and two levels" };
+export const LEVEL_LABELS: Record<string, string> = { One: "one level", Two: "two levels", ThreeOrMore: "three or more levels", MultiSplit: "split level", "One,Two": "one and two levels" };
 
 /**
  * The grouped details card for a sale (D11-A): Sale, Home, Location, Representation.
@@ -231,12 +232,15 @@ export function formatSoldHomeDetails(home: SoldHomeDetails, position?: number, 
     ...(map ? [`* **Map:** [View on Google Maps](${map})`] : []),
     ...(representation ? [`* **Representation:** ${representation}.`] : []),
     ...(relisted ? ["", relistedNote(home, relisted)] : []),
-    "",
-    "---",
-    "",
-    'Say **"more like this"** for homes for sale like it, **"similar sales"** for what homes like it sold for, or **"how\'s the market there"** for the numbers.',
   ].join("\n");
 }
+
+/** What an opened sale invites (D139): a closing line on WhatsApp, buttons on the web. */
+export const SOLD_DETAIL_FOLLOW_UP = followUp('Say **"more like this"** for homes for sale like it, **"similar sales"** for what homes like it sold for, or **"how\'s the market there"** for the numbers.', [
+  { label: "Homes for sale like it", message: "more like this" },
+  { label: "Similar sales", message: "similar sales" },
+  { label: "Market summary", message: "how's the market there" },
+]);
 
 /** Every sold-homes reply names the data, the price kind, and the period. */
 export function soldSourceLine(dataThrough: string, windowLabel: string): string {
@@ -314,7 +318,12 @@ export function formatListingDetails(listing: ListingDetails, position?: number,
     ...facts,
     "",
     remarks,
-    "",
-    'Say "more like this" for similar homes, "can I offer less?" for the negotiating picture, or "how\'s the market there" for the numbers.',
   ].join("\n");
 }
+
+/** What an open active listing invites (D139): a closing line on WhatsApp, buttons on the web. */
+export const DETAIL_FOLLOW_UP = followUp('Say "more like this" for similar homes, "can I offer less?" for the negotiating picture, or "how\'s the market there" for the numbers.', [
+  { label: "More like this", message: "more like this" },
+  { label: "Can I offer less?", message: "can I offer less?" },
+  { label: "Market summary", message: "how's the market there" },
+]);

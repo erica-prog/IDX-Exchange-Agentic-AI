@@ -8,7 +8,10 @@ import type { Interpretation, KnowledgeAsk } from "../../nlu/interpretation.js";
 import { DEFAULT_SNAPSHOT_METRICS, METRICS, type MetricDef, type MetricId } from "../market-analytics/metrics.js";
 import type { AgentReply } from "../property-search/agent.js";
 import { followUp, type FollowUp } from "../../presentation/follow-up.js";
+import type { MetricCompareView, ReplyView } from "../../presentation/reply-view.js";
+import { LOW_VOLUME_SALES } from "../market-analytics/facts.js";
 import { runKnowledgeSearch, type KnowledgeFn, type KnowledgeHit, type KnowledgeResult } from "./python-bridge.js";
+import { fieldPassage, sectionOf, sectionPassages } from "./sections.js";
 
 export interface KnowledgeDeps {
   knowledge?: KnowledgeFn;
@@ -70,10 +73,15 @@ export interface FormattedKnowledge {
   shown: KnowledgeHit[];
   /** The closing invitation, kept out of `text` (D139). */
   followUp?: FollowUp;
+  /** The same answer as components (D138). */
+  view?: ReplyView;
 }
 
 /** After a full passage: "why?" names the sources; the web shows them in its source disclosure instead. */
 export const WHY_FOLLOW_UP = followUp('Say "why?" for where it came from.');
+
+/** After a "tell me more" with still more to show. */
+export const MORE_AGAIN_FOLLOW_UP = followUp('Say "tell me more" to keep going, or "why?" for where it came from.', [{ label: "Tell me more", message: "tell me more" }]);
 
 /** After a short definition: more of the passage, or its sources. */
 export const MORE_FOLLOW_UP = followUp('Say "tell me more" for the full passage, or "why?" for where it came from.', [{ label: "Tell me more", message: "tell me more" }]);
@@ -198,7 +206,18 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
     if (theirs) lines.push(`${capitalize(sourceLabel(other))}: ${theirs}`);
   }
   lines.push(source);
-  return { text: lines.join("\n"), shown: other ? [primary, other] : [primary], followUp: MORE_FOLLOW_UP };
+  // D138: a metric this assistant computes, with a document's own definition beside it, as two cards.
+  const view: MetricCompareView | undefined = metric && own && doc
+    ? {
+        kind: "metricCompare",
+        title: capitalize(metric.label),
+        lead: metric.plain,
+        assistant: { title: "Assistant calculation", badge: "Used for assistant statistics", text: metric.definition, minSales: metric.minSales, cautionBelow: LOW_VOLUME_SALES },
+        document: { title: `${doc.source === "primer" ? "Primer" : "Reference"} definition`, badge: capitalize(sourceLabel(doc)), text: plainSentences(doc.text, 2, 40) || doc.text },
+        note: "Where the definitions differ, the figures this assistant reports follow its own calculation.",
+      }
+    : undefined;
+  return { text: lines.join("\n"), shown: other ? [primary, other] : [primary], followUp: MORE_FOLLOW_UP, ...(view ? { view } : {}) };
 }
 
 /** "Why?" after a definition (D82): each source by name and what it contributed. Retrieval scores stay in the turn log. */
@@ -220,12 +239,241 @@ export function knowledgeProvenance(query: string, result: KnowledgeResult, show
   return lines;
 }
 
+/** What a whole-section or "tell me more" answer shows, and the passages it adds to the seen list. */
+export interface IncrementalKnowledge extends FormattedKnowledge {
+  seen: string[];
+}
+
+/** The section's own name: "Property Types" from "section 9 Property Types". */
+function sectionTitle(passages: KnowledgeHit[]): string {
+  const first = passages[0];
+  return first ? first.section.replace(/^section\s+\d+\s+/i, "").split(",")[0]!.trim() : "";
+}
+
+/** A table row's text without its leading label: "Condo: Unit within ..." becomes "Unit within ...". */
+function rowText(hit: KnowledgeHit): string {
+  return hit.text.replace(new RegExp(`^${hit.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*:\\s*`, "i"), "");
+}
+
+/** The MLS PropertyType values the Trestle field list names as examples ("Residential, Lease, ..."). */
+export function propertyTypeExamples(): string | null {
+  const row = fieldPassage("PropertyType");
+  const m = row ? /such as\s+(.+?)(?:,?\s*etc\.*)?\s*$/i.exec(row.text) : null;
+  return m ? m[1]!.replace(/\.+$/, "").trim() : null;
+}
+
+/** "Compare condo and townhouse" and "search one type": what a property-types answer invites. */
+const TYPES_FOLLOW_UP = followUp('Say "what\'s the difference between a condo and a townhouse?" to compare two, or "condos in Pasadena" to search one type.', [
+  { label: "Compare condo and townhouse", message: "What's the difference between a condo and a townhouse?" },
+]);
+
+/**
+ * D141: a broad question about a primer section gets the whole section, in the primer's order: its introduction,
+ * every row (one line each), and its analyst note. The count is the primer's own ("5 property types in this primer"),
+ * never a claim about every MLS category (AC-C3); the Trestle field list's own examples are named beside it.
+ */
+export function formatSectionAnswer(section: string, options: { strict?: boolean } = {}): IncrementalKnowledge | null {
+  const passages = sectionPassages(section);
+  if (!passages.length) return null;
+  const title = sectionTitle(passages);
+  const rows = passages.filter((p) => p.chunkId.includes(":row-"));
+  const intro = passages.find((p) => !p.chunkId.includes(":row-") && !/analyst note/i.test(p.term));
+  const notes = passages.filter((p) => /analyst note/i.test(p.term));
+  const lines = [`*${title}*`];
+  if (intro) lines.push(plainSentences(intro.text, 2, 60) || intro.text);
+  if (rows.length) {
+    lines.push("", `The primer explains ${rows.length} ${title.toLowerCase()}:`);
+    // Whole rows (review F1): a shortened row would make "there is nothing more in it" untrue.
+    for (const row of rows) lines.push(`• *${row.term}*: ${rowText(row)}`);
+  }
+  for (const note of notes) lines.push("", `Analyst note: ${note.text}`);
+  const doc = passages[0]!;
+  let source = `Source: ${doc.title}, ${doc.section.split(",")[0]}. These are the ${rows.length} ${title.toLowerCase()} this primer explains, not every MLS category.`;
+  const examples = section === "primer:9" && !options.strict ? propertyTypeExamples() : null;
+  if (examples) source += ` The MLS PropertyType field also uses values such as ${examples} (Trestle field list).`;
+  lines.push("", source);
+  return {
+    text: lines.join("\n"),
+    shown: passages,
+    seen: passages.map((p) => p.chunkId),
+    ...(section === "primer:9" ? { followUp: TYPES_FOLLOW_UP } : {}),
+    view: {
+      kind: "sectionCards",
+      title,
+      intro: intro ? plainSentences(intro.text, 2, 60) || intro.text : "",
+      count: rows.length,
+      cards: rows.map((row) => ({
+        name: row.term,
+        definition: rowText(row),
+        ...(section === "primer:9" && TYPE_SEARCH[row.term] && row.term !== "Manufactured" ? { search: TYPE_SEARCH[row.term] } : {}),
+      })),
+      ...(notes.length ? { note: notes.map((n) => n.text).join(" ") } : {}),
+      source: `${doc.title}, ${doc.section.split(",")[0]}`,
+      ...(examples ? { alsoKnown: `The MLS PropertyType field also uses values such as ${examples} (Trestle field list).` } : {}),
+    },
+  };
+}
+
+/** How to search each primer type, in words the search parser reads as a type filter (src/nlu/property-filters.ts). */
+export const TYPE_SEARCH: Readonly<Record<string, string>> = {
+  "Single Family": "single-family homes",
+  Condo: "condos",
+  Townhouse: "townhouses",
+  "Multi-Family": "multi-family homes",
+  Manufactured: "manufactured homes",
+};
+
+/** "What's the difference between a condo and a townhouse?" */
+const DIFFERENCE = /difference\s+between\s+(?:an?\s+|the\s+)?(.+?)\s+and\s+(?:an?\s+|the\s+)?(.+?)\s*[?.!]*$/i;
+
+function sameTerm(asked: string, term: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, " ").trim().replace(/(?:es|s)$/, "");
+  const a = norm(asked);
+  const t = norm(term);
+  return a === t || a.startsWith(`${t} `) || t.startsWith(`${a} `) || (t === "condo" && /^condominium/.test(a)) || (t === "single family" && /^(?:single family home|house|sfr)$/.test(a));
+}
+
+/**
+ * D141: the comparison a property-types answer offers. When both sides are rows of the same primer section, both rows
+ * are shown in full, side by side in the primer's order; otherwise the ranked answer stands.
+ */
+export function formatRowComparison(query: string, hits: readonly KnowledgeHit[], city?: string): IncrementalKnowledge | null {
+  const m = DIFFERENCE.exec(query);
+  if (!m) return null;
+  // Property types only (review F6): elsewhere ("DOM and CDOM") the ranked answer keeps this assistant's own rule.
+  const section = hits.map((h) => sectionOf(h.chunkId)).find((s) => s === "primer:9");
+  if (!section) return null;
+  const rows = sectionPassages(section).filter((p) => p.chunkId.includes(":row-"));
+  const left = rows.find((r) => sameTerm(m[1]!, r.term));
+  const right = rows.find((r) => sameTerm(m[2]!, r.term));
+  if (!left || !right || left === right) return null;
+  const pair = rows.filter((r) => r === left || r === right);
+  const doc = pair[0]!;
+  return {
+    text: [
+      `*${left.term} vs. ${right.term}*`,
+      ...pair.map((r) => `• *${r.term}*: ${rowText(r)}`),
+      "",
+      `Source: ${doc.title}, ${doc.section.split(",")[0]}.`,
+    ].join("\n"),
+    shown: pair,
+    seen: pair.map((r) => r.chunkId),
+    followUp: (() => {
+      const words = [left, right].map((r) => TYPE_SEARCH[r.term] ?? r.term.toLowerCase());
+      const asked = (w: string) => (city ? `${w} in ${city}` : w);
+      return followUp(
+        city ? `Say "${asked(words[0]!)}" or "${asked(words[1]!)}" to search one type.` : `Say "${words[0]}" or "${words[1]}" with a city to search one type.`,
+        [left, right].filter((r) => r.term !== "Manufactured").map((r, i) => ({ label: `Search ${words[i]}`, message: asked(words[i]!) })),
+      );
+    })(),
+  };
+}
+
+/** True when every sentence of the passage (four words or more) appears in the reply text. */
+function wholeIn(reply: string, hit: KnowledgeHit): boolean {
+  const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%]+/g, " ").trim();
+  const said = norm(reply);
+  const sentences = rowText(hit).split(/(?<=[.!?])\s+|\n+/).map(norm).filter((s) => s.split(" ").length >= 4);
+  return sentences.length > 0 && sentences.every((s) => said.includes(s));
+}
+
+/** Passages per "tell me more". */
+const MORE_PER_TURN = 2;
+
+/**
+ * D142: "tell me more" never repeats. It shows, in order, this assistant's full rule (the first answer gave only its
+ * summary), then the retrieved documents not yet shown, then the rest of the primer section the definition came from,
+ * at most two passages a turn. When nothing new is left it says so and offers a next step instead of the same text.
+ */
+export function formatMoreKnowledge(result: KnowledgeResult, seen: readonly string[], subject: string, isMetric = false): IncrementalKnowledge {
+  if (result.error) return { text: UNAVAILABLE, shown: [], seen: [] };
+  if (result.abstain || !result.hits.length) return { text: NOT_COVERED, shown: [], seen: [] };
+  const done = new Set(seen);
+  const candidates: Array<{ hit: KnowledgeHit; key: string }> = [];
+  const add = (hit: KnowledgeHit, key = hit.chunkId) => {
+    if (!done.has(key) && !candidates.some((c) => c.key === key)) candidates.push({ hit, key });
+  };
+  const top = result.hits.slice(0, 3);
+  for (const h of top.filter((h) => OWN_SOURCES.has(h.source))) add(h, `${h.chunkId}#full`);
+  for (const h of top.filter((h) => !OWN_SOURCES.has(h.source) && h.source !== "summary")) add(h);
+  const section = top.map((h) => sectionOf(h.chunkId)).find((s): s is string => Boolean(s));
+  if (section) for (const h of sectionPassages(section)) add(h);
+  if (!candidates.length) {
+    return {
+      text: `That's everything my reference material has on ${subject} (${result.hits.slice(0, 2).map(sourceLabel).join("; ")}).${isMetric ? ` Ask how it looks in a city, for example "${subject} in Pasadena".` : " Ask about a related term."}`,
+      shown: [],
+      seen: [],
+      followUp: WHY_FOLLOW_UP,
+    };
+  }
+  const now = candidates.slice(0, MORE_PER_TURN);
+  const blocks = now.map(({ hit }) => `${heading(hit)}\n${hit.text}\n${sourceLine(hit)}`);
+  const families = new Set(now.map(({ hit }) => (OWN_SOURCES.has(hit.source) ? "own" : "doc")));
+  if (families.size > 1) blocks.push("Where the two definitions differ, the numbers I quote follow my own rule.");
+  const more = candidates.length > now.length;
+  return {
+    text: blocks.join("\n\n"),
+    shown: now.map((c) => c.hit),
+    seen: now.map((c) => c.key),
+    followUp: more ? MORE_AGAIN_FOLLOW_UP : WHY_FOLLOW_UP,
+  };
+}
+
+/** Provenance for a whole-section answer: the document and section, read in full rather than ranked. */
+function sectionProvenance(shown: KnowledgeHit[], examples: boolean): string[] {
+  const doc = shown[0];
+  if (!doc) return [];
+  const lines = [`${doc.title}, ${doc.section.split(",")[0]}: the whole section (${shown.length} passages), in the primer's order.`];
+  if (examples) lines.push("Trestle Property field list (RESO standard), PropertyType: the example values named under the list.");
+  return lines;
+}
+
 export async function ragAgent(session: UserSession, interp: Interpretation, deps: KnowledgeDeps = {}): Promise<AgentReply> {
   const ask = interp.knowledge;
   if (!ask?.query) {
     const focus = session.discourse.focus;
     const inSnapshot = focus?.kind === "market" ? ` In that snapshot: ${DEFAULT_SNAPSHOT_METRICS.map((id) => METRICS[id].label).join(", ")}.` : "";
     return { reply: `${WHICH_TERM}${inSnapshot}`, summary: "asked which term to define", provenance: [], pendingQuestion: null };
+  }
+  const remember = (seen: string[]) => ({
+    discourse: {
+      ...session.discourse,
+      lastKnowledge: {
+        query: ask.query,
+        ...(ask.metric ? { metric: ask.metric } : {}),
+        ...(ask.sources ? { sources: ask.sources } : {}),
+        ...(ask.section ? { section: ask.section } : {}),
+        seen: [...new Set([...(ask.full ? ask.seen ?? [] : []), ...seen])],
+      },
+    },
+  });
+  // D141: a whole section, read from the chunk files; "tell me more" after it has nothing new to add.
+  if (ask.section) {
+    const whole = formatSectionAnswer(ask.section, { strict: ask.strict });
+    if (whole) {
+      const done = new Set(ask.full ? ask.seen ?? [] : []);
+      if (ask.full && whole.seen.every((id) => done.has(id))) {
+        const subject = sectionTitle(whole.shown).toLowerCase();
+        return {
+          reply: `That's the whole primer section on ${subject}; there is nothing more in it. I can compare two types, or search homes of one type.`,
+          summary: `nothing more on ${subject}`,
+          provenance: sectionProvenance(whole.shown, false),
+          pendingQuestion: null,
+          followUp: TYPES_FOLLOW_UP,
+          sessionChanges: remember([]),
+        };
+      }
+      return {
+        reply: whole.text,
+        summary: `listed the primer's ${sectionTitle(whole.shown).toLowerCase()}`,
+        provenance: sectionProvenance(whole.shown, ask.section === "primer:9" && !ask.strict && Boolean(propertyTypeExamples())),
+        pendingQuestion: null,
+        ...(whole.followUp ? { followUp: whole.followUp } : {}),
+        ...(whole.view ? { view: whole.view } : {}),
+        sessionChanges: remember(whole.seen),
+        // No knowledge facts: a 100-word rewrite would drop types from the list.
+      };
+    }
   }
   const retrieve = deps.knowledge ?? runKnowledgeSearch;
   // D85: the primer first; every source when the primer has nothing on it.
@@ -242,20 +490,33 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
     const rule = own.hits[0];
     if (rule && !own.error) result = { ...result, hits: [...result.hits, { ...rule, lexical: Math.max(rule.lexical, 1) }] };
   }
-  const { text, shown, followUp: next } = ask.full ? formatKnowledgeReply(result) : formatShortKnowledge(result, ask);
+  const top = result.hits[0];
+  const subject = ask.metric && ask.metric in METRICS ? METRICS[ask.metric as MetricId].label : top?.term.split(":")[0]!.trim() ?? "that";
+  // D142: "tell me more" adds only what was not shown; a saved summary keeps its own full reply.
+  const incremental = ask.full && top?.source !== "summary"
+    ? formatMoreKnowledge(result, ask.seen ?? [], subject, Boolean(ask.metric && ask.metric in METRICS))
+    : !ask.full && !result.error && !result.abstain ? formatRowComparison(ask.query, result.hits, session.discourse.focus?.city ?? session.discourse.lastReferencedCity) : null;
+  const formatted = incremental ?? (ask.full ? formatKnowledgeReply(result) : formatShortKnowledge(result, ask));
+  const { text, shown, followUp: next, view } = formatted;
+  // Review F3: a document passage counts as seen only when every sentence of it was shown; a summary leaves the
+  // rest for "tell me more". This assistant's own rule is keyed "#full" in formatMoreKnowledge, so its summary never hides it.
+  const seenNow = incremental ? incremental.seen : shown.map((h) => (OWN_SOURCES.has(h.source) || wholeIn(text, h) ? h.chunkId : `${h.chunkId}#summary`));
   const defined = shown[0]?.term;
   // A saved summary makes its city the subject, so "and now?", "why?", and "more" follow it.
   const summaryCity = shown[0]?.source === "summary" ? shown[0].term.replace(/\s+summary$/i, "") : undefined;
   const focus: Focus | undefined = summaryCity ? { kind: "market", query: ask.query, city: summaryCity, itemIds: [], page: 1, market: { metrics: [], scope: { cities: [summaryCity] }, depth: "quick" } } : undefined;
   return {
     reply: text,
-    summary: result.error ? "reference material unavailable" : defined ? `defined ${defined}` : `no reference material for that question`,
-    provenance: knowledgeProvenance(ask.query, result, shown),
+    summary: result.error ? "reference material unavailable" : defined ? `defined ${defined}` : incremental ? `nothing more on ${subject}` : `no reference material for that question`,
+    // Review F4: "nothing left" still names the sources the answers came from, not "nothing covers that".
+    provenance: knowledgeProvenance(ask.query, result, shown.length || !incremental ? shown : result.hits.slice(0, 2)),
     pendingQuestion: null,
     ...(focus ? { focus } : {}),
     ...(next ? { followUp: next } : {}),
-    sessionChanges: { discourse: { ...session.discourse, lastKnowledge: { query: ask.query, ...(ask.metric ? { metric: ask.metric } : {}), ...(ask.sources ? { sources: ask.sources } : {}) } } },
-    // For the grounded rewrite (IDX_LLM=on): the passages, never more than the retriever returned.
-    facts: { kind: "knowledge", query: ask.query, hits: result.hits, shown: shown.map((h) => h.chunkId), abstain: result.abstain || Boolean(result.error), stale: result.stale },
+    ...(view ? { view } : {}),
+    sessionChanges: remember(seenNow),
+    // For the grounded rewrite (IDX_LLM=on): the passages, never more than the retriever returned. Review F5: only the
+    // first answer is rewritten; a rewrite of "tell me more" or a comparison would answer the original question again.
+    ...(incremental ? {} : { facts: { kind: "knowledge", query: ask.query, hits: result.hits, shown: shown.map((h) => h.chunkId), abstain: result.abstain || Boolean(result.error), stale: result.stale } }),
   };
 }

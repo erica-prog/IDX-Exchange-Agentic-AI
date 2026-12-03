@@ -2,6 +2,7 @@
 // and checked against recent sales. Seeds are a listing the
 // user pointed at, the last one they opened, or their own criteria.
 
+import { followUp } from "../../presentation/follow-up.js";
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
 import { isSoldHome, isSoldId, type LastSale } from "../../data/sold-homes.js";
@@ -244,7 +245,6 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     topOther,
     leftOut ? `Not shown: ${leftOut}.` : null,
     `${result.seedKind === "sold" ? "Match scores compare price, size, bedrooms, type and location only, because a sold home has no description to compare." : `Match scores blend price, beds, city and how the description reads (${result.profile} profile).`} Comps are sales within 20% of each home's size${window ? `, ${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : ""} (sale prices); asking prices are shown on the cards.`,
-    'Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".',
     listingsSourceLine(asOf),
   ].filter(Boolean).join("\n\n");
 
@@ -282,6 +282,13 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     ],
     pendingQuestion: null,
     sessionChanges: { lastResults: ordered.map((i) => byId.get(i.listingId)!), page },
+    // D139: the closing invitation, apart from the cards: a line on WhatsApp, buttons on the web.
+    followUp: followUp('Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".', [
+      { label: "Why #1?", message: "why #1?" },
+      { label: "More like #1", message: "more like #1" },
+      { label: "Same city only", message: "same city only" },
+      { label: "More", message: "more" },
+    ], "You can also drop a home (\"not #3\") or ask about offering less on one (\"can I offer less on #1?\")."),
   };
 }
 

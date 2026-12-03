@@ -13,7 +13,7 @@ import {
   type CityMarketStats,
 } from "../../src/data/sold.js";
 import { resolveCity, suggestCities, suggestCitiesFromMessage } from "../../src/nlu/location.js";
-import { formatCityNotFound, formatMarketSummary } from "../../src/presentation/market-summary.js";
+import { formatCityNotFound, formatMarketSummary, trendSentence } from "../../src/presentation/market-summary.js";
 
 function placeholderCount(sql: string): number {
   return sql.split("?").length - 1;
@@ -129,6 +129,19 @@ describe("trend reading", () => {
 });
 
 describe("formatMarketSummary", () => {
+  test("IDX-MKT-039 AC-C8: the price move is named as a change in the mean of complete months, with both means and both sample sizes, never as a median change", () => {
+    const reading = summarizeTrend(SAN_DIEGO_TREND)!;
+    assert.ok(reading.priorAvg && reading.recentSales && reading.priorSales);
+    const sentence = trendSentence(reading);
+    assert.match(sentence, /^The average \(mean\) sale price was (?:up|down) \d+\.\d%: \$[\d,]+ in [A-Z][a-z]{2}(?:-[A-Z][a-z]{2})? \([\d,]+ sales\) versus \$[\d,]+ in [A-Z][a-z]{2}(?:-[A-Z][a-z]{2})? \([\d,]+ sales\)\./);
+    assert.match(sentence, /not the median/);
+    assert.doesNotMatch(sentence, /median (?:sale )?price (?:was |is )?(?:up|down|rose|fell)/i);
+    // The stated change follows from the two stated means (independent arithmetic, rounded as written).
+    const [recent, prior] = [...sentence.matchAll(/\$([\d,]+) in/g)].map((m) => Number(m[1]!.replace(/,/g, "")));
+    const pct = Number(/was (?:up|down) (\d+\.\d)%/.exec(sentence)![1]);
+    assert.ok(Math.abs(Math.abs(((recent! - prior!) / prior!) * 100) - pct) <= 0.06, `${pct}% from ${recent} and ${prior}`);
+  });
+
   test("high-volume city reads as a plain-English paragraph with a verdict", () => {
     const text = formatMarketSummary(SAN_DIEGO, SAN_DIEGO_TREND);
     assert.match(text, /^\*San Diego market snapshot\*/);
@@ -136,7 +149,7 @@ describe("formatMarketSummary", () => {
     assert.match(text, /median of \$950,000/);
     assert.match(text, /\$726 per sq ft/);
     assert.match(text, /99\.5% of list price/);
-    assert.match(text, /Average sale prices were up \d+\.\d%: Jun-Jul/);
+    assert.match(text, /The average \(mean\) sale price was up \d+\.\d%: \$[\d,]+ in Jun-Jul/);
     assert.match(text, /\*Bottom line:\* San Diego looks like a fairly balanced market/);
     assert.ok(!text.includes("|"), "no table formatting");
   });
@@ -251,7 +264,7 @@ import {
   windowEndingAt,
   type MarketStats,
 } from "../../src/data/sold.js";
-import { marketFollowUp, provenanceFromFacts, renderBrief, renderComparison, renderComps, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
+import { chartMonths, marketFollowUp, marketPanelView, provenanceFromFacts, renderBrief, renderComparison, renderComps, renderPriceCheck, renderRanking, renderSnapshot } from "../../src/presentation/market-facts.js";
 
 const WINDOW = windowEndingAt("2026-08-14", 12);
 
@@ -338,7 +351,7 @@ describe("facts and renderers", () => {
     assert.match(text, /Half the sales landed between \$900,000 and \$1,900,000/);
     assert.match(text, /61\.2% of sales closed above the asking price/);
     assert.match(text, /\*Month by month\*/);
-    assert.match(text, /Average sale prices were up/);
+    assert.match(text, /The average \(mean\) sale price was up/);
     assert.match(text, /\*My read:\* Pasadena looks like a seller's market: sellers got 103\.2% of list price on average, half the homes went under contract within 12 days, 61% sold above asking and 17% had a price cut before selling\./);
     assert.ok(factNumbers(facts).includes(831));
   });
@@ -388,9 +401,59 @@ describe("facts and renderers", () => {
     assert.deepEqual(marketFollowUp(brief), { text: 'Say "why?" for the numbers or "full analysis" for everything.', actions: [{ label: "Full analysis", message: "full analysis" }] });
     const comparison: MarketFacts = { ...base, kind: "comparison", depth: "quick", cities: [cityFactsFrom(fakeStats("Glendale"), null), pasadena] };
     assert.doesNotMatch(renderComparison(comparison), /Say "/);
-    assert.deepEqual(marketFollowUp(comparison), { text: 'Say "why?" for how these are computed, or name a third city.', actions: [] });
+    assert.deepEqual(marketFollowUp(comparison), { text: 'Say "why?" for how these are computed, or name a third city.', actions: [], web: "Name a third city to add it to the comparison." });
     assert.equal(marketFollowUp({ ...base, kind: "snapshot", depth: "analysis", cities: [pasadena] }), undefined, "the full snapshot has no hint");
     assert.equal(marketFollowUp({ ...base, kind: "comps", depth: "quick", cities: [pasadena], comps: [] }), undefined, "no sales, nothing to open");
+  });
+
+  test("IDX-MKT-040 D138/D144/D145: the snapshot panel puts the scope first, rounds as the text does, charts complete months only, and keeps the mean change apart from the median", () => {
+    // A thin first month (10 sales) and the partial month the data ends in (Aug, through the 14th) are left out.
+    const trend = { dataThrough: "2026-08-14", months: [month("2026-03", 10, 1_400_000), month("2026-04", 100, 1_500_000), month("2026-05", 100, 1_520_000), month("2026-06", 100, 1_600_000), month("2026-07", 100, 1_640_000), month("2026-08", 40, 1_700_000)] };
+    const c = cityFactsFrom(fakeStats("Pasadena", { quickSalePct: 44.7, overAskingPct: 55.1, priceCutPct: 16.6 }), trend);
+    const facts: MarketFacts = { kind: "snapshot", requestedMetrics: [], depth: "quick", window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false }, segmentLabel: null, cities: [c], flags: [] };
+    const view = marketPanelView(facts)!;
+    assert.equal(view.kind, "marketPanel");
+    assert.match(view.scope, /^441 closed residential sales \(sale prices, not asking prices\) from Mar 31 to Aug 12, 2026 · data through Aug 14, 2026$/);
+    assert.deepEqual(view.kpis.map((k) => k.label), ["Median sale price", "Median days to contract", "Mean sale-to-list ratio", "Price-cut share"]);
+    assert.deepEqual(view.kpis.map((k) => k.value), ["$1,298,000", "12 days", "103.2%", "17%"]);
+    assert.match(view.kpis[1]!.detail!, /45% under contract within two weeks/, "whole percents, as the text writes them");
+    const text = renderSnapshot(facts);
+    for (const k of view.kpis) assert.ok(text.includes(k.value.replace(" days", "")), `${k.value} is in the text`);
+    assert.deepEqual(view.months.map((m) => m.month), ["2026-04", "2026-05", "2026-06", "2026-07"]);
+    assert.deepEqual(chartMonths(c, "2026-08-31").map((m) => m.month).at(-1), "2026-08", "a month that ran to its end is complete");
+    assert.equal(view.meanChange?.priorLabel, "Apr-May");
+    assert.equal(view.meanChange?.recentSales, 200);
+    assert.equal(view.meanChange?.pct, Number(Math.abs(c.trend!.changePct).toFixed(1)));
+    assert.ok(!view.kpis.some((k) => /\+|change|up|down/i.test(`${k.value} ${k.detail ?? ""}`)), "no change figure sits on a median KPI");
+    assert.equal(marketPanelView({ ...facts, depth: "brief" }), null, "the brief stays text");
+    assert.equal(marketPanelView({ ...facts, requestedMetrics: ["median_price"] }), null, "a targeted answer stays text");
+    assert.deepEqual(marketPanelView({ ...facts, cities: [cityFactsFrom(fakeStats("Pasadena", { avgPricePerSqft: null as unknown as number }), null)] })!.kpis[0]!.detail, "Average $1,659,955", "a missing figure is left out, not shown as zero");
+  });
+
+  test("IDX-MKT-041 review of C3/W3: a flat mean is stated in full, thin and partial months are never charted, the median rule matches the trend, segments give the true reason, and the narrator may quote the means", () => {
+    // Flat: both means and both sample sizes, "about level", never a median change.
+    const flat = trendSentence({ direction: "flat", changePct: 1.2, recentLabel: "Jun-Jul", priorLabel: "Apr-May", recentAvg: 1_012_000, priorAvg: 1_000_000, recentSales: 190, priorSales: 180 });
+    assert.equal(flat, "The average (mean) sale price was about level (within 1.2%): $1,012,000 in Jun-Jul (190 sales) versus $1,000,000 in Apr-May (180 sales). Complete months only; this compares averages of the homes that sold, not the median, and not the value of any one home.");
+    const base = { requestedMetrics: [], depth: "quick" as const, window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-31", explicit: false }, segmentLabel: null, flags: [] };
+    // A one-sale month inside the range is listed but flagged thin; a city under 10 sales has no months to chart.
+    const thin = cityFactsFrom(fakeStats("Thinville", { soldCount: 25 }), { dataThrough: "2026-08-31", months: [month("2026-04", 8, 1_100_000), month("2026-05", 1, 2_400_000), month("2026-06", 9, 1_120_000), month("2026-07", 7, 1_090_000)] });
+    assert.deepEqual(chartMonths(thin, "2026-08-31").map((m) => [m.month, Boolean(m.thin)]), [["2026-04", false], ["2026-05", true], ["2026-06", false], ["2026-07", false]]);
+    const tiny = cityFactsFrom(fakeStats("Tiny", { soldCount: 6 }), { dataThrough: "2026-08-31", months: [month("2026-04", 1, 900_000), month("2026-05", 2, 950_000), month("2026-06", 2, 980_000), month("2026-07", 1, 990_000)] });
+    assert.deepEqual(chartMonths(tiny, "2026-08-31"), []);
+    // The same median as summarizeTrend: with counts 13, 40, 60, 100 the cutoff is 12.5, so the 13-sale edge month stays.
+    const even = cityFactsFrom(fakeStats("Even"), { dataThrough: "2026-08-31", months: [month("2026-04", 13, 1_000_000), month("2026-05", 40, 1_000_000), month("2026-06", 60, 1_000_000), month("2026-07", 100, 1_000_000)] });
+    assert.equal(chartMonths(even, "2026-08-31")[0]?.month, "2026-04");
+    // A window that starts mid-month makes that month partial for the monthly table (segments).
+    assert.equal(chartMonths(even, "2026-08-31", "2026-04-14")[0]?.month, "2026-05");
+    // A segment never gets a trend, so the reason given is that, not "too few sales".
+    const segment = marketPanelView({ ...base, kind: "snapshot", segmentLabel: "3+ bed", cities: [cityFactsFrom(fakeStats("Pasadena"), null)] })!;
+    assert.ok(segment.notes.includes("No price trend is computed for a filtered set of homes, so the monthly figures are context only."));
+    assert.ok(!segment.notes.some((n) => /aren't enough sales per month/.test(n)));
+    assert.match(segment.kpis[0]!.detail!, /average \$831 per sq ft/);
+    // The narrator's grounding accepts the means and counts the trend sentence states (IDX_LLM=on).
+    const pas = cityFactsFrom(fakeStats("Pasadena"), { dataThrough: "2026-08-14", months: [month("2026-04", 100, 1_500_000), month("2026-05", 100, 1_520_000), month("2026-06", 100, 1_600_000), month("2026-07", 100, 1_640_000)] });
+    const numbers = factNumbers({ ...base, kind: "snapshot", cities: [pas] });
+    for (const v of [pas.trend!.recentAvg, pas.trend!.priorAvg!, pas.trend!.recentSales!, pas.trend!.priorSales!]) assert.ok(numbers.includes(Math.round(v)), `${Math.round(v)} is a fact`);
   });
 
   test("IDX-MKT-014 rankings list cities with the metric and sample size", () => {

@@ -6,8 +6,11 @@ import { beforeEach, describe, test } from "node:test";
 import type { KnowledgeFn, KnowledgeHit, KnowledgeResult } from "../../src/agents/knowledge/python-bridge.js";
 import { companionOf, formatKnowledgeReply, NOT_COVERED, parseKnowledgeJsonForTests } from "./knowledge-helpers.js";
 import type { MarketStats } from "../../src/data/sold.js";
-import { MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
-import { knowledgeProvenance, PRIMER_NOT_COVERED } from "../../src/agents/knowledge/agent.js";
+import { freshSession, MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
+import { classifyByRules } from "../../src/orchestrator/router.js";
+import { knowledgeProvenance, PRIMER_NOT_COVERED, ragAgent, TYPE_SEARCH } from "../../src/agents/knowledge/agent.js";
+import { sectionPassages } from "../../src/agents/knowledge/sections.js";
+import { METRICS } from "../../src/agents/market-analytics/metrics.js";
 import { orchestrate, type OrchestratorDeps } from "../../src/orchestrator/orchestrate.js";
 import { toWebReply } from "../../src/channels/web/server.js";
 import { KNOWN_CITIES } from "./router.test.js";
@@ -345,15 +348,16 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.deepEqual(h.queries, [{ query: odd, topK: 3 }]);
     assert.match(turn.reply, /Escrow is a neutral third-party account/);
   });
-  test("IDX-KB-050 D81: 'tell me more' right after a definition shows the full passages for the same question; elsewhere it is not a definition", async () => {
+  test("IDX-KB-050 D81/D142: 'tell me more' right after a definition shows more passages for the same question, never the one already quoted; elsewhere it is not a definition", async () => {
     const h = harness();
     await orchestrate("u", "What does DOM mean?", h);
     const more = await orchestrate("u", "tell me more", h);
     assert.equal(more.interpretation.intent, "knowledge");
     assert.equal(more.interpretation.knowledge?.full, true);
     assert.equal(h.queries.at(-1)?.query, "What does DOM mean?");
-    assert.match(more.reply, /^\*DOM\*\nDOM: Days on Market\. Days from listing date to Pending or Close/m);
-    assert.match(more.reply, /From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\./);
+    // D142: the primer's one-line DOM row was quoted in the first answer, so it is not shown again.
+    assert.doesNotMatch(more.reply, /^\*DOM\*\nDOM: Days on Market\./m);
+    assert.match(more.reply, /From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)/);
     const other = await orchestrate("w", "tell me more", harness());
     assert.notEqual(other.interpretation.intent, "knowledge", "with no definition before it, 'tell me more' is not one");
   });
@@ -464,11 +468,138 @@ describe("knowledge answers: follow-ups and freshness (chat UX refresh D139, D14
     assert.deepEqual(web.actions, [{ label: "Tell me more", message: "tell me more" }]);
     const more = await orchestrate("u", "tell me more", h);
     assert.equal((more.reply.match(/Say "/g) ?? []).length, 1);
-    assert.equal(toWebReply(more).actions, undefined, "'why?' is the web's source disclosure, not a button");
+    // D142: new passages remain after the first "tell me more", so the button stays; "why?" never becomes one.
+    assert.deepEqual(toWebReply(more).actions, [{ label: "Tell me more", message: "tell me more" }]);
     assert.doesNotMatch(toWebReply(more).text, /Say "/);
     const staleIndex: Harness = { ...harness(), knowledge: async () => ({ ...result([DOM, DOM_METHOD]), stale: ["method: knowledge/method.md changed after the chunks were built"] }) };
     const old = await orchestrate("s", "What does DOM mean?", staleIndex);
     assert.doesNotMatch(old.reply, /older than its sources/, "AC-C6");
     assert.ok(old.provenance.some((line) => /older than its sources/.test(line)), "AC-C6: still in the provenance");
+  });
+});
+
+describe("whole sections and incremental depth (chat UX refresh D141, D142)", () => {
+  // The oracle is the primer's own chunk file, not the formatter: section 9 has five type rows.
+  const typeRows = () => sectionPassages("primer:9").filter((p) => p.chunkId.includes(":row-")).map((p) => p.term);
+
+  test("IDX-KB-058 AC-C2/AC-C3: broad property-type questions return every type in the primer, with the primer's own count, and a filter keeps it a search", async () => {
+    assert.deepEqual(typeRows(), ["Single Family", "Condo", "Townhouse", "Multi-Family", "Manufactured"]);
+    for (const question of ["What are the main property types?", "What are the property types?", "What are the 9 property types?", "Show all property types", "What types of homes are there?"]) {
+      const h = harness();
+      const turn = await orchestrate(`u-${question}`, question, h);
+      assert.equal(turn.interpretation.intent, "knowledge", question);
+      assert.equal(turn.interpretation.knowledge?.section, "primer:9", question);
+      for (const type of typeRows()) assert.match(turn.reply, new RegExp(`• \\*${type}\\*: `), `${question}: ${type}`);
+      assert.match(turn.reply, /The primer explains 5 property types:/, question);
+      assert.match(turn.reply, /not every MLS category/, "AC-C3: the count is the primer's, not the MLS's");
+      assert.doesNotMatch(turn.reply, /(?<!section )\b(?:9|nine) (?:property )?types\b|all MLS classifications/i, "never the design's nine");
+      assert.equal(h.queries.length, 0, "a whole section is read, not ranked");
+      assert.deepEqual(turn.followUp?.actions, [{ label: "Compare condo and townhouse", message: "What's the difference between a condo and a townhouse?" }]);
+    }
+    // The router alone for the searches: a full turn would query the listing database.
+    const route = (text: string) => classifyByRules(text, { session: freshSession(Date.now()), knownCities: KNOWN_CITIES });
+    assert.notEqual((await route("condos in Irvine under $900k")).intent, "knowledge", "a search with a type word is still a search");
+    assert.notEqual((await route("what property types are for sale in Irvine?")).knowledge?.section, "primer:9", "with a city it is a search, not the primer section");
+  });
+
+  test("IDX-KB-059 AC-C4: each 'tell me more' adds only passages not shown yet, and says so when nothing is left", async () => {
+    const h = harness();
+    await orchestrate("u", "What does days on market mean?", h);
+    const replies: string[] = [];
+    for (let i = 0; i < 6; i++) replies.push((await orchestrate("u", "tell me more", h)).reply);
+    const headings = replies.map((r) => [...r.matchAll(/^\*([^*\n]+)\*$/gm)].map((m) => m[1]!));
+    const all = headings.flat();
+    assert.equal(new Set(all).size, all.length, `no passage twice: ${JSON.stringify(headings)}`);
+    for (const passage of sectionPassages("primer:8").filter((p) => p.chunkId !== "primer:8:row-dom")) {
+      assert.ok(all.includes(passage.term), `the section's "${passage.term}" is reached`);
+    }
+    const last = replies.findIndex((r) => /That's everything my reference material has on days on market/.test(r));
+    assert.ok(last > 0, "an end is said");
+    assert.ok(replies.slice(last).every((r) => /That's everything/.test(r)), "and stays said, without repeating passages");
+    const types = harness();
+    await orchestrate("v", "What are the main property types?", types);
+    const done = await orchestrate("v", "tell me more", types);
+    assert.match(done.reply, /^That's the whole primer section on property types; there is nothing more in it\./);
+  });
+
+  test("IDX-KB-060 D141: 'what's the difference between a condo and a townhouse?' shows both primer rows in full, with searches the parser reads as types", async () => {
+    const h: Harness = { ...harness(), knowledge: async () => result(sectionPassages("primer:9").filter((p) => /condo|townhouse/.test(p.chunkId))) };
+    const turn = await orchestrate("u", "What's the difference between a condo and a townhouse?", h);
+    assert.match(turn.reply, /^\*Condo vs\. Townhouse\*\n• \*Condo\*: Unit within a multi- unit building\..*\n• \*Townhouse\*: Attached home/);
+    // No city in this conversation, so none is invented (review F6); the buttons search each type.
+    assert.match(turn.reply, /Say "condos" or "townhouses" with a city to search one type\./);
+    assert.deepEqual(turn.followUp?.actions, [{ label: "Search condos", message: "condos" }, { label: "Search townhouses", message: "townhouses" }]);
+    for (const [type, phrase] of Object.entries(TYPE_SEARCH)) {
+      if (type === "Manufactured") continue; // no type filter for manufactured homes in the listing search
+      // The router alone: a full turn would run a real listing search.
+      const routed = await classifyByRules(`${phrase} in Pasadena`, { session: freshSession(Date.now()), knownCities: KNOWN_CITIES });
+      assert.ok(routed.filters.type, `${phrase} is read as a type`);
+    }
+  });
+});
+
+describe("knowledge views for the web (chat UX refresh D138)", () => {
+  test("IDX-KB-061 the DOM answer carries the assistant rule beside the primer's definition, and the property types carry one card per primer row; both reach the web reply", async () => {
+    const dom = await orchestrate("u", "What does days on market mean?", harness());
+    assert.equal(dom.view?.kind, "metricCompare");
+    if (dom.view?.kind !== "metricCompare") return;
+    assert.equal(dom.view.title, "Days on market");
+    assert.equal(dom.view.assistant.text, METRICS.dom.definition, "the assistant card is this assistant's own definition");
+    assert.equal(dom.view.assistant.minSales, METRICS.dom.minSales);
+    assert.equal(dom.view.assistant.cautionBelow, 10);
+    assert.match(dom.view.document.text, /^Days from listing date to Pending or Close for a single listing period\.?$/);
+    assert.match(dom.view.document.badge, /^Real Estate Data Analyst Primer, section 8/);
+    assert.deepEqual(toWebReply(dom).view, dom.view);
+    const types = await orchestrate("v", "What are the main property types?", harness());
+    assert.equal(types.view?.kind, "sectionCards");
+    if (types.view?.kind !== "sectionCards") return;
+    const rows = sectionPassages("primer:9").filter((p) => p.chunkId.includes(":row-"));
+    assert.equal(types.view.count, rows.length);
+    assert.deepEqual(types.view.cards.map((c) => c.name), rows.map((r) => r.term));
+    assert.equal(types.view.cards.find((c) => c.name === "Manufactured")?.search, undefined, "no search the listing parser cannot run");
+    assert.equal(types.view.cards.find((c) => c.name === "Condo")?.search, "condos");
+    for (const card of types.view.cards) assert.ok(types.reply.includes(card.definition), `${card.name}'s definition is in the text too`);
+    const plain = await orchestrate("w", "What does escrow mean?", harness());
+    assert.equal(plain.view, undefined, "a plain definition stays text");
+  });
+});
+
+describe("review round 1 of the chat UX refresh (conversation findings F1-F7, F11)", () => {
+  test("IDX-KB-062 whole rows before 'nothing more'; data questions are not the primer section; a summarized passage is shown in full on 'tell me more'; the end still names its sources; follow-ups are never rewritten; 'there' still reads the section", async () => {
+    // F1: every row whole, so "nothing more in it" is true.
+    const types = await orchestrate("u", "What are the main property types?", harness());
+    for (const row of sectionPassages("primer:9").filter((p) => p.chunkId.includes(":row-"))) {
+      const body = row.text.replace(new RegExp(`^${row.term}\\s*:\\s*`), "");
+      assert.ok(types.reply.includes(body), `${row.term} is shown whole`);
+    }
+    // F2: figures and sales by type stay with the market and sold rules.
+    const route = (text: string, city?: string) => classifyByRules(text, { session: { ...freshSession(Date.now()), ...(city ? { city } : {}) }, knownCities: KNOWN_CITIES });
+    for (const q of ["What's the median price by property type?", "Which property types sell fastest?", "What types of homes sold recently?"]) {
+      assert.notEqual((await route(q, "Pasadena")).knowledge?.section, "primer:9", q);
+    }
+    // F7: "there" resolved to the remembered city does not turn the question into a search.
+    assert.equal((await route("What types of homes are there?", "Pasadena")).knowledge?.section, "primer:9");
+    // F3: a passage the short answer summarized is shown whole on "tell me more".
+    const LONG = hit("primer:2:long", "primer", "Earnest money", "Earnest money is a deposit made with an offer. It shows the seller the buyer is serious. It is usually held in escrow. It is credited to the buyer at closing.", { section: "section 2 The Transaction Lifecycle", lexical: 1 });
+    const long: Harness = { ...harness(), knowledge: async () => result([LONG]) };
+    const first = await orchestrate("e", "What is earnest money?", long);
+    assert.doesNotMatch(first.reply, /credited to the buyer at closing/, "the short answer summarizes");
+    const more = await orchestrate("e", "tell me more", long);
+    assert.match(more.reply, /It is credited to the buyer at closing\./);
+    // F5: only the first answer goes to the rewrite; "tell me more" carries no facts for it.
+    const base = { intent: "knowledge", confidence: 0.9, source: "rules", filters: {}, resolvedText: "x" } as unknown as Parameters<typeof ragAgent>[1];
+    const shortReply = await ragAgent(freshSession(Date.now()), { ...base, knowledge: { query: "What is earnest money?" } }, { knowledge: long.knowledge });
+    const moreReply = await ragAgent(freshSession(Date.now()), { ...base, knowledge: { query: "What is earnest money?", full: true, seen: [] } }, { knowledge: long.knowledge });
+    assert.ok(shortReply.facts, "the first answer can be rewritten");
+    assert.equal(moreReply.facts, undefined, "a 'tell me more' reply is never rewritten");
+    // F4/F11: the end names the document and keeps a source line under "why?".
+    let end = more;
+    for (let i = 0; i < 6 && !/That's everything/.test(end.reply); i++) end = await orchestrate("e", "tell me more", long);
+    assert.match(end.reply, /That's everything my reference material has on Earnest money \(Real Estate Data Analyst Primer, section 2/);
+    assert.match(end.reply, /Ask about a related term\./, "no made-up city example for a passage that is not a metric");
+    assert.ok(end.provenance.length && !end.provenance.some((l) => /Nothing in my reference material covers/.test(l)));
+    // F6: "DOM and CDOM" is not a property-type comparison, so this assistant's own rule stays in the answer.
+    const dom = await orchestrate("d", "What's the difference between DOM and CDOM?", harness());
+    assert.doesNotMatch(dom.reply, /to search one type/);
   });
 });

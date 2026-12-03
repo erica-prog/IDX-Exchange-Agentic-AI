@@ -4,8 +4,10 @@
 // chat's id and the message. Building with VITE_IDX_CLIENT=demo swaps in the
 // scripted demo, which needs no server (the browser tests use it).
 
+import { isResultPage } from "../../src/presentation/result-page.js";
 import { demoClient } from "./demo.js";
 import type { ChatClient, ChatMessage, Home, ReplyAction } from "./types.js";
+import { toView } from "./view-check.js";
 
 interface ServerHome {
   id: string;
@@ -18,16 +20,31 @@ interface ServerHome {
   baths: number | null;
   sqft: number | null;
   photoUrl?: string;
+  zip?: unknown;
+  kind?: unknown;
+  hoa?: unknown;
+  hoaStatus?: unknown;
+  yearBuilt?: unknown;
+  daysOnMarket?: unknown;
+  closeDate?: unknown;
+  lat?: unknown;
+  lng?: unknown;
 }
+
+const KINDS = ["condo", "townhouse", "house", "other"] as const;
+const HOA = ["fee", "none", "unreported"] as const;
+const count = (v: unknown, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max;
 
 interface ServerReply {
   text?: unknown;
   homes?: ServerHome[];
+  resultPage?: unknown;
   after?: unknown;
   photo?: { url?: unknown; alt?: unknown; count?: unknown; urls?: unknown; title?: unknown };
   description?: { preview?: unknown; full?: unknown };
   sourceLines?: unknown;
   actions?: unknown;
+  view?: unknown;
   error?: unknown;
 }
 
@@ -59,6 +76,14 @@ function toHome(h: ServerHome): Home {
     position: h.position,
     priceLabel: h.priceKind === "sale" ? "sale price" : "asking price",
     ...(typeof h.photoUrl === "string" && h.photoUrl.startsWith("https://") ? { photoUrl: h.photoUrl } : {}),
+    ...(typeof h.zip === "string" && /^\d{5}(?:-\d{4})?$/.test(h.zip) ? { zip: h.zip } : {}),
+    ...(KINDS.includes(h.kind as (typeof KINDS)[number]) ? { kind: h.kind as Home["kind"] } : {}),
+    ...(count(h.hoa, 100_000) ? { hoa: h.hoa } : {}),
+    ...(HOA.includes(h.hoaStatus as (typeof HOA)[number]) ? { hoaStatus: h.hoaStatus as Home["hoaStatus"] } : {}),
+    ...(count(h.yearBuilt, 2100) && (h.yearBuilt as number) > 1700 ? { yearBuilt: h.yearBuilt as number } : {}),
+    ...(count(h.daysOnMarket, 10_000) ? { daysOnMarket: h.daysOnMarket } : {}),
+    ...(typeof h.closeDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(h.closeDate) ? { closeDate: h.closeDate.slice(0, 10) } : {}),
+    ...(typeof h.lat === "number" && typeof h.lng === "number" && Math.abs(h.lat) <= 90 && Math.abs(h.lng) <= 180 ? { lat: h.lat, lng: h.lng } : {}),
   };
 }
 
@@ -72,7 +97,7 @@ export function createLiveClient(fetcher: typeof fetch = fetch): ChatClient {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
-          body: JSON.stringify({ conversationId, message, ...(options?.source === "primer" ? { source: "primer" } : {}) }),
+          body: JSON.stringify({ conversationId, message, ...(options?.resultAction ? { resultAction: options.resultAction } : {}), ...(options?.source === "primer" ? { source: "primer" } : {}) }),
         });
       } catch {
         return { text: UNREACHABLE, live: true };
@@ -86,14 +111,17 @@ export function createLiveClient(fetcher: typeof fetch = fetch): ChatClient {
       if (!response.ok || typeof body.text !== "string") {
         return { text: typeof body.error === "string" ? body.error : UNREACHABLE, live: true };
       }
+      const resultPage = isResultPage(body.resultPage) ? body.resultPage : undefined;
       const actions = toActions(body.actions);
+      const view = toView(body.view);
       const sourceLines = Array.isArray(body.sourceLines) ? body.sourceLines.filter((l): l is string => typeof l === "string") : [];
       return {
         text: body.text,
         live: true,
         ...(body.description && typeof body.description.preview === "string" && typeof body.description.full === "string"
           ? { description: { preview: body.description.preview, full: body.description.full } } : {}),
-        ...(Array.isArray(body.homes) && body.homes.length ? { homes: body.homes.map(toHome) } : {}),
+        ...(resultPage ? { resultPage } : {}),
+        ...(Array.isArray(body.homes) && body.homes.length ? { homes: body.homes.map(h => ({ ...toHome(h), ...(resultPage ? { pageId: resultPage.id } : {}) })) } : {}),
         ...(typeof body.after === "string" && body.after ? { after: body.after } : {}),
         ...(body.photo && typeof body.photo.url === "string" && body.photo.url.startsWith("https://") && typeof body.photo.alt === "string"
           ? { photo: { url: body.photo.url, alt: body.photo.alt, count: typeof body.photo.count === "number" ? body.photo.count : 1,
@@ -102,6 +130,7 @@ export function createLiveClient(fetcher: typeof fetch = fetch): ChatClient {
           : {}),
         ...(sourceLines.length ? { sourceLines } : {}),
         ...(actions.length ? { actions } : {}),
+        ...(view ? { view } : {}),
       };
     },
     async forget(conversationId) {

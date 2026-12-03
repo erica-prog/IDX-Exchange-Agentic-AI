@@ -2,6 +2,7 @@
 // active search, a time window the data can honour, numbered cards that "#2",
 // "more", and "more like #2" follow. Sale prices only: one list, one kind of price.
 
+import { followUp } from "../../presentation/follow-up.js";
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import type { ActiveListing } from "../../data/listings.js";
 import { getSoldHomeDetails, getSoldHomesByIds, searchSoldHomes, type LastSale, type SoldHome, type SoldHomeDetails, type SoldSearchFn } from "../../data/sold-homes.js";
@@ -27,6 +28,8 @@ export interface SoldDeps {
 export interface SoldHomesOptions {
   sold?: SoldDeps;
   page?: number;
+  webGrid?: boolean;
+  exact?: boolean;
   notes?: string[];
   /** The window a previous page used ("more" keeps it). */
   windowMonths?: number;
@@ -101,6 +104,7 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
   const deps = options.sold ?? {};
   const search = deps.search ?? searchSoldHomes;
   const page = options.page ?? 1;
+  const limit = options.webGrid ? 4 : WHATSAPP_MAX_CARDS;
   // A new search in another city starts from this message's filters; "similar sales" uses the seed's for this reply only.
   const reset: Partial<UserSession> = interp.freshSearch && !options.similar ? clearedFilters() : {};
   const base: UserSession = { ...session, ...reset };
@@ -137,14 +141,14 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
   const months = interp.soldWindow?.months ?? options.windowMonths ?? DEFAULT_SOLD_WINDOW_MONTHS;
   const [dataThrough, dataFrom] = await Promise.all([(deps.dataThrough ?? getSoldDataThrough)(), (deps.dataFrom ?? getSoldDataFrom)()]);
   const requested = resolveSoldWindow({ months, ...(interp.soldWindow?.label ? { label: interp.soldWindow.label } : {}) }, dataThrough, dataFrom);
-  const searchOptions = { page, limit: WHATSAPP_MAX_CARDS, ...(options.similar?.sqftRange ? { sqftRange: options.similar.sqftRange } : {}), ...(options.similar ? { excludeKeys: options.similar.excludeKeys } : {}) };
+  const searchOptions = { page, limit, ...(options.similar?.sqftRange ? { sqftRange: options.similar.sqftRange } : {}), ...(options.similar ? { excludeKeys: options.similar.excludeKeys } : {}) };
 
   let { homes } = await search(filters, requested.window, searchOptions);
   let effective = filters;
   let resolved = requested;
   let effectiveMonths = months;
   let relaxedNote: string | null = null;
-  if (homes.length === 0 && page === 1) {
+  if (!options.exact && homes.length === 0 && page === 1) {
     for (const step of soldRelaxation(filters, months)) {
       const stepWindow = step.months === months ? requested : resolveSoldWindow({ months: step.months }, dataThrough, dataFrom);
       const attempt = await search(step.filters, stepWindow.window, { ...searchOptions, page: 1 });
@@ -177,10 +181,12 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
     const none =
       page > 1
         ? `That's every sale I have for ${summary} (${windowText}).`
-        : `I found no sales matching ${summary} (${windowText}), even after loosening the requirements.${options.pivot ? "" : ' Try a nearby city or say "how\'s the market there" for the citywide numbers.'}`;
+        : options.webGrid && options.exact
+          ? `I found no sales matching ${summary} (${windowText}) with these filters. Choose another property type below, or ask for the citywide numbers.`
+          : `I found no sales matching ${summary} (${windowText}), ${options.exact ? "with these filters" : "even after loosening the requirements"}.${options.pivot ? "" : ' Try a nearby city or say "how\'s the market there" for the citywide numbers.'}`;
     return {
       // The notes (how a price was read, what was dropped) apply to an empty answer too.
-      reply: `${prefix}${[pivotLine, none].filter(Boolean).join(" ")}`,
+      reply: [`${prefix}${[pivotLine, none].filter(Boolean).join(" ")}`, options.webGrid ? soldSourceLine(dataThrough, windowText) : null].filter(Boolean).join("\n\n"),
       summary: `no sold homes for ${summary}`,
       results: [],
       provenance,
@@ -230,8 +236,18 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
     body = formatListingsForWhatsApp(homes, { notes: cardNotes });
   }
 
-  const paging = homes.length === WHATSAPP_MAX_CARDS ? 'Reply "more" for older sales.' : "That's all of them.";
+  // D139: "That's all of them" is information; the invitations are the closing follow-up (a line, or buttons).
+  const morePages = homes.length === limit;
   const invitation = page === 1 ? 'Say "#2" for a sale\'s details, "more like #2" for homes for sale like it, "similar sales to #2", or "how\'s the market there" for the numbers.' : "";
+  const hint = [morePages ? 'Reply "more" for older sales.' : "", invitation].filter(Boolean).join(" ");
+  const next = hint
+    ? followUp(hint, [
+        ...(morePages ? [{ label: "Older sales", message: "more" }] : []),
+        ...(invitation && homes.length
+          ? [{ label: "Homes for sale like #1", message: "more like #1" }, { label: "Similar sales to #1", message: "similar sales to #1" }, { label: "Market summary", message: "how's the market there" }]
+          : []),
+      ])
+    : undefined;
   const focus: Focus = {
     kind: "listings",
     mode: "sold",
@@ -249,9 +265,10 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
       [pivotLine, `${prefix}${heading}`].filter(Boolean).join("\n\n"),
       hoaNote,
       body,
-      [paging, invitation].filter(Boolean).join(" "),
+      morePages ? "" : "That's all of them.",
       soldSourceLine(dataThrough, windowText),
     ].filter(Boolean).join("\n\n"),
+    ...(next ? { followUp: next } : {}),
     summary: `showed ${homes.length} sold homes for ${describeFilters(effective)} (page ${page})`,
     results: homes,
     focus,

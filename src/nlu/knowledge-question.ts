@@ -49,6 +49,35 @@ function namedTerm(subject: string, titled = false): boolean {
   return (words.length >= 2 || acronym) && words.length <= 8 && isKnownTerm(subject, titled);
 }
 
+/**
+ * D141: broad questions about a whole section of the primer ("what are the main property types?", "show all property
+ * types", "what types of homes are there?"). They read the section in full instead of ranking one passage, which would
+ * answer with a single type. The router applies them only with no city, price, or other filter: "condos in Irvine" and
+ * "3 bed homes of any type in Irvine" stay searches.
+ */
+const SECTION_QUESTIONS: ReadonlyArray<{ section: string; subject: string; pattern: RegExp }> = [
+  {
+    section: "primer:9",
+    subject: "property types",
+    pattern: /\b(?:(?:property|home|house|housing|residential|listing|real[\s-]estate)\s+(?:types?|categories|kinds)|(?:types?|kinds?|categories)\s+of\s+(?:homes?|houses?|housing|propert(?:y|ies)|real\s+estate|residential\s+propert(?:y|ies)|dwellings?))\b/i,
+  },
+];
+
+/** A question or a request to list, not a search ("show me condos" has no "types"). */
+const SECTION_ASK = /^\s*(?:what|which|how\s+many|show(?:\s+me)?\s+(?:all|the|every)|list|name|tell\s+me\s+(?:about|the|all)|explain|give\s+me\s+(?:all|the|a\s+list))\b/i;
+
+export interface SectionQuestion {
+  section: string;
+  subject: string;
+}
+
+export function parseSectionQuestion(raw: string): SectionQuestion | null {
+  const text = collapseRepeatedWords(raw);
+  if (!SECTION_ASK.test(text)) return null;
+  const hit = SECTION_QUESTIONS.find((q) => q.pattern.test(text));
+  return hit ? { section: hit.section, subject: hit.subject } : null;
+}
+
 export function parseKnowledgeQuestion(raw: string): KnowledgeQuestion | null {
   const text = collapseRepeatedWords(raw);
   if (DEICTIC_TERM.test(text)) return { subject: "", form: "deictic" };

@@ -37,7 +37,7 @@
 }
 .landing-nav-shell {
   max-width: 1360px;
-  padding: 24px 48px;
+  padding: 12px 48px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -48,7 +48,7 @@
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   text-align: center;
   flex-shrink: 0;
 }
@@ -62,7 +62,7 @@
 .landing-brand strong {
   display: block;
   font-family: var(--font-display);
-  font-size: 21px;
+  font-size: 18px;
   font-weight: 300;
   line-height: 1;
   letter-spacing: 1.4px;
@@ -73,7 +73,7 @@
   font-size: 12px;
   letter-spacing: 2px;
   line-height: 1;
-  margin-top: 8px;
+  margin-top: 2px;
   color: var(--ink-3);
 }
 .landing-desktop-nav {
@@ -127,7 +127,7 @@
   display: none;
 }
 .landing-hero {
-  padding-top: 73px;
+  padding-top: 48px;
   scroll-margin-top: 20px;
 }
 .hero-intro {
@@ -800,11 +800,11 @@
 }
 @media (max-width: 760px) {
   .landing-nav-shell {
-    padding: 20px 22px;
+    padding: 12px 22px;
     gap: 15px;
   }
   .landing-brand strong {
-    font-size: 18px;
+    font-size: 15px;
   }
   .landing-brand-mark {
     width: 44px;
@@ -838,7 +838,7 @@
     color: var(--ink-2);
   }
   .landing-hero {
-    padding-top: 47px;
+    padding-top: 32px;
   }
   .landing-eyebrow {
     font-size: 12px;

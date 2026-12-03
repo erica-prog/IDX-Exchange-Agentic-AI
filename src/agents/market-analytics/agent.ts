@@ -19,7 +19,7 @@ import { soldIdFor } from "../../data/sold-homes.js";
 import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, MarketQuestion } from "../../nlu/interpretation.js";
 import { suggestCitiesFromMessage } from "../../nlu/location.js";
-import { marketFollowUp, provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
+import { marketFollowUp, marketPanelView, provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
 import { formatCityNotFound } from "../../presentation/market-summary.js";
 import type { AgentReply } from "../property-search/agent.js";
 import { closedRange, compDifference, findComparables, MIN_QUALIFIED_COMPS, type QualifiedCompsFn } from "./comparables.js";
@@ -104,7 +104,9 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
   const segment = segmentFrom(question);
   const metrics = requestedMetrics(question);
   const stats = deps.stats ?? getMarketStats;
-  const base = { requestedMetrics: metrics, depth: question.depth, window, segmentLabel: segmentLabel(segment, question.sqft), flags: [] as string[] };
+  // Re-review N3: the label names only filters the figures use; a size is applied by price checks and comps, which
+  // label themselves, never by a snapshot.
+  const base = { requestedMetrics: metrics, depth: question.depth, window, segmentLabel: segmentLabel(segment), flags: [] as string[] };
 
   if (question.ranking) {
     const by = isMetricId(question.ranking.by) && RANKABLE.has(question.ranking.by) ? question.ranking.by : "sold_count";
@@ -127,7 +129,7 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
     const [allStats, allMonthly] = await Promise.all([stats(city, window, segment), monthlyOf(city, window, segment)]);
     const combined = cityFactsFrom(allStats, null, allMonthly, "All types", window.dataThrough);
     // Share of all sales for the first type, prior vs recent complete months.
-    const all = completeMonths(allMonthly, window.dataThrough);
+    const all = completeMonths(allMonthly, window.dataThrough, window.start);
     const first = slices[0];
     if (combined.momentum && first) {
       const size = Math.min(2, Math.floor(all.length / 2));
@@ -163,13 +165,25 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
 
   const wantsTrend = metrics.length === 0 || metrics.includes("trend") || question.depth !== "quick";
   const wantsMonthly = question.depth !== "quick" || metrics.includes("trend") || Boolean(segment && wantsTrend);
+  // Re-review N4: a trend that failed to run is "unavailable", not "too few sales".
+  let trendFailed = false;
+  const loadTrend = deps.trend ?? (async (c: string, m: number) => {
+    try {
+      return await getPriceTrend(c, m);
+    } catch (error) {
+      console.error("market: price trend unavailable:", error);
+      trendFailed = true;
+      return null;
+    }
+  });
   const [s, t, monthly] = await Promise.all([
     stats(city, window, segment),
-    wantsTrend && !segment ? (deps.trend ?? defaultTrend)(city, window.months) : Promise.resolve(null),
+    wantsTrend && !segment ? loadTrend(city, window.months) : Promise.resolve(null),
     wantsMonthly ? (deps.monthly ?? getMonthlySeries)(city, window, segment) : Promise.resolve([]),
   ]);
   const facts: MarketFacts = { ...base, kind: "snapshot", cities: [cityFactsFrom(s, t, monthly, undefined, window.dataThrough)], listingSample: s.listingSample ?? null };
   if (question.comparison === "periods") facts.flags.push("no_prior_year");
+  if (trendFailed) facts.flags.push("trend_unavailable");
   return facts;
 }
 
@@ -237,7 +251,9 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
   };
 }
 
-function withFollowUp(facts: MarketFacts): Pick<AgentReply, "followUp"> {
+function withFollowUp(facts: MarketFacts): Pick<AgentReply, "followUp" | "view"> {
   const next = marketFollowUp(facts);
-  return next ? { followUp: next } : {};
+  // A "no prior year" note stays in the text only; the panel would hide it, so that reply keeps the text (D138).
+  const view = facts.flags.includes("no_prior_year") ? null : marketPanelView(facts);
+  return { ...(next ? { followUp: next } : {}), ...(view ? { view } : {}) };
 }

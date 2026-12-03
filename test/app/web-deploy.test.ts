@@ -30,15 +30,19 @@ describe("web chat deployment settings", () => {
   after(() => Promise.all(servers.map((s) => new Promise<void>((resolve) => void s.close(() => resolve())))));
 
   test("IDX-WEB-012 D125: the server listens on this machine only unless IDX_WEB_HOST says otherwise, and bad settings are refused", () => {
-    assert.deepEqual(webServerSettings({}), { host: "127.0.0.1", port: 8787, secureCookie: false, trustPersonHeader: false, dailyLimit: null });
+    assert.deepEqual(webServerSettings({}), { host: "127.0.0.1", port: 8787, secureCookie: false, trustPersonHeader: false, dailyLimit: null, maps: null });
     assert.deepEqual(
       webServerSettings({ IDX_WEB_HOST: "0.0.0.0", IDX_WEB_PORT: "8080", IDX_WEB_SECURE_COOKIE: "1", IDX_WEB_TRUST_PROXY_USER: "1", IDX_WEB_DAILY_MESSAGES: "100" }),
-      { host: "0.0.0.0", port: 8080, secureCookie: true, trustPersonHeader: true, dailyLimit: 100 },
+      { host: "0.0.0.0", port: 8080, secureCookie: true, trustPersonHeader: true, dailyLimit: 100, maps: null },
     );
     assert.throws(() => webServerSettings({ IDX_WEB_HOST: "example.com; rm" }), /IDX_WEB_HOST/);
     assert.throws(() => webServerSettings({ IDX_WEB_HOST: "0.0.0.0" }), /sign-in proxy/, "never on the network without the sign-in proxy");
     assert.throws(() => webServerSettings({ IDX_WEB_PORT: "80" }), /IDX_WEB_PORT/);
     assert.throws(() => webServerSettings({ IDX_WEB_DAILY_MESSAGES: "lots" }), /IDX_WEB_DAILY_MESSAGES/);
+    // D152: a Maps key needs its Map ID; a malformed value stops the server with its name, never echoing it.
+    assert.deepEqual(webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "AIzaTEST_key-0123456789abcdef", GOOGLE_MAPS_MAP_ID: "abc123map" }).maps, { key: "AIzaTEST_key-0123456789abcdef", mapId: "abc123map" });
+    assert.throws(() => webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "AIzaTEST_key-0123456789abcdef" }), /GOOGLE_MAPS_MAP_ID/);
+    assert.throws(() => webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "not a key", GOOGLE_MAPS_MAP_ID: "x" }), (e: Error) => /GOOGLE_MAPS_BROWSER_KEY/.test(e.message) && !e.message.includes("not a key"));
   });
 
   test("IDX-WEB-013 D126: on HTTPS the visitor cookie is marked Secure; on this machine it is not", async () => {

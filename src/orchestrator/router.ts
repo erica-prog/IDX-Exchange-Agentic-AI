@@ -59,7 +59,7 @@ const PRIMER_ABOUT = /^\s*(?:what(?:'s|\s+is)\s+the\s+primer|tell\s+me\s+about\s
 
 /** "Tell me more", "more", "go on", "more detail": asked right after a definition. */
 const MORE_ABOUT = /^\s*(?:(?:can\s+you\s+|please\s+)?(?:tell\s+me|say|explain)\s+(?:a\s+(?:bit|little)\s+)?more(?:\s+(?:about\s+(?:that|it|this)|on\s+(?:that|it|this)))?|more(?:\s+(?:detail|details|please|on\s+that|about\s+that))?|go\s+on|details?\s+please|full\s+(?:passage|definition|explanation))\s*(?:please)?\s*[.!?]*$/i;
-import { NOW_QUESTION, parseKnowledgeQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
+import { NOW_QUESTION, parseKnowledgeQuestion, parseSectionQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
 import { findCityMentions, suggestCities } from "../nlu/location.js";
 import { isMetricId, METRICS } from "../agents/market-analytics/metrics.js";
 import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
@@ -92,6 +92,9 @@ function normalize(text: string): string {
 }
 
 /** Replaces "there" / "here" / "that city" with the remembered city. */
+/** Words that make a "property types" message a question about figures or sales, not about definitions (review F2). */
+const SECTION_DATA_WORDS = /\b(?:sold|sell|sells|selling|sale|sales|price|prices|priced|cost|median|average|mean|fastest|slowest|cheapest|most\s+expensive|for\s+sale|available|listed|listings?|inventory|market|trend|compare\s+(?:prices|sales))\b/i;
+
 export function resolveDeixis(text: string, city: string | undefined): { text: string; resolved: boolean } {
   if (!city) return { text, resolved: false };
   let resolved = false;
@@ -382,6 +385,17 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   // A hard filter other than the city or a type word ("what is a 3 bed condo in Irvine") is still a search.
   const knowledgeQ = parseKnowledgeQuestion(resolvedText);
   const constrainedBeyondCity = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive" && k !== "type");
+  // D141: "what are the main property types?" asks for a whole section of the primer; with a city or a filter it is a search.
+  // Review F7: read the user's own words, so "what types of homes are there?" after a Pasadena search is still this
+  // question ("there" was resolved to the remembered city); a city the user typed keeps it a search.
+  // Review F2: figures and sales by type ("median price by property type", "which types sell fastest", "what types
+  // of homes sold recently") are market or sold questions, never the primer section.
+  const sectionQ = parseSectionQuestion(text);
+  const cityFromThere = deixis.resolved && Boolean(filters.city);
+  const asksData = MARKET_PATTERN.test(text) || COMPS_PATTERN.test(text) || PRICE_CHECK_PATTERN.test(text) || SECTION_DATA_WORDS.test(text);
+  if (sectionQ && (!filters.city || cityFromThere) && !cityInfo.unknown && !constrainedBeyondCity && filters.maxPrice == null && !reference && !asksData) {
+    return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query: collapseRepeatedWords(resolvedText), section: sectionQ.section }, filters: {}, unknownCity: undefined, reasoning: "asks for a whole primer section (D141)" };
+  }
   if (knowledgeQ && !constrainedBeyondCity && !reference && !SIMILAR_SALES_PATTERN.test(resolvedText)) {
     if (knowledgeQ.form === "deictic") {
       const metric = focus?.kind === "market" ? focus.market?.metrics.find(isMetricId) : undefined;

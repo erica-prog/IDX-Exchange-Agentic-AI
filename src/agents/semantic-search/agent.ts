@@ -1,5 +1,6 @@
 // Listings ranked by how closely their description matches the user's words.
 
+import { followUp, type FollowUp } from "../../presentation/follow-up.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -138,11 +139,14 @@ export function formatSemanticReply(
   const heading = options.seed
     ? `Homes that read like that one${scope}${options.page && options.page > 1 ? ` (page ${options.page})` : ""}:`
     : `${options.page && options.page > 1 ? `More ${strength(matches).toLowerCase()}` : strength(matches)} for "${subject}"${scope}${options.page && options.page > 1 ? ` (page ${options.page})` : ""}:`;
-  const footer =
-    listings.length >= WHATSAPP_MAX_CARDS
-      ? 'Ranked by how closely the description matches. Say "more" for the next batch, "#2" for details, or add a city or budget to narrow it.'
-      : 'Ranked by how closely the description matches. Say "#2" for details, or add a city or budget to narrow it.';
-  return [heading, "", cards, "", footer].join("\n");
+  return [heading, "", cards, "", "Ranked by how closely the description matches."].join("\n");
+}
+
+/** The closing invitation after ranked matches (D139): a line on WhatsApp, buttons on the web. */
+export function semanticFollowUp(shown: number): FollowUp {
+  return shown >= WHATSAPP_MAX_CARDS
+    ? followUp('Say "more" for the next batch, "#2" for details, or add a city or budget to narrow it.', [{ label: "More matches", message: "more" }], "Add a city or budget to narrow the matches.")
+    : followUp('Say "#2" for details, or add a city or budget to narrow it.', [], "Add a city or budget to narrow the matches.");
 }
 
 export interface SemanticAgentOptions {
@@ -212,6 +216,7 @@ export async function semanticAgent(
     provenance,
     pendingQuestion: null,
     sessionChanges: { ...(filters.city ? { city: filters.city } : {}), lastResults: result.listings, page },
+    ...(result.listings.length ? { followUp: semanticFollowUp(result.listings.length) } : {}),
   };
 }
 

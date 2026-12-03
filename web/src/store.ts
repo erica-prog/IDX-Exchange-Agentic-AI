@@ -1,3 +1,5 @@
+import { isResultPage } from "../../src/presentation/result-page.js";
+import { toView } from "./view-check.js";
 import type { Conversation, ChatMessage, SourceCard, Home } from "./types.js";
 // Preserve the existing key so saved conversations survive the UI rename.
 export const STORAGE_KEY = "idx-exchange-demo-v1";
@@ -32,11 +34,32 @@ function home(v: unknown): v is Home {
     ["beds", "baths", "sqft"].every(
       (k) => v[k] === null || (typeof v[k] === "number" && Number.isFinite(v[k])),
     ) &&
+    (v.pageId === undefined || typeof v.pageId === "string") &&
     (v.position === undefined || typeof v.position === "number") &&
     (v.priceLabel === undefined || typeof v.priceLabel === "string") &&
     (v.photoUrl === undefined || (typeof v.photoUrl === "string" && v.photoUrl.startsWith("https://")))
   );
 }
+const KINDS = new Set(["condo", "townhouse", "house", "other"]);
+const HOA_STATES = new Set(["fee", "none", "unreported"]);
+const finite = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+
+/** A restored home keeps an optional fact only when it has the shape a live reply would give it (client.ts toHome). */
+export function cleanHome(h: Home): Home {
+  const { zip, kind, hoa, hoaStatus, yearBuilt, daysOnMarket, closeDate, lat, lng, ...core } = h;
+  return {
+    ...core,
+    ...(typeof zip === "string" && /^\d{5}(?:-\d{4})?$/.test(zip) ? { zip } : {}),
+    ...(typeof kind === "string" && KINDS.has(kind) ? { kind } : {}),
+    ...(finite(hoa, 0, 100_000) ? { hoa } : {}),
+    ...(typeof hoaStatus === "string" && HOA_STATES.has(hoaStatus) ? { hoaStatus } : {}),
+    ...(finite(yearBuilt, 1700, 2100) ? { yearBuilt } : {}),
+    ...(finite(daysOnMarket, 0, 10_000) ? { daysOnMarket } : {}),
+    ...(typeof closeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(closeDate) ? { closeDate } : {}),
+    ...(finite(lat, -90, 90) && finite(lng, -180, 180) ? { lat, lng } : {}),
+  };
+}
+
 function message(v: unknown): v is ChatMessage {
   return (
     object(v) &&
@@ -45,6 +68,7 @@ function message(v: unknown): v is ChatMessage {
     typeof v.text === "string" &&
     (v.sources === undefined ||
       (Array.isArray(v.sources) && v.sources.every(source))) &&
+    (v.resultPage === undefined || isResultPage(v.resultPage)) &&
     (v.homes === undefined ||
       (Array.isArray(v.homes) && v.homes.every(home))) &&
     (v.suggestions === undefined || strings(v.suggestions)) &&
@@ -87,7 +111,21 @@ export function loadChats(storage: StorageLike): {
       )
     )
       throw new Error("Invalid history");
-    return { chats: value as Conversation[] };
+    // A view saved by an older page that no longer matches is dropped; the answer's text still shows (D138).
+    const chats = (value as Conversation[]).map((c) => ({
+      ...c,
+      messages: c.messages.map((original) => {
+        // Re-review F2: saved homes get the same field checks as live ones, so a malformed pin or fact is dropped.
+        const m = original.homes ? { ...original, homes: original.homes.map(cleanHome) } : original;
+        if (m.view === undefined) return m;
+        const view = toView(m.view);
+        if (view) return { ...m, view };
+        const { view: _dropped, ...rest } = m;
+        void _dropped;
+        return rest;
+      }),
+    }));
+    return { chats };
   } catch {
     return {
       chats: [],

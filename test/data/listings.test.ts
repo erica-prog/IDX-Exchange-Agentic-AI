@@ -235,3 +235,21 @@ test("IDX-DATA-022 descriptions keep the original full text and shorten previews
   assert.equal(listingDescription({ remarks: null }), undefined);
   assert.deepEqual(listingDescription({ remarks: "x".repeat(600) }), { preview: "x".repeat(600), full: "x".repeat(600) });
 });
+
+test("IDX-DATA-023 D154: the result queries return map coordinates as columns only: same parameters, same row cap, no duplicate column in a derived table", async () => {
+  const { buildActiveListingsQuery } = await import("../../src/data/listings.js");
+  const { buildSoldHomesQuery, buildSoldHomesByKeysQuery } = await import("../../src/data/sold-homes.js");
+  const active = buildActiveListingsQuery({ city: "Pasadena", maxPrice: 1_000_000 }, { limit: 5 });
+  assert.match(active.sql, /LMD_MP_Latitude, LMD_MP_Longitude/);
+  assert.ok(!active.sql.includes("Pasadena") && active.params.includes("Pasadena"), "values stay parameters");
+  const window = { start: "2025-08-14", end: "2026-08-14", months: 12 };
+  const sold = buildSoldHomesQuery({ city: "Pasadena" }, window, { limit: 5 });
+  assert.match(sold.sql, /Latitude, Longitude/);
+  assert.ok(sold.params.includes("Pasadena") && !sold.sql.includes("'Pasadena'"));
+  for (const built of [sold, buildSoldHomesByKeysQuery([1, 2], "card"), buildSoldHomesByKeysQuery([1, 2], "detail")]) {
+    const inner = built.sql.slice(built.sql.indexOf("SELECT", 1));
+    const cols = inner.slice(inner.indexOf("SELECT") + 6, inner.indexOf("FROM")).split(",").map((c) => c.trim().split(/\s+/)[0]!).filter((c) => /^[A-Za-z_]+$/.test(c));
+    assert.equal(new Set(cols).size, cols.length, `no column twice: ${cols.filter((c, i) => cols.indexOf(c) !== i).join(", ")}`);
+  }
+});
+

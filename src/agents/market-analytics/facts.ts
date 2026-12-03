@@ -131,8 +131,10 @@ function rangeOf(rows: MarketAggregateRow[]): string {
 }
 
 /** Complete, non-thin months only: the partial last month and a one-sale first month would mislead. */
-export function completeMonths(rows: MarketAggregateRow[], dataThrough?: string): MarketAggregateRow[] {
+export function completeMonths(rows: MarketAggregateRow[], dataThrough?: string, windowStart?: string): MarketAggregateRow[] {
   let months = rows.filter((r) => r.group && r.soldCount > 0).sort((a, b) => (a.group! < b.group! ? -1 : 1));
+  // Re-review N1: monthly rows start on the window's first day; a window that starts mid-month makes that month partial.
+  if (windowStart && Number(windowStart.slice(8, 10)) > 1) months = months.filter((m) => m.group !== windowStart.slice(0, 7));
   const throughMonth = dataThrough?.slice(0, 7);
   const throughDay = Number(dataThrough?.slice(8, 10) ?? 0);
   if (throughMonth && throughDay < 28) months = months.filter((m) => m.group !== throughMonth);
@@ -143,8 +145,8 @@ export function completeMonths(rows: MarketAggregateRow[], dataThrough?: string)
   return months;
 }
 
-export function momentumFrom(rows: MarketAggregateRow[], dataThrough?: string): Momentum | null {
-  const months = completeMonths(rows, dataThrough);
+export function momentumFrom(rows: MarketAggregateRow[], dataThrough?: string, windowStart?: string): Momentum | null {
+  const months = completeMonths(rows, dataThrough, windowStart);
   if (months.length < 2) return null;
   const size = Math.min(2, Math.floor(months.length / 2));
   const recent = months.slice(-size);
@@ -216,7 +218,7 @@ export function cityFactsFrom(stats: MarketStats, trend: PriceTrend | null, mont
       avgDom: m.avgDaysOnMarket,
       priceChangePct: null,
     }));
-  const momentum = monthly.length ? momentumFrom(monthly, dataThrough ?? trend?.dataThrough ?? undefined) : null;
+  const momentum = monthly.length ? momentumFrom(monthly, dataThrough ?? trend?.dataThrough ?? undefined, stats.window?.start) : null;
   return {
     city: stats.city,
     ...(label ? { label } : {}),
@@ -311,7 +313,13 @@ export function factNumbers(facts: MarketFacts): number[] {
   for (const c of [...facts.cities, ...(facts.combined ? [facts.combined] : [])]) {
     push(c.n);
     for (const v of Object.values(c.metrics)) push(v);
-    if (c.trend) push(Number(c.trend.changePct.toFixed(1)));
+    // Re-review N5: the sentence says "down 4.2%", so the unsigned value is a fact too.
+    if (c.trend) {
+      push(Number(c.trend.changePct.toFixed(1)));
+      push(Math.abs(Number(c.trend.changePct.toFixed(1))));
+    }
+    // AC-C8: the two means and the two sample sizes the trend sentence states.
+    for (const v of [c.trend?.recentAvg, c.trend?.priorAvg, c.trend?.recentSales, c.trend?.priorSales]) if (v != null) push(Math.round(v));
     if (c.momentum) {
       for (const pair of [c.momentum.avgPrice, c.momentum.dom, c.momentum.saleToList, c.momentum.sales]) {
         push(pair[0]);

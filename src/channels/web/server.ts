@@ -17,7 +17,10 @@ import { extname, join, normalize, sep } from "node:path";
 import type { ActiveListing } from "../../data/listings.js";
 import { isSoldHome } from "../../data/sold-homes.js";
 import { clearSession } from "../../memory/session.js";
-import { orchestrate, type OrchestratorDeps, type TurnResult } from "../../orchestrator/orchestrate.js";
+import { isResultAction, type ResultPage } from "../../presentation/result-page.js";
+import { orchestrate, ResultPageExpired, type OrchestratorDeps, type TurnResult } from "../../orchestrator/orchestrate.js";
+import { homeKindOf } from "../../presentation/home-kind.js";
+import type { ReplyView } from "../../presentation/reply-view.js";
 
 export const VISITOR_COOKIE = "idx_visitor";
 export const MAX_BODY_BYTES = 4096;
@@ -41,9 +44,27 @@ export interface WebHome {
   sqft: number | null;
   /** The home's first MLS photo (https only). The page shows "Photo unavailable" when the link has expired. */
   photoUrl?: string;
+  /** D155: the card's facts. Each is absent when the record does not have it, never a zero. */
+  zip?: string;
+  /** "condo", "townhouse", "house" or "other": which illustration a home without a photo gets (D150). */
+  kind?: "condo" | "townhouse" | "house" | "other";
+  /** Monthly HOA fee; with `hoa` absent, "none" is a recorded no-HOA and "unreported" a fee the listing leaves out. */
+  hoa?: number;
+  hoaStatus?: "fee" | "none" | "unreported";
+  yearBuilt?: number;
+  daysOnMarket?: number;
+  /** Sold homes: the close date (YYYY-MM-DD). */
+  closeDate?: string;
+  /** D154: the map pin, when the record has coordinates. */
+  lat?: number;
+  lng?: number;
 }
 
+/** D150: the illustration family for a property type code from either table. */
+export const homeKind = homeKindOf;
+
 export interface WebReply {
+  resultPage?: ResultPage;
   text: string;
   homes?: WebHome[];
   /** What the agent wrote below the list (paging hint, source line): drawn under the cards. */
@@ -55,6 +76,8 @@ export interface WebReply {
   photo?: { url: string; alt: string; count: number; urls?: string[]; title?: string };
   /** Buttons that send their message as the next turn (D139); the typed hint they replace is not in `text`. */
   actions?: Array<{ label: string; message: string }>;
+  /** The answer as components (D138); the page draws it in place of `text`, which stays for Copy. */
+  view?: ReplyView;
 }
 
 /** The reply without its closing hint paragraph, which the orchestrator appended for text channels (D139). */
@@ -79,6 +102,8 @@ export interface WebServerOptions {
   dailyLimit?: number | null;
   /** The clock, for tests. */
   now?: () => number;
+  /** D152: the browser Maps key and Map ID for the page, or none (the page then offers Google Maps links only). */
+  maps?: { key: string; mapId: string } | null;
 }
 
 /** Set by the Caddy proxy after sign-in (deploy/Caddyfile), replacing anything the browser sent. */
@@ -94,10 +119,12 @@ const DETAIL_HEADING = /^(?:#\d+\s+)?\*([^*\n]+)\*/;
  * What the page draws for one turn. When the reply is a numbered list of homes and the agent returned exactly
  * those homes, the cards carry them and the list leaves the text; otherwise the text is shown as written.
  */
-export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription" | "followUp">): WebReply {
-  // Typed hints become buttons on the web (D139): the hint paragraph leaves the text.
-  const reply = withoutFollowUp(turn.reply, turn.followUp);
-  const actions = (turn.followUp?.actions ?? []).filter((a) => a.label.trim() && a.message.trim());
+export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription" | "followUp" | "view" | "trailing" | "resultPage">): WebReply {
+  // Typed hints become buttons on the web (D139): the hint paragraph leaves the text; what no button can carry is
+  // said as a plain sentence in its place (review F10).
+  const stripped = withoutFollowUp(turn.reply, turn.followUp);
+  const reply = turn.followUp?.web && stripped !== turn.reply ? `${stripped}\n\n${turn.followUp.web}` : stripped;
+  const actions = (turn.followUp?.actions ?? []).filter((a) => a.label.trim() && a.message.trim() && (!turn.resultPage || (a.message !== "more" && !/#\d+/.test(a.message)))) ;
   // A photo link becomes a picture on the page, tied to the home whose card it sits in; the long link leaves the text.
   const photoLine = PHOTO_LINE.exec(reply);
   const heading = photoLine ? DETAIL_HEADING.exec(reply) : null;
@@ -131,6 +158,13 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
         baths: home.baths,
         sqft: home.sqft,
         ...(home.photoUrl && /^https:\/\/[^\s"'<>]+$/.test(home.photoUrl) ? { photoUrl: home.photoUrl } : {}),
+        ...(home.zip ? { zip: home.zip } : {}),
+        kind: homeKind(home.type),
+        ...(home.hoa != null && home.hoa > 0 ? { hoa: home.hoa, hoaStatus: "fee" as const } : home.hasHoa === false ? { hoaStatus: "none" as const } : home.hasHoa === true ? { hoaStatus: "unreported" as const } : {}),
+        ...(sold && home.yearBuilt ? { yearBuilt: home.yearBuilt } : {}),
+        ...(home.daysOnMarket != null && home.daysOnMarket >= 0 ? { daysOnMarket: home.daysOnMarket } : {}),
+        ...(sold ? { closeDate: home.closeDate } : {}),
+        ...(home.latitude != null && home.longitude != null ? { lat: Number(home.latitude.toFixed(6)), lng: Number(home.longitude.toFixed(6)) } : {}),
       };
     });
     const first = blocks.findIndex((b) => CARD_BLOCK.test(b));
@@ -150,11 +184,15 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
   return {
     text: [turn.welcome, text].filter(Boolean).join("\n\n"),
     ...(homes ? { homes } : {}),
+    ...(turn.resultPage ? { resultPage: turn.resultPage } : {}),
     ...(after ? { after } : {}),
     ...(turn.provenance.length ? { sourceLines: turn.provenance } : {}),
     ...(photo ? { photo } : {}),
     ...(description ? { description } : {}),
     ...(actions.length ? { actions } : {}),
+    ...(turn.view ? { view: turn.view } : {}),
+    // The view replaces the text on the page, so what the text says after the answer is drawn under the view.
+    ...(turn.view && turn.trailing && !after ? { after: turn.trailing } : {}),
   };
 }
 
@@ -262,7 +300,12 @@ export function createWebServer(options: WebServerOptions = {}): Server {
     const inside = requested === root || requested.startsWith(root + sep);
     const file = inside && existsSync(requested) && statSync(requested).isFile() ? requested : join(root, "index.html");
     const hashed = file.includes(`${sep}assets${sep}`);
-    res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache", ...SECURITY_HEADERS });
+    // D152: the page sends its origin (never a path) with cross-origin requests, so a key restricted to this site's
+    // address works; API responses keep "no-referrer".
+    // Re-review F1: only the page itself (index.html) sends its origin, so the Maps script it adds after "Show map"
+    // works with a referrer-restricted key; stylesheets and scripts keep "no-referrer", so the font request carries none.
+    const page = file.endsWith(`${sep}index.html`);
+    res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache", ...SECURITY_HEADERS, ...(page ? { "Referrer-Policy": "strict-origin-when-cross-origin" } : {}) });
     if (req.method === "HEAD") res.end();
     else res.end(readFileSync(file));
   }
@@ -272,18 +315,22 @@ export function createWebServer(options: WebServerOptions = {}): Server {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (path === "/api/health") return json(res, 200, { ok: true });
+      // D152: what the page needs to draw a map. The key is a referrer-restricted browser key, public by design.
+      if (path === "/api/config" && req.method === "GET") return json(res, 200, { maps: options.maps ?? null }, { "Cache-Control": "no-store" });
 
       if (path === "/api/chat" && req.method === "POST") {
         if (!sameOrigin(req)) return json(res, 403, { error: "This request did not come from the chat page." });
         if (!/^application\/json\b/i.test(req.headers["content-type"] ?? "")) return json(res, 415, { error: "Send JSON." });
         const body = await readBody(req);
         if (body === null) return json(res, 413, { error: "That message is too long." });
-        let parsed: { conversationId?: unknown; message?: unknown; source?: unknown };
+        let parsed: { conversationId?: unknown; message?: unknown; source?: unknown; resultAction?: unknown };
         try {
           parsed = JSON.parse(body) as typeof parsed;
         } catch {
           return json(res, 400, { error: "The request was not valid JSON." });
         }
+        const action = parsed?.resultAction;
+        if (!parsed || (action !== undefined && !isResultAction(action))) return json(res, 400, { error: "Invalid result action." });
         const conversationId = typeof parsed.conversationId === "string" ? parsed.conversationId : "";
         const message = typeof parsed.message === "string" ? parsed.message.replace(/\s+/g, " ").trim().slice(0, MAX_MESSAGE_CHARS) : "";
         if (!CHAT_ID.test(conversationId) || !message) return json(res, 400, { error: "A conversation id and a message are required." });
@@ -301,12 +348,13 @@ export function createWebServer(options: WebServerOptions = {}): Server {
         const userId = `web:${visitor}:${conversationId}`;
         // D84: "Ask the primer" selected in the composer. Only the one known value is accepted; anything else is ignored.
         const primerOnly = parsed.source === "primer";
-        const run = (queues.get(userId) ?? Promise.resolve()).catch(() => undefined).then(() => turn(userId, message, { ...(options.deps?.() ?? {}), ...(primerOnly ? { primerOnly: true } : {}) }));
+        const run = (queues.get(userId) ?? Promise.resolve()).catch(() => undefined).then(() => turn(userId, message, { ...(options.deps?.() ?? {}), webGrid: true, ...(action ? { resultAction: action } : {}), ...(primerOnly ? { primerOnly: true } : {}) }));
         queues.set(userId, run);
         try {
           const result = await run;
           return json(res, 200, toWebReply(result), headers);
         } catch (error) {
+          if (error instanceof ResultPageExpired) return json(res, 409, { error: "This set of results has expired. Run the search again to refresh it." }, headers);
           console.error("web chat:", (error as Error).name);
           return json(res, 200, { text: FALLBACK_REPLY } satisfies WebReply, headers);
         } finally {

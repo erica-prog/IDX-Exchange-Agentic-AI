@@ -77,7 +77,8 @@ test("IDX-UI-025 D90: the prompt guide's sections are linked from its navigation
   await copy.click();
   await expect(copy).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("What is the transaction lifecycle?");
-  await expect(page.getByText("Source: IDX Exchange User Prompt Guide · Updated November 25, 2026")).toBeVisible();
+  // The page shows the guide's date under its closing links (the longer "Source: ..." wording was never shipped).
+  await expect(page.locator(".guide-continue").getByText("Updated November 25, 2026")).toBeVisible();
 });
 
 test("IDX-UI-026 D93/D88: the chat sidebar links to the primer (a card, or a book on the rail), and the guide pages fit a phone", async ({ page }) => {

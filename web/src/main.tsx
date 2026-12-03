@@ -1,3 +1,4 @@
+import type { ResultAction } from "../../src/presentation/result-page.js";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -5,9 +6,9 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  ChevronRight,
   Copy,
   FileText,
+  Heart,
   House,
   Menu,
   MessageSquare,
@@ -22,6 +23,10 @@ import {
 } from "lucide-react";
 import { ListingDescription } from "./listing-description.js";
 import { RichReply } from "./rich-reply.js";
+import { AnswerView } from "./answers.js";
+import { HomeCards } from "./home-cards.js";
+import { loadSaved, storeSaved, toggleSaved, type SavedHome } from "./saved.js";
+import { SavedDrawer } from "./saved-drawer.js";
 import { ListingPhoto } from "./photo-gallery.js";
 import { chatClient } from "./client.js";
 import { scenarios } from "./demo.js";
@@ -37,27 +42,6 @@ import { lessonBySlug } from "./content/primer.js";
 import { BrandMark } from "./brand.js";
 
 const uid = () => crypto.randomUUID();
-/** A card's thumbnail: the home's own first MLS photo, or a plain box when the link has expired. */
-function CardPhoto({ url, alt }: { url: string; alt: string }) {
-  const [failed, setFailed] = useState(false);
-  return failed ? (
-    <span className="card-photo card-photo-missing" role="img" aria-label="Photo unavailable">
-      No photo
-    </span>
-  ) : (
-    <img className="card-photo" src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-  );
-}
-function facts(h: { city: string; beds: number | null; baths: number | null; sqft: number | null }) {
-  return [
-    `${h.city}, CA`,
-    h.beds != null ? `${h.beds} bd` : null,
-    h.baths != null ? `${h.baths} ba` : null,
-    h.sqft != null ? `${h.sqft.toLocaleString()} sqft` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
 function initial() {
   try {
     return loadChats(window.localStorage);
@@ -128,8 +112,35 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [warning, setWarning] = useState(loaded.warning);
+  // Saved Homes (D147): kept in this browser, with the drawer's trigger remembered so focus returns to it.
+  const [saved, setSaved] = useState<SavedHome[]>(() => {
+    try {
+      return loadSaved(window.localStorage);
+    } catch {
+      return [];
+    }
+  });
+  const [savedPersisted, setSavedPersisted] = useState(true);
+  const [savedOpen, setSavedOpen] = useState(false);
+  const savedTrigger = useRef<HTMLButtonElement>(null);
+  const updateSaved = (next: SavedHome[]) => {
+    setSaved(next);
+    let ok = false;
+    try {
+      ok = storeSaved(window.localStorage, next);
+    } catch {
+      ok = false;
+    }
+    setSavedPersisted(ok);
+  };
+  const closeSaved = React.useCallback(() => {
+    setSavedOpen(false);
+    savedTrigger.current?.focus();
+  }, []);
   const [pending, setPending] = useState<Set<string>>(new Set());
   const pendingRef = useRef(new Set<string>());
+  const [browsing, setBrowsing] = useState<Set<string>>(new Set());
+  const [browseNotes, setBrowseNotes] = useState<Record<string, string>>({});
   const [source, setSource] = useState<SourceCard | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
@@ -150,6 +161,7 @@ function App() {
     setNotice(on ? "Answers now come from the Real Estate Data Analyst Primer." : "The primer source is cleared.");
     composer.current?.focus();
   }
+  const sending = activeId !== null && pending.has(activeId) && !browsing.has(activeId);
   const busy = activeId !== null && pending.has(activeId);
   const modal = Boolean(source || editId || confirmClear);
   useEffect(() => {
@@ -164,9 +176,10 @@ function App() {
   }, [chats]);
   useEffect(() => {
     // AC-W10: a script's smooth scroll ignores the CSS rule, so the preference is read here too.
+    // Inline paging/filtering keeps the visitor at the cards they are reading rather than scrolling to the bottom.
     const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     bottom.current?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
-  }, [activeId, active?.messages.length, busy]);
+  }, [activeId, active?.messages.length, sending]);
   useEffect(() => {
     if (modal && !dialog.current?.open) {
       previousFocus.current = document.activeElement as HTMLElement;
@@ -235,7 +248,70 @@ function App() {
     if (activeId === id) openChat(null);
     setMenuId(null);
   }
-  async function send(value = draft) {
+  async function browse(message: ChatMessage, action: ResultAction) {
+    const id = activeId;
+    if (!id || pendingRef.current.has(id)) return;
+    pendingRef.current.add(id);
+    setPending(new Set(pendingRef.current));
+    setBrowsing((prev) => new Set(prev).add(id));
+    setBrowseNotes((prev) => {
+      const next = { ...prev };
+      delete next[message.id];
+      return next;
+    });
+    setNotice("");
+    try {
+      const result = await chatClient.reply(action.kind === "next" ? "Show more homes" : "Filter by property type", [], id, { resultAction: action });
+      if (!result.resultPage) {
+        setNotice(result.text);
+        setBrowseNotes((prev) => ({ ...prev, [message.id]: result.text }));
+        return;
+      }
+      setChats((all) =>
+        all.map((chat) =>
+          chat.id !== id
+            ? chat
+            : {
+                ...chat,
+                updatedAt: Date.now(),
+                messages: chat.messages.map((old) => {
+                  if (old.id !== message.id) return old;
+                  if (action.kind === "filter") return { ...result, homes: result.homes ?? [], id: old.id, role: old.role };
+                  const incoming = result.homes ?? [];
+                  const existing = new Set(old.homes?.map((home) => home.id));
+                  const added = incoming.filter((home) => !existing.has(home.id));
+                  const after =
+                    incoming.length === 0
+                      ? old.after?.includes("That's all of them.")
+                        ? old.after
+                        : ["That's all of them.", old.after].filter(Boolean).join("\n\n")
+                      : (result.after ?? old.after);
+                  return {
+                    ...old,
+                    homes: [...(old.homes ?? []), ...added],
+                    resultPage: result.resultPage,
+                    ...(after ? { after } : {}),
+                    ...(result.sourceLines ? { sourceLines: result.sourceLines } : {}),
+                  };
+                }),
+              },
+        ),
+      );
+    } catch {
+      const msg = "The homes could not be loaded. Try again.";
+      setNotice(msg);
+      setBrowseNotes((prev) => ({ ...prev, [message.id]: msg }));
+    } finally {
+      pendingRef.current.delete(id);
+      setPending(new Set(pendingRef.current));
+      setBrowsing((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
+  async function send(value = draft, resultAction?: ResultAction) {
     const text = value.trim();
     if (!text) return;
     const id = activeId ?? uid();
@@ -272,7 +348,7 @@ function App() {
     pendingRef.current.add(id);
     setPending(new Set(pendingRef.current));
     try {
-      const answer = await chatClient.reply(text, history, id, primerOn ? { source: "primer" } : undefined);
+      const answer = await chatClient.reply(text, history, id, resultAction ? { resultAction } : primerOn ? { source: "primer" } : undefined);
       setChats((all) =>
         appendReply(all, id, { ...answer, id: uid(), role: "assistant" }),
       );
@@ -466,10 +542,6 @@ function App() {
           </span>
         </a>
         <div className="sidebar-bottom">
-          <div className="local-note">
-            <span className="local-dot" />
-            Saved on this browser
-          </div>
           <button
             className="nav-item clear-history"
             aria-label={collapsed ? "Clear history" : undefined}
@@ -505,10 +577,26 @@ function App() {
             </span>
             <span>{active?.title ?? "Your real estate assistant"}</span>
           </div>
-          <span className="private-label">
-            <span className="local-dot" /> Saved on this browser
-          </span>
+          <button
+            ref={savedTrigger}
+            type="button"
+            className="saved-trigger"
+            aria-haspopup="dialog"
+            aria-expanded={savedOpen}
+            onClick={() => setSavedOpen(true)}
+          >
+            <Heart size={18} strokeWidth={1.5} aria-hidden="true" />
+            Saved <span className="tabular">({saved.length})</span>
+          </button>
         </header>
+        {savedOpen ? (
+          <SavedDrawer
+            homes={saved}
+            persisted={savedPersisted}
+            onClose={closeSaved}
+            onRemove={(id) => updateSaved(saved.filter((s) => s.id !== id))}
+          />
+        ) : null}
         {warning && (
           <div className="storage-warning" role="status">
             {warning}
@@ -577,6 +665,10 @@ function App() {
                         IDX Exchange
                       </div>
                       {m.photo ? <ListingPhoto photo={m.photo} /> : null}
+                      {m.view ? (
+                        // D138: the answer as components; its text stays for Copy.
+                        <AnswerView view={m.view} onSend={(message) => void send(message)} busy={busy} />
+                      ) : (
                       <div className="answer-text">
                         {m.live
                           ? <RichReply text={m.text} />
@@ -590,33 +682,20 @@ function App() {
                                 ),
                               )}
                       </div>
-                      {m.homes && m.homes.length > 0 && (
-                        <div className="homes">
-                          {m.homes.map((h, i) => (
-                            <button
-                              className="home-card"
-                              key={h.id}
-                              disabled={busy}
-                              onClick={() =>
-                                void send(h.position ? `#${h.position}` : `Tell me about #${i + 1}`)
-                              }
-                            >
-                              <span className="home-number">
-                                {String(h.position ?? i + 1).padStart(2, "0")}
-                              </span>
-                              {h.photoUrl ? <CardPhoto url={h.photoUrl} alt={`Listing photo of ${h.name}, ${h.city}`} /> : null}
-                              <div>
-                                <strong>{h.name}</strong>
-                                <small>{facts(h)}</small>
-                              </div>
-                              <span className="home-price">
-                                ${h.askingPrice.toLocaleString()}
-                                <small>{h.priceLabel ?? "sample asking price"}</small>
-                              </span>
-                              <ChevronRight size={16} />
-                            </button>
-                          ))}
-                        </div>
+                      )}
+                      {(m.resultPage || Boolean(m.homes?.length)) && (
+                        <HomeCards
+                          homes={m.homes ?? []}
+                          resultPage={m.resultPage}
+                          notice={browseNotes[m.id]}
+                          onNext={() => m.resultPage && void browse(m, { kind: "next", page: m.resultPage.id })}
+                          onFilter={type => m.resultPage && type !== m.resultPage.type && void browse(m, { kind: "filter", type, page: m.resultPage.id })}
+                          onSimilar={h => h.pageId && void send(`More like ${h.name}`, { kind: "similar", page: h.pageId, home: h.id })}
+                          busy={busy}
+                          isSaved={(id) => saved.some((s) => s.id === id)}
+                          onToggleSave={(home) => updateSaved(toggleSaved(saved, home))}
+                          onOpen={(h, i) => h.pageId ? void send(`View details for ${h.name}`, { kind: "open", page: h.pageId, home: h.id }) : void send(h.position ? `#${h.position}` : `Tell me about #${i + 1}`)}
+                        />
                       )}
                       {m.description ? <ListingDescription key={m.id} description={m.description} /> : null}
                       {m.after ? (
@@ -727,7 +806,7 @@ function App() {
                   )}
                 </article>
               ))}
-              {busy && (
+              {sending && (
                 <div className="processing" role="status">
                   <span className="thinking-dots">
                     <i />
@@ -891,8 +970,8 @@ function App() {
             <>
               <h2 id="dialog-title">Clear your chat history?</h2>
               <p>
-                This removes all conversations saved in this browser. This can’t
-                be undone.
+                This removes all conversations and saved homes kept in this
+                browser. This can’t be undone.
               </p>
               <div className="modal-actions">
                 <button className="secondary-button" onClick={closeModal}>
@@ -903,6 +982,7 @@ function App() {
                   onClick={() => {
                     for (const c of chats) void chatClient.forget?.(c.id);
                     setChats([]);
+                    updateSaved([]);
                     openChat(null);
                     closeModal();
                   }}

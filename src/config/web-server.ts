@@ -13,6 +13,11 @@ export interface WebServerSettings {
   trustPersonHeader: boolean;
   /** IDX_WEB_DAILY_MESSAGES: messages per person (or per browser, without the proxy) per day; none by default. */
   dailyLimit: number | null;
+  /**
+   * D152: GOOGLE_MAPS_BROWSER_KEY and GOOGLE_MAPS_MAP_ID. A browser key is public by design (Google restricts it to
+   * this site's addresses and the Maps JavaScript API); the page gets it from /api/config. No key, no map.
+   */
+  maps: { key: string; mapId: string } | null;
 }
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
@@ -37,5 +42,10 @@ export function webServerSettings(env: NodeJS.ProcessEnv = process.env): WebServ
   if (host !== "127.0.0.1" && !trustPersonHeader) {
     throw new Error("IDX_WEB_HOST other than 127.0.0.1 needs IDX_WEB_TRUST_PROXY_USER=1: the chat must sit behind the sign-in proxy.");
   }
-  return { host, port, secureCookie: flag(env.IDX_WEB_SECURE_COOKIE), trustPersonHeader, dailyLimit };
+  const mapsKey = env.GOOGLE_MAPS_BROWSER_KEY?.trim() ?? "";
+  const mapId = env.GOOGLE_MAPS_MAP_ID?.trim() ?? "";
+  if (mapsKey && !/^[A-Za-z0-9_-]{20,100}$/.test(mapsKey)) throw new Error("GOOGLE_MAPS_BROWSER_KEY does not look like a Google Maps API key.");
+  if (mapId && !/^[A-Za-z0-9_-]{1,100}$/.test(mapId)) throw new Error("GOOGLE_MAPS_MAP_ID must be the Map ID from the Google Cloud console.");
+  if (mapsKey && !mapId) throw new Error("GOOGLE_MAPS_MAP_ID is needed with GOOGLE_MAPS_BROWSER_KEY (price pins use a Map ID).");
+  return { host, port, secureCookie: flag(env.IDX_WEB_SECURE_COOKIE), trustPersonHeader, dailyLimit, maps: mapsKey ? { key: mapsKey, mapId } : null };
 }

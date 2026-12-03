@@ -20,7 +20,7 @@ test("IDX-UI-027 D103/D104: Guides lines up with the other nav links and keeps a
   for (const path of ["/", "/guides/prompts"]) {
     await page.goto(path);
     const glyphs = await navGlyphs(page);
-    expect(glyphs.map((g) => g.label)).toEqual(["The assistant", "How it works", "Guides", "WhatsApp"]);
+    expect(glyphs.map((g) => g.label)).toEqual(["The assistant", "How it works", "WhatsApp", "Guides"]);
     const link = glyphs[0]!;
     for (const g of glyphs) {
       expect(Math.abs(g.top - link.top), `${path}: "${g.label}" sits on the same line as the links`).toBeLessThanOrEqual(1);
@@ -149,6 +149,66 @@ test("IDX-UI-042 D134-D136: the footer uses the width it has: centered on phones
       expect(f.tagline.left, `${path} at ${width}: three columns`).toBeGreaterThan(f.brand.right);
       expect(f.links.left).toBeGreaterThan(f.tagline.right);
       expect(Math.abs(f.links.right - f.inner.right)).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("IDX-UI-052 D158-D159: brand sizes, aligned guide rows and responsive navigation", async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/guides/prompts");
+    const brand = page.locator(".landing-header .landing-brand");
+    await expect(brand.locator("strong")).toHaveCSS("font-size", width === 390 ? "15px" : "18px");
+    await expect(brand.locator("small")).toHaveCSS("font-size", "12px");
+    await expect(brand.locator("svg")).toHaveCSS("width", width === 390 ? "44px" : "52px");
+    await expect(brand.locator("svg")).toHaveCSS("height", width === 390 ? "34px" : "40px");
+    if (width === 1440) {
+      await page.getByRole("button", { name: "Guides" }).click();
+      const rows = page.locator(".guides-panel a");
+      await rows.first().hover();
+      await rows.last().focus();
+      const boxes = await rows.evaluateAll((links) =>
+        links.map((link) => [
+          link.clientWidth,
+          link.clientHeight,
+          link.getBoundingClientRect().left,
+          link.firstElementChild!.getBoundingClientRect().left,
+          link.lastElementChild!.getBoundingClientRect().left,
+        ]),
+      );
+      expect(boxes[0]).toEqual(boxes[1]);
+      expect(boxes[0]![3]).toBe(boxes[0]![4]);
+      expect(boxes[0]![0]).toBeGreaterThan(280);
+    } else {
+      await page.getByRole("button", { name: "Open menu" }).click();
+      await expect(page.locator(".landing-mobile-nav").getByRole("link").allTextContents()).resolves.toEqual([
+        "The assistant",
+        "How it works",
+        "WhatsApp",
+        "User prompt guide",
+        "Real estate data primer",
+        "Open web chat",
+      ]);
+    }
+    await page.goto("/chat");
+    await expect(page.getByText("Saved on this browser", { exact: true })).toHaveCount(0);
+    const chatBrand = page.locator(".sidebar .brand");
+    const open = page.getByRole("button", { name: "Open navigation" });
+    if (width === 390) {
+      await open.click();
+      await expect(chatBrand.locator("svg")).toHaveCSS("width", "44px");
+      await expect(chatBrand.locator("svg")).toHaveCSS("height", "34px");
+      await expect(chatBrand.locator("> span:last-child")).toHaveCSS("font-size", "15px");
+      await expect(chatBrand.locator("small")).toHaveCSS("font-size", "12px");
+      await page.locator(".mobile-close").click();
+      await expect(open).toBeFocused();
+    } else {
+      await expect(chatBrand.locator("svg")).toHaveCSS("width", "52px");
+      await expect(chatBrand.locator("svg")).toHaveCSS("height", "40px");
+      await expect(chatBrand.locator("> span:last-child")).toHaveCSS("font-size", "18px");
+      await expect(chatBrand.locator("small")).toHaveCSS("font-size", "12px");
+      await expect(open).toBeHidden();
+      await expect(page.locator(".mobile-close")).toBeHidden();
     }
   }
 });

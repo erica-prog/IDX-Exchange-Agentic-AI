@@ -44,11 +44,15 @@ export function marketVerdict(stats: Pick<CityMarketStats, "listToClosePct" | "a
 
 export function trendSentence(reading: TrendReading): string {
   const pct = Math.abs(reading.changePct).toFixed(1);
+  // AC-C8 (D145): a change in the mean of complete months, with both means and both sample sizes; never the median.
+  const sales = (n: number | undefined) => (n != null ? ` (${n.toLocaleString("en-US")} sales)` : "");
+  const prior = reading.priorAvg != null ? `${money(reading.priorAvg)} in ${reading.priorLabel}${sales(reading.priorSales)}` : reading.priorLabel;
+  const caveat = "Complete months only; this compares averages of the homes that sold, not the median, and not the value of any one home.";
   if (reading.direction === "flat") {
-    return `Average sale prices held steady: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)}, within ${pct}% of ${reading.priorLabel} (complete months only).`;
+    return `The average (mean) sale price was about level (within ${pct}%): ${money(reading.recentAvg)} in ${reading.recentLabel}${sales(reading.recentSales)} versus ${prior}. ${caveat}`;
   }
   const verb = reading.direction === "up" ? "up" : "down";
-  return `Average sale prices were ${verb} ${pct}%: ${reading.recentLabel} sales averaged ${money(reading.recentAvg)} versus ${reading.priorLabel} (complete months only; this is the average of homes that sold, not appreciation of any one home).`;
+  return `The average (mean) sale price was ${verb} ${pct}%: ${money(reading.recentAvg)} in ${reading.recentLabel}${sales(reading.recentSales)} versus ${prior}. ${caveat}`;
 }
 
 export function formatMarketSummary(stats: CityMarketStats, trend: PriceTrend | null): string {

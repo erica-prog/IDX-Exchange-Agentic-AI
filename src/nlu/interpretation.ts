@@ -103,6 +103,10 @@ export interface KnowledgeAsk {
   strict?: boolean;
   /** D85: the primer turned on by the user: the primer first, then every source when it has nothing. */
   preferPrimer?: boolean;
+  /** D141: a broad question about a whole primer section ("primer:9"): every passage of it, in order. */
+  section?: string;
+  /** D142: passages already shown for this question, so "tell me more" adds only new ones. Ids, or "<id>#full". */
+  seen?: string[];
 }
 
 export interface Interpretation {

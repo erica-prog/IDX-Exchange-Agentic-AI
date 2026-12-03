@@ -83,11 +83,11 @@ export type SoldSearchFn = (filters: Partial<PropertyFilters>, window: MarketWin
 const CARD_COLUMNS = `ListingKey, UnparsedAddress, City, PostalCode, PropertySubType, ClosePrice, CloseDate,
     ListPrice, OriginalListPrice, BedroomsTotal, BathroomsTotalInteger, LivingArea, DaysOnMarket,
     AssociationFee, PoolPrivateYN, ViewYN, GarageSpaces, AttachedGarageYN, Stories, Levels,
-    YearBuilt, LotSizeSquareFeet, ListingContractDate`;
+    YearBuilt, LotSizeSquareFeet, ListingContractDate, Latitude, Longitude`;
 
 // The 46 columns the user asked to make answerable (docs/plans/sold-homes-plan.md).
 const DETAIL_COLUMNS = `${CARD_COLUMNS}, PropertyType, StateOrProvince, PurchaseContractDate, LotSizeAcres,
-    SubdivisionName, HighSchoolDistrict, HighSchool, MiddleOrJuniorSchool, Latitude, Longitude,
+    SubdivisionName, HighSchoolDistrict, HighSchool, MiddleOrJuniorSchool,
     MainLevelBedrooms, ParkingTotal, FireplaceYN, NewConstructionYN, BasementYN, WaterfrontYN,
     ListAgentFullName, ListAgentFirstName, ListAgentLastName, ListOfficeName,
     BuyerAgentFirstName, BuyerAgentLastName, BuyerOfficeName`;
@@ -181,7 +181,15 @@ export function toSoldHome(row: RowDataPacket): SoldHome {
     levels: text(row.Levels),
     garageSpaces,
     listingContractDate: text(row.ListingContractDate),
+    // D154: the map pin; blanks, the 0 placeholder and out-of-range values are no location.
+    latitude: soldCoordinate(row.Latitude, 90),
+    longitude: soldCoordinate(row.Longitude, 180),
   };
+}
+
+function soldCoordinate(value: unknown, limit: number): number | null {
+  const n = toNumberOrNull(value);
+  return n == null || n === 0 || Math.abs(n) > limit ? null : n;
 }
 
 export function toSoldHomeDetails(row: RowDataPacket): SoldHomeDetails {

@@ -17,7 +17,7 @@ test("IDX-UI-010 chat, contextual results, sources, rename, search, persistence,
       .first(),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /The garden bungalow/ }),
+    page.getByRole("button", { name: /The garden bungalow.*View details/ }), // the card, not its save heart
   ).toBeVisible();
   await page
     .getByRole("button", { name: "Tell me about #2", exact: true })

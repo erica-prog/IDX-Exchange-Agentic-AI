@@ -51,38 +51,45 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -36px;
+  bottom: -30px;
   height: 2px;
   background: var(--brand);
 }
 .guides-panel {
   position: absolute;
-  top: calc(100% + 14px);
+  top: calc(100% + 10px);
   left: -16px;
   z-index: 30;
   width: 306px;
-  padding: 3px 0;
+  padding: 6px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: var(--canvas);
   box-shadow: 0 12px 28px rgb(0 0 0 / 0.06);
-}
-.guides-panel a {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  margin: 0 8px;
-  padding: 8px 11px 10px;
+  gap: 2px;
+}
+.guides-panel a {
+  min-height: var(--target);
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
   border-radius: 6px;
   color: var(--ink);
+  text-align: left;
 }
-.guides-panel a + a {
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0 0 6px 6px;
-  padding-top: 15px;
-  margin-top: 4px;
+.guides-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 2px 4px;
 }
-.guides-panel a:hover {
+.guides-panel a:hover,
+.guides-panel a:focus-visible {
   background: var(--canvas-3);
 }
 .guides-panel strong {
@@ -1421,7 +1428,7 @@
 
 /* AC-W2 (plan chat-ux-refresh, D149): 44px hit areas for the site's navigation and controls. Links inside a
    sentence keep their size (WCAG 2.5.8 exempts inline links); everything that stands alone as a control grows. */
-.landing-desktop-nav a,
+.landing-desktop-nav > a,
 .landing-desktop-nav button,
 .landing-mobile-nav a,
 .site-footer-links a,

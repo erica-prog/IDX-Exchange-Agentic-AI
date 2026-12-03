@@ -1,7 +1,7 @@
 // The website's shared header and footer (D92): the landing page, the primer, and the prompt guide use the same
 // navigation, with a Guides menu that opens the two guides. The chat has its own sidebar instead.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Menu, MessageCircle, X } from "lucide-react";
 import { BrandMark } from "./brand.js";
 import "./landing.css";
@@ -87,11 +87,14 @@ function GuidesMenu({ current }: { current: boolean }) {
       </button>
       {open && (
         <div className="guides-panel" id="guides-menu-panel">
-          {GUIDES.map((guide) => (
-            <a key={guide.href} href={guide.href}>
-              <strong>{guide.title}</strong>
-              <span>{guide.caption}</span>
-            </a>
+          {GUIDES.map((guide, index) => (
+            <Fragment key={guide.href}>
+              {index > 0 ? <span className="guides-divider" aria-hidden="true" /> : null}
+              <a href={guide.href}>
+                <strong>{guide.title}</strong>
+                <span>{guide.caption}</span>
+              </a>
+            </Fragment>
           ))}
         </div>
       )}
@@ -118,8 +121,8 @@ export function SiteHeader({ current, onLanding = false }: { current?: "guides";
               {s.label}
             </a>
           ))}
-          <GuidesMenu current={current === "guides"} />
           <a href={`${base}#whatsapp`}>WhatsApp</a>
+          <GuidesMenu current={current === "guides"} />
         </nav>
         <a className="landing-button landing-button-dark header-chat" href="/chat">
           Open web chat
@@ -148,15 +151,15 @@ export function SiteHeader({ current, onLanding = false }: { current?: "guides";
               {s.label}
             </a>
           ))}
+          <a href={`${base}#whatsapp`} onClick={() => setMenuOpen(false)}>
+            WhatsApp
+          </a>
           <span className="mobile-nav-group">Guides</span>
           {GUIDES.map((guide) => (
             <a key={guide.href} className="mobile-nav-sub" href={guide.href} onClick={() => setMenuOpen(false)}>
               {guide.title}
             </a>
           ))}
-          <a href={`${base}#whatsapp`} onClick={() => setMenuOpen(false)}>
-            WhatsApp
-          </a>
           <a href="/chat">Open web chat</a>
         </nav>
       )}
