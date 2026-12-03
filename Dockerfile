@@ -9,6 +9,8 @@ WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# The page shares one module with the server (inline result pages, D162); it imports nothing else.
+COPY src/presentation/result-page.ts /build/src/presentation/result-page.ts
 RUN VITE_IDX_CLIENT=live npm run build
 
 # The server's Node packages (tsx runs the TypeScript directly).
