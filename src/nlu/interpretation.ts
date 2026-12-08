@@ -143,6 +143,8 @@ export interface Interpretation {
   outOfScope?: "weather" | "alerts";
   /** "Who is the listing agent?": the business contact of the home in view, from the listing feed (D55). */
   agentContact?: boolean;
+  /** "Where is it?": where the home in view is. */
+  homeLocation?: boolean;
   /** "I want to buy this house": the home's details with the next steps toward buying (D56). */
   purchase?: boolean;
   /** A place name that is not in the sales data, with close spellings. */

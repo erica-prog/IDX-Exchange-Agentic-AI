@@ -14,7 +14,8 @@ import type { ListingDetails } from "../data/listings.js";
 import type { LastSale } from "../data/sold-homes.js";
 import { marketRead } from "../presentation/market-facts.js";
 import { dateRange, formatDate, money } from "../presentation/market-summary.js";
-import { closedAfterListing, formatDateLabel, lastSaleNote, TYPE_LABELS } from "../presentation/property-cards.js";
+import { activeDetailView } from "../presentation/home-detail.js";
+import { closedAfterListing, formatDateLabel, lastSaleNote } from "../presentation/property-cards.js";
 import { LOGO_CID } from "./assets.js";
 
 export interface RenderedEmail {
@@ -92,7 +93,7 @@ function emailFrame(f: Frame): string {
     '<meta name="supported-color-schemes" content="light dark" />',
     '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no" />',
     `<title>${escapeHtml(f.title)}</title>`,
-    '<style type="text/css">@media only screen and (max-width: 480px) { .px { padding-left: 16px !important; padding-right: 16px !important; } .card { padding: 16px !important; } .label-col { width: 96px !important; } .h1 { font-size: 26px !important; line-height: 36px !important; } .kpi { display: block !important; width: auto !important; margin-bottom: 12px !important; } .kpi-gap { display: none !important; } }</style>',
+    '<style type="text/css">@media only screen and (max-width: 480px) { .px { padding-left: 16px !important; padding-right: 16px !important; } .card { padding: 16px !important; } .label-col { width: 96px !important; } .h1 { font-size: 26px !important; line-height: 36px !important; } .kpi { display: block !important; width: auto !important; margin-bottom: 12px !important; } .kpi-gap { display: none !important; } .btn-col { display: block !important; width: 100% !important; } .btn-gap { display: block !important; width: 100% !important; height: 12px !important; } }</style>',
     "</head>",
     '<body style="margin:0; padding:0; background-color:#ffffff; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;" bgcolor="#ffffff">',
     `<div style="display:none; font-size:1px; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden; mso-hide:all;">${escapeHtml(f.preheader)}</div>`,
@@ -125,6 +126,14 @@ export interface ReportInput {
   /** Its provenance lines ("why?"). */
   provenance: string[];
   generatedOn: string;
+  /** The "Open WhatsApp" and "Open web" buttons. Left out, the report has no buttons (the preview script). */
+  links?: ChatLinks | null;
+}
+
+/** Both follow-ups were tried in a new chat right after the full analysis, where "there" means this city. */
+function reportChatNote(city: string): string {
+  const other = city === "Pasadena" ? "Glendale" : "Pasadena";
+  return `The chat draws these figures as charts, month by month, and answers follow-ups such as "how's the condo market there?" or "compare ${city} and ${other}".`;
 }
 
 const REPORT_DATA_NOTE = "Every figure comes from closed residential sales (sale prices, not asking prices). It describes what sold in the period shown; it is not a forecast or advice.";
@@ -263,6 +272,7 @@ function monthFootnote(months: ReportMonth[]): string {
 
 export function renderMarketReport(input: ReportInput): RenderedEmail {
   const { facts } = input;
+  const links = input.links ?? null;
   const c = facts.cities[0]!;
   const city = c.city;
   const date = formatDateLabel(input.generatedOn) ?? input.generatedOn;
@@ -292,6 +302,7 @@ export function renderMarketReport(input: ReportInput): RenderedEmail {
       : []),
     "",
     `My read: ${read}`,
+    ...(links ? ["", "SEE THE CHARTS AND ASK MORE", reportChatNote(city), ...chatLinkLines(links)] : []),
     "",
     "HOW THESE NUMBERS WERE COMPUTED",
     ...input.provenance.map((l) => `- ${l}`),
@@ -307,6 +318,8 @@ export function renderMarketReport(input: ReportInput): RenderedEmail {
     ...(months.length ? [SPACER_24, monthSection(months, footnote)] : []),
     SPACER_24,
     readCallout(read),
+    // The buttons come before the method notes, which are long; at the very end they would be missed.
+    ...(links ? [row("See the charts and ask more", type(17, 26, 700, INK), 28), row(typographic(escapeHtml(reportChatNote(city))), type(14, 21, 400, MUTED), 8), chatButtons(links)] : []),
     row("How these numbers were computed", type(17, 26, 700, INK), 28),
     ...input.provenance.map((l, i) => row(`&bull;&nbsp;${escapeHtml(l)}`, type(13, 20, 400, MUTED), i ? 6 : 8)),
   ];
@@ -329,35 +342,59 @@ export interface ListingEmailHome {
   lastSale: LastSale | null;
 }
 
+/** Where the two buttons at the end of an email go. */
+export interface ChatLinks {
+  whatsapp: string;
+  web: string;
+}
+
 export interface ListingEmailInput {
   /** The homes the person named, in the order they named them (one or more). */
   homes: ListingEmailHome[];
   /** When the listing feed was current. */
   asOf: string | null;
   generatedOn: string;
-  /** Where "Open chat" goes: the WhatsApp chat when the request came from WhatsApp; none for the local web chat (D69). */
-  chatUrl?: string | null;
+  /** The "Open WhatsApp" and "Open web" buttons. Left out, the email has no buttons (the preview script). */
+  links?: ChatLinks | null;
 }
 
-function hoaText(home: ListingDetails): string {
-  // Unknown is not zero: only an explicit "no HOA" in the listing is reported as none.
-  if (home.hasHoa === false) return "none (the listing says there is no HOA)";
-  if (home.hoa == null) return "not reported";
-  return home.hoa > 0 ? `${money(home.hoa)} a month` : "$0 reported in the listing";
+interface FactGroup {
+  title: string;
+  rows: Array<[string, string]>;
 }
 
 interface ListingSection {
   name: string;
   status: string;
   sold: boolean;
-  /** The large price on the card: the asking price, or the sale price for a home that sold after it was listed (D71). */
+  /** The large price on the card: the asking price, or the sale price for a home that sold after it was listed. */
   price: { label: string; amount: string; note: string };
   counts: Array<{ value: string | null; label: string }>;
-  /** Detail rows for the card. */
-  rows: Array<[string, string]>;
-  /** Every fact for the plain-text body, in the order it has always had. */
-  facts: Array<[string, string]>;
-  sale: string | null;
+  groups: FactGroup[];
+  remarks: string | null;
+}
+
+/**
+ * The same facts, under the same headings and labels, as the home's page in the web chat, so the email never says
+ * more or less than the chat did. County is added to the location rows because the web shows it on the map card.
+ */
+function factGroups(home: ListingDetails, lastSale: LastSale | null, sold: boolean): FactGroup[] {
+  const view = activeDetailView(home, lastSale);
+  const pairs = (rows: Array<{ label: string; value: string }>): Array<[string, string]> => rows.map((r) => [r.label, r.value]);
+  const earlier = lastSale && !sold ? lastSaleNote(lastSale, home) : null;
+  const history: Array<[string, string]> = [
+    ...(sold ? [["Asking price (historical)", `${money(home.price)} (an asking price, not a sale price)`] as [string, string]] : []),
+    ...pairs(view.kpis.filter((k) => k.label === "Days on market" || k.label === "Price / sq ft")),
+    ...pairs(view.timeline).map(([k, v]): [string, string] => (k === "Last recorded sale" && earlier ? ["Earlier sale", earlier] : [k, v])),
+  ];
+  const groups: FactGroup[] = [{ title: "Price and history", rows: history }];
+  for (const g of view.groups) {
+    const rows = pairs(g.rows);
+    if (g.title === "Location and schools" && home.county) rows.splice(Math.max(0, rows.findIndex(([k]) => k === "ZIP code") + 1), 0, ["County", home.county]);
+    groups.push({ title: g.title, rows });
+  }
+  if (view.representation.length) groups.push({ title: "Listed by", rows: pairs(view.representation) });
+  return groups.filter((g) => g.rows.length > 0);
 }
 
 function listingSection(entry: ListingEmailHome): ListingSection {
@@ -368,22 +405,6 @@ function listingSection(entry: ListingEmailHome): ListingSection {
   const status = sold
     ? `Status: sold ${soldOn} for ${money(lastSale!.closePrice)} (sale price), after this listing went on the market. The listing is historical; it is not known to be for sale.`
     : "Status: listed for sale in the feed; availability not verified since.";
-  const asking: [string, string] = [sold ? "Asking price (historical)" : "Asking price", `${money(home.price)} (an asking price, not a sale price)`];
-  const beds: [string, string] = ["Bedrooms", home.beds != null ? String(home.beds) : "not reported"];
-  const baths: [string, string] = ["Bathrooms", home.baths != null ? String(home.baths) : "not reported"];
-  const area: [string, string] = ["Living area", home.sqft != null ? `${home.sqft.toLocaleString("en-US")} sq ft` : "not reported"];
-  const rows: Array<[string, string]> = [
-    ["Property type", home.type ? TYPE_LABELS[home.type] ?? home.type : "not reported"],
-    ["Year built", home.yearBuilt ? String(home.yearBuilt) : "not reported"],
-    ["HOA", hoaText(home)],
-    ["Garage", home.garage == null ? "not reported" : home.garage ? "yes" : "no"],
-    ["Listed on", home.onMarketDate ? formatDateLabel(home.onMarketDate) ?? home.onMarketDate : "not reported"],
-    ...(home.previousPrice != null && home.previousPrice !== home.price
-      ? [["Price change", `asking price ${home.previousPrice > home.price ? "reduced" : "raised"} from ${money(home.previousPrice)}${home.priceChangedAt ? ` on ${formatDateLabel(home.priceChangedAt) ?? home.priceChangedAt}` : ""}`] as [string, string]]
-      : []),
-  ];
-  const mls: [string, string] = ["MLS number", home.displayId];
-  const sale = lastSale && !sold ? lastSaleNote(lastSale, home) : null;
   return {
     name,
     status,
@@ -396,9 +417,8 @@ function listingSection(entry: ListingEmailHome): ListingSection {
       { value: home.baths != null ? String(home.baths) : null, label: "Bathrooms" },
       { value: home.sqft != null ? home.sqft.toLocaleString("en-US") : null, label: "Living area · sq ft" },
     ],
-    rows: [...(sold ? [asking] : []), ...rows, ...(sale ? [["Earlier sale", sale] as [string, string]] : []), mls],
-    facts: [asking, beds, baths, area, ...rows, mls],
-    sale,
+    groups: factGroups(home, lastSale, sold),
+    remarks: home.remarks?.trim() || null,
   };
 }
 
@@ -409,13 +429,28 @@ function countColumn(c: { value: string | null; label: string }, width: number, 
 
 const GUTTER_16 = '<td width="16" style="width:16px; font-size:0; line-height:0;">&nbsp;</td>';
 
-function homeCard(x: ListingSection): string {
-  const detailRows = x.rows
+function factTable(group: FactGroup, first: boolean): string {
+  const rows = group.rows
     .map(([k, v], i) => {
-      const last = i === x.rows.length - 1;
-      return `<tr><td class="label-col" width="112" valign="top" style="width:112px; padding:0 16px ${last ? 0 : 12}px 0; ${type(13, 20, 700, MUTED)}">${escapeHtml(k)}</td><td valign="top" style="padding:0 0 ${last ? 0 : 12}px 0; ${type(13, 20, 400, INK)}">${escapeHtml(v)}</td></tr>`;
+      const bottom = i === group.rows.length - 1 ? 0 : 10;
+      return `<tr><td class="label-col" width="140" valign="top" style="width:140px; padding:0 16px ${bottom}px 0; ${type(13, 20, 700, MUTED)}">${escapeHtml(k)}</td><td valign="top" style="padding:0 0 ${bottom}px 0; ${type(13, 20, 400, INK)}">${escapeHtml(v)}</td></tr>`;
     })
     .join("");
+  return `${row(escapeHtml(group.title.toUpperCase()), type(11, 17, 700, INTRO, "letter-spacing:1.2px;"), first ? 16 : 20)}<tr><td style="padding-top:8px;"><table ${TABLE}>${rows}</table></td></tr>`;
+}
+
+/** The listing agent's own description, kept apart and labelled so it is not read as ours. */
+function remarksBlock(remarks: string): string {
+  const paragraphs = remarks.split(/\n\s*\n|\r\n\s*\r\n/).map((p) => p.trim()).filter(Boolean);
+  return [
+    DIVIDER,
+    row("FROM THE LISTING AGENT", type(11, 17, 700, INTRO, "letter-spacing:1.2px;"), 16),
+    row("The agent's own words, as written in the listing. We have not checked them.", type(12, 18, 400, MUTED), 4),
+    ...paragraphs.map((p) => row(escapeHtml(p).replace(/\n/g, "<br />"), type(14, 22, 400, INK), 10)),
+  ].join("");
+}
+
+function homeCard(x: ListingSection): string {
   const inner = [
     row(escapeHtml(x.name), type(20, 30, 700, INK)),
     row(escapeHtml(x.status), type(13, 20, 400, MUTED), 6),
@@ -425,27 +460,39 @@ function homeCard(x: ListingSection): string {
     DIVIDER,
     `<tr><td style="padding-top:16px;"><table ${TABLE}><tr>${countColumn(x.counts[0]!, 151, 31)}${GUTTER_16}${countColumn(x.counts[1]!, 151, 31)}${GUTTER_16}${countColumn(x.counts[2]!, 152, 32)}</tr></table></td></tr>`,
     DIVIDER,
-    `<tr><td style="padding-top:16px;"><table ${TABLE}>${detailRows}</table></td></tr>`,
+    ...x.groups.map((g, i) => factTable(g, i === 0)),
+    ...(x.remarks ? [remarksBlock(x.remarks)] : []),
   ].join("");
   return `<!-- HOME: ${escapeHtml(x.name)} --><tr><td class="card" valign="top" style="padding:24px; border:1px solid ${RULE}; border-radius:4px;"><table ${TABLE}>${inner}</table></td></tr>`;
 }
 
-function chatSection(heading: string, guidance: string, photos: string, chatUrl: string | null): string {
-  const button = chatUrl
-    ? `<tr><td style="padding-top:16px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" bgcolor="${INK}" style="background-color:${INK}; border-radius:4px; padding:0;"><a href="${escapeHtml(chatUrl)}" target="_blank" style="display:block; padding:15px 24px; ${type(15, 23, 700, "#ffffff", "text-align:center; text-decoration:none; border-radius:4px;")} background-color:${INK};">Open chat</a></td></tr></table></td></tr>`
-    : "";
-  return `<!-- CONTINUE IN CHAT --><tr><td valign="top" style="padding:0;"><table ${TABLE}>${row(escapeHtml(heading), type(21, 32, 700, INK))}${row(typographic(escapeHtml(guidance)), type(14, 21, 400, MUTED), 16)}${row(escapeHtml(photos), type(14, 21, 400, MUTED), 16)}${button}</table></td></tr>`;
+/** Two buttons side by side; the narrow-screen style stacks them. Plain table cells, so they work without the style. */
+export function chatButtons(links: ChatLinks): string {
+  const button = (label: string, href: string, solid: boolean) => {
+    const bg = solid ? INK : "#ffffff";
+    const color = solid ? "#ffffff" : INK;
+    return `<td class="btn-col" width="48%" valign="top" style="width:48%;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;"><tr><td align="center" bgcolor="${bg}" style="background-color:${bg}; border:1px solid ${INK}; border-radius:4px; padding:0;"><a href="${escapeHtml(href)}" target="_blank" style="display:block; padding:14px 12px; ${type(15, 23, 700, color, "text-align:center; text-decoration:none; border-radius:4px;")} background-color:${bg};">${label}</a></td></tr></table></td>`;
+  };
+  return `<tr><td style="padding-top:16px;"><table ${TABLE}><tr>${button("Open WhatsApp", links.whatsapp, true)}<td class="btn-gap" width="4%" style="width:4%; min-width:12px; font-size:0; line-height:0;">&nbsp;</td>${button("Open web", links.web, false)}</tr></table></td></tr>`;
+}
+
+export function chatLinkLines(links: ChatLinks): string[] {
+  return [`Open WhatsApp: ${links.whatsapp}`, `Open web: ${links.web}`];
+}
+
+function chatSection(heading: string, guidance: string, photos: string, links: ChatLinks | null): string {
+  return `<!-- CONTINUE IN CHAT --><tr><td valign="top" style="padding:0;"><table ${TABLE}>${row(escapeHtml(heading), type(21, 32, 700, INK))}${row(typographic(escapeHtml(guidance)), type(14, 21, 400, MUTED), 16)}${row(escapeHtml(photos), type(14, 21, 400, MUTED), 16)}${links ? chatButtons(links) : ""}</table></td></tr>`;
 }
 
 /**
- * The homes a person named (D54, D67-D71): each with its status first, its facts with every price labelled, and the
- * feed date with a warning to verify. A home that sold after it was listed leads with its sale price, is labelled as
- * history, and gets no offer prompt. No photo (feed links expire, and MLS rules limit redistribution) and no
- * listing-agent remarks. No unsubscribe link: nothing is subscribed to.
+ * The homes a person named: each with its status first, every fact the web chat shows for it with every price
+ * labelled, the listing agent's description marked as theirs, and the feed date with a warning to verify. A home
+ * that sold after it was listed leads with its sale price, is labelled as history, and gets no offer prompt. No photo:
+ * feed links expire, and MLS rules limit passing photos on. No unsubscribe link: nothing is subscribed to.
  */
 export function renderListingEmail(input: ListingEmailInput): RenderedEmail {
   const date = formatDateLabel(input.generatedOn) ?? input.generatedOn;
-  const chatUrl = input.chatUrl ?? null;
+  const links = input.links ?? null;
   const sections = input.homes.map(listingSection);
   const names = sections.map((x) => x.name);
   const one = sections.length === 1;
@@ -460,23 +507,34 @@ export function renderListingEmail(input: ListingEmailInput): RenderedEmail {
     : one
       ? 'In the chat you can ask "more like this" for homes like this one that are for sale, or "similar sales" for what homes like it sold for.'
       : 'In the chat you can ask "more like this" for homes like these that are for sale, or "similar sales" for what homes like them sold for.';
-  // The reader may not be the person who asked (any address can be given), so the chat is named as the one the request came from.
-  const photos = `${anyActive ? "Photos and the full description are" : "Photos are"} in the chat where this email was requested.`;
+  // Anyone can be given as the recipient, so the email never assumes the reader is the person who asked.
+  const photos = links
+    ? one
+      ? "Photos are in the chat. Open it on WhatsApp or on the web to see them and ask about this home."
+      : `Photos are in the chat. Open it on WhatsApp or on the web; both start with ${names[0]}.`
+    : "Photos are in the chat where this email was requested.";
   const closing = `${one ? "This listing was" : "These listings were"} requested in a chat with the IDX Exchange assistant and sent to the address the person gave. If you did not expect it, you can ignore it. It is information, not advice.`;
   const text = [
     subject,
     "",
     `Prepared ${date}.`,
-    ...sections.flatMap((x) => ["", ...(one ? [] : [x.name.toUpperCase()]), x.status, "", ...x.facts.map(([k, v]) => `${k}: ${v}`), ...(x.sale ? ["", x.sale] : [])]),
+    ...sections.flatMap((x) => [
+      "",
+      ...(one ? [] : [x.name.toUpperCase()]),
+      x.status,
+      `${x.price.label}: ${x.price.amount} (${x.sold ? "sale price" : "an asking price, not a sale price"})`,
+      ...x.groups.flatMap((g) => ["", g.title.toUpperCase(), ...g.rows.map(([k, v]) => `${k}: ${v}`)]),
+      ...(x.remarks ? ["", "FROM THE LISTING AGENT (their words, not checked by us)", x.remarks] : []),
+    ]),
     "",
     fresh,
     "",
     `${guidance} ${photos}`,
-    ...(chatUrl ? ["", `Open the chat: ${chatUrl}`] : []),
+    ...(links ? ["", ...chatLinkLines(links)] : []),
     "",
     closing,
   ].join("\n");
-  const body = [notice("ABOUT THESE LISTINGS", fresh), ...sections.flatMap((x) => [SPACER_24, homeCard(x)]), SPACER_24, chatSection(one ? "Explore this home in the chat" : "Explore your homes in the chat", guidance, photos, chatUrl)];
+  const body = [notice("ABOUT THESE LISTINGS", fresh), ...sections.flatMap((x) => [SPACER_24, homeCard(x)]), SPACER_24, chatSection(one ? "Explore this home in the chat" : "Explore your homes in the chat", guidance, photos, links)];
   const html = emailFrame({
     title: one ? names[0]! : "Your selected homes",
     preheader: one ? `${names[0]}: listing details, prepared ${date}.` : `${sections.length} homes from your chat: ${names.join("; ")}.`,

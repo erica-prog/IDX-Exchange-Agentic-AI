@@ -340,6 +340,22 @@ export async function getActiveListingsByIds(listingIds: readonly string[]): Pro
   return listingIds.flatMap((id) => byId.get(id) ?? []);
 }
 
+/** The MLS number people see (L_DisplayId) is not the listing ID the rest of the code uses. */
+export function buildActiveListingByMlsQuery(mlsNumber: string): BuiltQuery {
+  return {
+    sql: `SELECT ${LISTING_COLUMNS}
+    FROM rets_property WHERE L_Status = 'Active' AND L_DisplayId = ? LIMIT 1`,
+    params: [mlsNumber],
+  };
+}
+
+/** The active listing with this MLS number, or null when none is active. */
+export async function getActiveListingByMls(mlsNumber: string): Promise<ActiveListing | null> {
+  const { sql, params } = buildActiveListingByMlsQuery(mlsNumber);
+  const [rows] = await getPool().query<RowDataPacket[]>(sql, params);
+  return rows[0] ? toListing(rows[0]) : null;
+}
+
 export function buildListingDetailsQuery(listingId: string): BuiltQuery {
   return {
     sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt,

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { MarketFacts } from "../../src/agents/market-analytics/facts.js";
-import { WHATSAPP_CHAT_URL } from "../../src/config/channels.js";
+import { listingAsk, marketAsk, webHomeLink, webMarketLink, whatsappLink } from "../../src/config/channels.js";
 import type { ListingDetails } from "../../src/data/listings.js";
 import { LOGO_CID, LOGO_PATH } from "../../src/email/assets.js";
 import { renderListingEmail, renderMarketReport, type RenderedEmail } from "../../src/email/templates.js";
@@ -23,8 +23,12 @@ function home(over: Partial<ListingDetails>): ListingDetails {
   };
 }
 
+function linksFor(h: ListingDetails) {
+  return { whatsapp: whatsappLink(listingAsk(h)), web: webHomeLink(h.listingId) };
+}
+
 // The two homes in the Figma frame.
-const RADFORD = home({ listingId: "1137643640", displayId: "1137643640", address: "7745 Radford Ave", city: "Los Angeles", price: 1_150_000, beds: 5, baths: 4, sqft: 1_982, hasHoa: false, garage: false, onMarketDate: "2025-10-02", previousPrice: 1_250_000, priceChangedAt: "2026-03-16", yearBuilt: 1948 });
+const RADFORD = home({ listingId: "1137643640", displayId: "1137643640", address: "7745 Radford Ave", city: "Los Angeles", zip: "91605", county: "Los Angeles", price: 1_150_000, beds: 5, baths: 4, sqft: 1_982, hasHoa: false, garage: false, stories: 1, daysOnMarket: 30, onMarketDate: "2025-10-02", previousPrice: 1_250_000, priceChangedAt: "2026-03-16", yearBuilt: 1948, lotSqft: 6_250, lotAcres: 0.14, highSchoolDistrict: "Los Angeles Unified", fireplace: true, listAgent: "Pat Lister", listOffice: "Sample Realty", remarks: "A sample description, as a listing agent would write it.\n\nThis paragraph shows how a second paragraph reads." });
 const TATUM = home({ listingId: "1117620958", displayId: "1117620958", address: "2617 E Tatum Lane", city: "Ontario", price: 924_900, beds: 5, baths: 4.5, sqft: 3_085, hoa: 168, hasHoa: true, garage: true, onMarketDate: "2025-06-18", yearBuilt: 2021 });
 const MIDFIELD = home({ listingId: "1", displayId: "OC26001234", address: "7559 Midfield Avenue", city: "Los Angeles", price: 1_375_000, beds: 3, baths: 2, sqft: 1_640, hoa: 0, hasHoa: true, garage: true, onMarketDate: "2026-01-10", yearBuilt: 1955 });
 
@@ -43,10 +47,10 @@ const PASADENA: MarketFacts = {
 
 const generatedOn = "2026-11-25";
 const files: Record<string, RenderedEmail> = {
-  "listing.html": renderListingEmail({ homes: [{ home: RADFORD, lastSale: null }, { home: TATUM, lastSale: null }], asOf: "2026-04-28", generatedOn, chatUrl: WHATSAPP_CHAT_URL }),
-  "listing-web.html": renderListingEmail({ homes: [{ home: RADFORD, lastSale: null }], asOf: "2026-04-28", generatedOn, chatUrl: null }),
-  "listing-sold.html": renderListingEmail({ homes: [{ home: MIDFIELD, lastSale: { closeDate: "2026-06-04", closePrice: 1_285_000 } }], asOf: "2026-04-28", generatedOn, chatUrl: WHATSAPP_CHAT_URL }),
-  "report.html": renderMarketReport({ facts: PASADENA, provenance: ["Closed residential sales for Pasadena, 2026-03-31 to 2026-08-12 (441 sales).", "Market reading: four closed-sale signals, each with its own band."], generatedOn }),
+  "listing.html": renderListingEmail({ homes: [{ home: RADFORD, lastSale: null }, { home: TATUM, lastSale: null }], asOf: "2026-04-28", generatedOn, links: linksFor(RADFORD) }),
+  "listing-one.html": renderListingEmail({ homes: [{ home: RADFORD, lastSale: null }], asOf: "2026-04-28", generatedOn, links: linksFor(RADFORD) }),
+  "listing-sold.html": renderListingEmail({ homes: [{ home: MIDFIELD, lastSale: { closeDate: "2026-06-04", closePrice: 1_285_000 } }], asOf: "2026-04-28", generatedOn, links: linksFor(MIDFIELD) }),
+  "report.html": renderMarketReport({ facts: PASADENA, provenance: ["Closed residential sales for Pasadena, 2026-03-31 to 2026-08-12 (441 sales).", "Market reading: four closed-sale signals, each with its own band."], generatedOn, links: { whatsapp: whatsappLink(marketAsk("Pasadena")), web: webMarketLink("Pasadena") } }),
 };
 
 mkdirSync(OUT, { recursive: true });

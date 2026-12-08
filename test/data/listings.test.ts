@@ -7,6 +7,7 @@ import {
   firstPhotoUrl,
   listingPhotoUrls,
   buildActiveListingsQuery,
+  buildActiveListingByMlsQuery,
   MAX_PAGE_SIZE,
   searchActiveListings,
   type ActiveListing,
@@ -227,6 +228,13 @@ test("details card shows the first https photo URL with the expiry caveat, else 
   assert.equal(firstPhotoUrl(JSON.stringify(["http://insecure.example/1.jpg", "https://ok.example/2.jpg"])), "https://ok.example/2.jpg");
   assert.equal(firstPhotoUrl("not json"), null);
   assert.equal(firstPhotoUrl(JSON.stringify(["javascript:alert(1)"])), null);
+});
+
+test("IDX-DATA-026 the lookup by MLS number reads one active listing by its display ID, as a bound parameter", () => {
+  const { sql, params } = buildActiveListingByMlsQuery("1118375601");
+  assert.match(sql, /WHERE L_Status = 'Active' AND L_DisplayId = \? LIMIT 1$/);
+  assert.equal(placeholderCount(sql), 1);
+  assert.deepEqual(params, ["1118375601"]);
 });
 
 test("IDX-DATA-020 a half bath counts as half: the feed's total of 3 with one half bath is 2.5 baths", () => {

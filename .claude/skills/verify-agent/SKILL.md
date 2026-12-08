@@ -5,8 +5,9 @@ description: Run and report this repository's checks (typecheck, test IDs, TypeS
 
 # Verify the agent
 
-Working directory: the repository root. Commands come from `package.json`;
-do not copy them into other documents.
+Working directory: the repository root, except the web rows, which run in
+`web/`. Commands come from `package.json` and `web/package.json`; do not copy
+them into other documents.
 
 | Check | Command | Needs | Covers |
 | --- | --- | --- | --- |
@@ -16,7 +17,12 @@ do not copy them into other documents.
 | Python suites | `npm run test:py` | `venv/` | trend analytics, embeddings search, recommendation engine |
 | Semantic evaluation | `npm run eval:semantic` | MySQL, `venv/`, embeddings cache or OpenAI key | hit@5, MRR on `eval/semantic/golden.jsonl` |
 | Recommendation evaluation | `npm run eval:recommend` | MySQL, `venv/` | pairwise agreement on `eval/recommend/pairs.jsonl` |
+| Knowledge evaluation | `npm run eval:knowledge` | `venv/`, the knowledge index (its cache file, or MySQL), the query cache or an OpenAI key | hit@3, MRR and abstention on `eval/knowledge/golden.jsonl` |
+| Web types | `npm run typecheck` in `web/` | `web/node_modules` | the web page's TypeScript |
+| Web page | `npx playwright test` in `web/` | `web/node_modules`, Playwright's Chromium | the page against the scripted demo client; no database |
+| Web build | `npm run build` in `web/` | `web/node_modules` | the bundle the web server serves |
 | Live conversation | `/live-conversation-check` | MySQL, `venv/` | the real interface, one script per criterion |
+| Live web page | the `web-chat-check` preview after a web build | MySQL, the web build | cards, charts, buttons and links on the real page |
 
 ## Procedure
 
@@ -24,9 +30,13 @@ do not copy them into other documents.
    `git status --short`.
 2. Run typecheck, test IDs, and the suites. Run the evaluations only when the
    change touches `python/idx/embeddings`, `python/idx/recommend`,
-   `src/agents/semantic-search`, or `src/agents/recommendation`.
+   `src/agents/semantic-search`, `src/agents/recommendation`, or the
+   knowledge index. Run the web rows when the change touches `web/`,
+   `src/presentation/reply-view.ts`, or `src/channels/web/`.
 3. For a behavior change, run the matching live scripts (see
-   `docs/test-prompts.md` when present) with a fresh user ID.
+   `docs/test-prompts.md` when present) with a fresh user ID. When the change
+   should leave WhatsApp alone, compare a fixed WhatsApp script before and
+   after and report whether the replies are identical.
 4. For a bug fix, show the original failure first: the test or live turn
    that fails on the previous revision (`git stash` or a worktree) and
    passes on the candidate.

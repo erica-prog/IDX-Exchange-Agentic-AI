@@ -186,6 +186,16 @@ export function parseFeedback(message: string): { like: Reference[]; dislike: Re
 export const HOME_PRICE_QUESTION =
   /\bis\s+(?:this|that|it)(?:\s+(?:home|house|one|listing|place|condo))?\s+(?:a\s+)?(?:good|fair|reasonable|decent|great|ok|okay|sensible)\s+(?:price|deal|buy)\b|\bis\s+(?:the|its|this|that)\s+(?:asking\s+)?price\s+(?:good|fair|reasonable|ok|okay|right|too\s+high)\b|\b(?:is\s+)?(?:this|that|it)\s+(?:priced\s+(?:right|fairly|well)|worth\s+the\s+(?:price|money))\b/i;
 
+/** "Where is it?", "what's the address?", "show it on a map": where the home in view is. The whole message is the question. */
+export const HOME_LOCATION =
+  /^\s*(?:where(?:'s|\s+is)\s+(?:it|this|that|the)(?:\s+(?:one|home|house|place|listing|property|condo))?(?:\s+(?:located|exactly))?|where\s+(?:exactly\s+)?is\s+(?:it|this|that)\s+located|what(?:'s|\s+is)\s+(?:the|its|this\s+home's|the\s+home's)\s+(?:exact\s+|full\s+)?address|(?:show\s+(?:me\s+)?)?(?:it|this|that)\s+on\s+(?:a|the)\s+map|show\s+me\s+(?:the\s+)?map)\s*[?.!]*\s*$/i;
+
+/** "Show me listing 1118375601": the message a web chat link sends, typed by hand or pasted. */
+export const LISTING_BY_ID = /^\s*show\s+me\s+listing\s+([A-Za-z0-9_-]{1,40})\s*[.!?]*\s*$/i;
+
+/** "MLS# 1118375601", "MLS number 1118375601": the number an email or a listing site shows for a home. */
+export const MLS_NUMBER = /\bMLS\s*(?:#|number|no\.?|num\.?)?\s*:?\s*#?\s*(\d{6,12})\b/i;
+
 export const NEGOTIATE_PATTERN =
   /\b(?:offer\s+(?:less|below|under|lower)|(?:less|lower)\s+than\s+(?:the\s+)?asking|below\s+asking|under\s+asking|negotiat|low\s*ball|wiggle\s+room|room\s+to\s+(?:negotiate|bargain|haggle)|haggle|(?:make\s+)?a\s+lower\s+offer|is\s+the\s+price\s+firm|would\s+they\s+(?:take|accept)\s+less|(?:can|could|should)\s+i\s+offer|what\s+should\s+i\s+offer|how\s+much\s+(?:should|could)\s+i\s+offer|overpaying|good\s+deal\s+on\s+(?:this|that|#)|is\s+(?:this|that|it)\s+overpriced)\b/i;
 

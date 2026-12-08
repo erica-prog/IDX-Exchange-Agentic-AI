@@ -81,9 +81,10 @@ test("IDX-EML-049 missing figures and small samples are said, never shown as zer
 
 import type { ListingDetails } from "../../src/data/listings.js";
 import { LOGO_CID } from "../../src/email/assets.js";
-import { renderListingEmail } from "../../src/email/templates.js";
+import { activeDetailView } from "../../src/presentation/home-detail.js";
+import { renderListingEmail, type ChatLinks } from "../../src/email/templates.js";
 
-const CHAT = "https://wa.me/12029148570";
+const LINKS: ChatLinks = { whatsapp: "https://wa.me/12029148570?text=Tell%20me%20about%207745%20Radford%20Ave", web: "https://chat.example.com/chat?home=1137643640&from=email" };
 
 function home(over: Partial<ListingDetails> = {}): ListingDetails {
   return {
@@ -96,8 +97,8 @@ function home(over: Partial<ListingDetails> = {}): ListingDetails {
 
 const TATUM = home({ listingId: "1117620958", displayId: "1117620958", address: "2617 E Tatum Lane", city: "Ontario", price: 924_900, baths: 4.5, sqft: 3_085, hoa: 168, hasHoa: true, garage: true, previousPrice: null, priceChangedAt: null, onMarketDate: "2025-06-18", yearBuilt: 2021 });
 
-function two(chatUrl: string | null = CHAT) {
-  return renderListingEmail({ homes: [{ home: home(), lastSale: null }, { home: TATUM, lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", chatUrl });
+function two(links: ChatLinks | null = LINKS) {
+  return renderListingEmail({ homes: [{ home: home(), lastSale: null }, { home: TATUM, lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links });
 }
 
 /** What the reader sees: everything after the hidden inbox preview line, which repeats the names. */
@@ -129,25 +130,26 @@ test("IDX-EML-038 the listing email follows the design's order and Gmail's rules
 test("IDX-EML-039 each card leads with status and the labelled asking price, then beds, baths and size, then the facts", () => {
   const html = visible(two().html);
   const card = html.slice(html.indexOf("7745 Radford Ave"), html.indexOf("2617 E Tatum Lane"));
-  inOrder(card, ["Status: listed for sale in the feed; availability not verified since.", ">Asking price<", ">$1,150,000<", "An asking price, not a sale price.", ">5<", "Bedrooms", ">4<", "Bathrooms", ">1,982<", "Living area · sq ft", "Property type", "Single family", "Year built", "1948", "none (the listing says there is no HOA)", "Garage", ">no<", "Listed on", "Oct 2, 2025", "asking price reduced from $1,250,000 on Mar 16, 2026", "MLS number", "1137643640"]);
+  inOrder(card, ["Status: listed for sale in the feed; availability not verified since.", ">Asking price<", ">$1,150,000<", "An asking price, not a sale price.", ">5<", "Bedrooms", ">4<", "Bathrooms", ">1,982<", "Living area · sq ft", "PRICE AND HISTORY", "Days on market", "30 days", "On market", "Oct 2, 2025", "Price change", "Reduced by $100,000 on Mar 16, 2026", "STRUCTURE", "Single family", "Built", "1948", "FEATURES AND FEES", "Garage", ">No<", "HOA fee", ">No HOA<", "LOCATION AND SCHOOLS", "MLS number", "1137643640"]);
   const second = html.slice(html.indexOf("2617 E Tatum Lane"));
-  for (const s of [">4.5<", ">3,085<", "$168 a month", ">yes<", "Jun 18, 2025"]) assert.ok(second.includes(s), s);
+  for (const s of [">4.5<", ">3,085<", "$168/mo", ">Yes<", "Jun 18, 2025"]) assert.ok(second.includes(s), s);
   assert.ok(!second.slice(0, second.indexOf("Explore")).includes("Price change"), "no price-change row without a change");
   // Unknown is not zero (CLAUDE.md): a missing value says so.
   const unknown = renderListingEmail({ homes: [{ home: home({ beds: null, sqft: null, garage: null, hasHoa: null, yearBuilt: null, onMarketDate: null }), lastSale: null }], asOf: null, generatedOn: "2026-11-25" });
   assert.match(unknown.html, /Not reported<\/td><\/tr><tr><td style="padding-top:2px;[^"]*">Bedrooms/);
-  assert.match(unknown.html, /HOA<\/td><td[^>]*>not reported</);
-  assert.match(unknown.html, /Year built<\/td><td[^>]*>not reported</);
-  assert.match(unknown.html, /Listed on<\/td><td[^>]*>not reported</);
+  assert.match(unknown.html, /HOA fee<\/td><td[^>]*>Not reported</);
+  assert.match(unknown.html, /Garage<\/td><td[^>]*>Not reported</);
+  // As on the web page, a fact with no value at all is left out rather than shown as zero or "no".
+  assert.doesNotMatch(unknown.html, />Built<|>On market</);
   assert.match(unknown.html, /the date of that feed is not known\. Availability and price may have changed; check/, "an unknown feed date is said, not left out");
 });
 
 test("IDX-EML-040 a home that sold after it was listed leads with its sale price; the asking price is history and no offer is suggested", () => {
-  const sold = renderListingEmail({ homes: [{ home: home({ address: "7559 Midfield Avenue", price: 1_375_000, onMarketDate: "2026-01-10" }), lastSale: { closeDate: "2026-06-04", closePrice: 1_285_000 } }], asOf: "2026-04-28", generatedOn: "2026-11-25", chatUrl: CHAT });
+  const sold = renderListingEmail({ homes: [{ home: home({ address: "7559 Midfield Avenue", price: 1_375_000, onMarketDate: "2026-01-10" }), lastSale: { closeDate: "2026-06-04", closePrice: 1_285_000 } }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
   inOrder(sold.html, ["Status: sold Jun 4, 2026 for $1,285,000 (sale price), after this listing went on the market.", ">Sold for<", ">$1,285,000<", "A sale price, closed Jun 4, 2026.", "Asking price (historical)", "$1,375,000 (an asking price, not a sale price)"]);
   assert.doesNotMatch(sold.html, /An asking price, not a sale price\.|can I offer less/);
   assert.match(sold.html, /“more like this” for homes like this one that are for sale, or “similar sales” for what homes like it sold for\./);
-  assert.match(sold.html, />Photos are in the chat where this email was requested\.</);
+  assert.match(sold.html, />Photos are in the chat\. Open it on WhatsApp or on the web to see them and ask about this home\.</);
   assert.equal(sold.subject, "7559 Midfield Avenue, Los Angeles: listing details (sold)");
   // A sale before this listing is an earlier sale, not the status.
   const earlier = renderListingEmail({ homes: [{ home: home(), lastSale: { closeDate: "2019-05-01", closePrice: 900_000 } }], asOf: null, generatedOn: "2026-11-25" });
@@ -155,32 +157,21 @@ test("IDX-EML-040 a home that sold after it was listed leads with its sale price
   assert.match(earlier.html, /Status: listed for sale in the feed/);
 });
 
-test("IDX-EML-041 'Open chat' links to the WhatsApp chat only when there is one; otherwise the email says where to go back", () => {
-  const whatsapp = two(CHAT);
-  assert.match(whatsapp.html, /<a href="https:\/\/wa\.me\/12029148570" target="_blank" style="display:block;[^"]*">Open chat<\/a>/);
-  assert.match(whatsapp.html, />Photos and the full description are in the chat where this email was requested\.</, "the reader may not be the person who asked");
-  assert.match(whatsapp.text, /\nOpen the chat: https:\/\/wa\.me\/12029148570\n/);
-  const web = two(null);
-  assert.doesNotMatch(web.html, /Open chat|<a\b/);
-  assert.match(web.html, />Photos and the full description are in the chat where this email was requested\.</);
-  assert.doesNotMatch(web.text, /https?:\/\//);
-});
-
 test("IDX-EML-042 listing values are escaped, and five homes with long values stay under Gmail's 102 KB clipping limit", () => {
   const hostile = home({ address: '<script>alert("x")</script> & Co', city: "Los Angeles" });
-  const { html, text } = renderListingEmail({ homes: [{ home: hostile, lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", chatUrl: CHAT });
+  const { html, text } = renderListingEmail({ homes: [{ home: hostile, lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
   assert.ok(!html.includes("<script>"));
   assert.ok(html.includes("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; Co"));
   assert.ok(text.includes('<script>alert("x")</script> & Co'), "the text body is plain text");
   const long = "A".repeat(80);
   const five = Array.from({ length: 5 }, (_, i) => ({ home: home({ listingId: String(i), displayId: `${long}${i}`, address: `${i} ${long} Boulevard`, city: "Rancho Palos Verdes" }), lastSale: { closeDate: "2019-01-01", closePrice: 1 } }));
-  const big = renderListingEmail({ homes: five, asOf: "2026-04-28", generatedOn: "2026-11-25", chatUrl: CHAT });
+  const big = renderListingEmail({ homes: five, asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
   assertGmailSafe(big.html);
   assert.ok(Buffer.byteLength(big.html, "utf8") < 102_400, `${Buffer.byteLength(big.html, "utf8")} bytes`);
 });
 
 test("IDX-EML-043 one home reads as one: 'Your selected home', 'Explore this home', and the subject names it", () => {
-  const one = renderListingEmail({ homes: [{ home: home(), lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", chatUrl: CHAT });
+  const one = renderListingEmail({ homes: [{ home: home(), lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
   assert.equal(one.subject, "7745 Radford Ave, Los Angeles: listing details");
   assert.match(one.html, />Your selected home</);
   assert.match(one.html, />Explore this home in the chat</);
@@ -190,8 +181,64 @@ test("IDX-EML-043 one home reads as one: 'Your selected home', 'Explore this hom
 
 test("IDX-EML-044 the plain-text body carries the same facts in the same order, every price labelled", () => {
   const { text } = two();
-  inOrder(text, ["Your selected homes: 7745 Radford Ave", "Prepared Nov 25, 2026.", "7745 RADFORD AVE, LOS ANGELES", "Status: listed for sale in the feed", "Asking price: $1,150,000 (an asking price, not a sale price)", "Bedrooms: 5", "Bathrooms: 4", "Living area: 1,982 sq ft", "Property type: Single family", "Year built: 1948", "HOA: none (the listing says there is no HOA)", "Garage: no", "Listed on: Oct 2, 2025", "Price change: asking price reduced from $1,250,000 on Mar 16, 2026", "MLS number: 1137643640", "2617 E TATUM LANE, ONTARIO", "HOA: $168 a month", "These details come from the MLS listing feed as it stood on Apr 28, 2026.", 'In the chat you can ask "can I offer less?"', "Open the chat: https://wa.me/12029148570", "These listings were requested in a chat"]);
+  inOrder(text, ["Your selected homes: 7745 Radford Ave", "Prepared Nov 25, 2026.", "7745 RADFORD AVE, LOS ANGELES", "Status: listed for sale in the feed", "Asking price: $1,150,000 (an asking price, not a sale price)", "PRICE AND HISTORY", "Days on market: 30 days", "On market: Oct 2, 2025", "Price change: Reduced by $100,000 on Mar 16, 2026", "STRUCTURE", "Type: Single family", "Built: 1948", "LAYOUT AND INTERIOR", "Bedrooms: 5", "Bathrooms: 4", "Living area: 1,982 sq ft", "FEATURES AND FEES", "Garage: No", "HOA fee: No HOA", "LOCATION AND SCHOOLS", "MLS number: 1137643640", "FROM THE LISTING AGENT (their words, not checked by us)", "A remodeled home.", "2617 E TATUM LANE, ONTARIO", "HOA fee: $168/mo", "These details come from the MLS listing feed as it stood on Apr 28, 2026.", 'In the chat you can ask "can I offer less?"', `Open WhatsApp: ${LINKS.whatsapp}`, `Open web: ${LINKS.web}`, "These listings were requested in a chat"]);
   assert.doesNotMatch(text, /<|\*/);
+});
+
+test("IDX-EML-053 a listing email shows every fact the web chat's page shows for that home, under the same headings and labels, plus the county", () => {
+  const full = home({ county: "Los Angeles", lotSqft: 6_250, lotAcres: 0.14, subdivision: "Sun Valley", highSchoolDistrict: "Los Angeles Unified", mainLevelBedrooms: 2, fireplace: true, newConstruction: true, listAgent: "Pat Lister", listOffice: "Sample Realty", stories: 2 });
+  const { html, text } = renderListingEmail({ homes: [{ home: full, lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
+  const view = activeDetailView(full, null);
+  for (const g of view.groups) {
+    assert.ok(html.includes(`>${g.title.toUpperCase()}<`), g.title);
+    for (const r of g.rows) {
+      assert.match(html, new RegExp(`>${r.label.replace(/[()]/g, "\\$&")}</td><td[^>]*>${r.value.replace(/[()$]/g, "\\$&")}<`), `${g.title}: ${r.label}`);
+      assert.ok(text.includes(`${r.label}: ${r.value}`), `text ${r.label}`);
+    }
+  }
+  for (const r of [...view.timeline, ...view.representation]) assert.ok(text.includes(`${r.label}: ${r.value}`), r.label);
+  inOrder(text, ["ZIP code: 91605", "County: Los Angeles", "Subdivision (as recorded): Sun Valley", "Lot size:", "School district: Los Angeles Unified", "LISTED BY", "Listing agent: Pat Lister (Sample Realty)"]);
+  assert.ok(text.includes("Bedrooms: 5 (2 on the main level)") && text.includes("Fireplace: Yes") && text.includes("New construction: Yes"));
+  // Names only: the agent's phone and email never go into an email (they are given in the chat on request).
+  assert.doesNotMatch(html, /tel:|mailto:|@example\.com/);
+});
+
+test("IDX-EML-054 the listing agent's description is included in full, labelled as their words, escaped, after the facts", () => {
+  const remarks = 'Sunny corner lot <b>near</b> the park & schools.\n\nNew roof in 2024. "Must see!"';
+  const { html, text } = renderListingEmail({ homes: [{ home: home({ remarks }), lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
+  inOrder(visible(html), ["MLS number", "FROM THE LISTING AGENT", "The agent's own words, as written in the listing. We have not checked them.", "Sunny corner lot &lt;b&gt;near&lt;/b&gt; the park &amp; schools.", "New roof in 2024. &quot;Must see!&quot;", "Explore this home in the chat"]);
+  assert.ok(!html.includes("<b>near</b>"));
+  inOrder(text, ["MLS number: 1137643640", "FROM THE LISTING AGENT (their words, not checked by us)", remarks]);
+  const none = renderListingEmail({ homes: [{ home: home({ remarks: null }), lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
+  assert.doesNotMatch(none.html + none.text, /FROM THE LISTING AGENT/);
+});
+
+test("IDX-EML-055 the listing email ends with 'Open WhatsApp' and 'Open web', in the HTML and the plain text; without links it has no buttons", () => {
+  const { html, text } = renderListingEmail({ homes: [{ home: home(), lastSale: null }], asOf: "2026-04-28", generatedOn: "2026-11-25", links: LINKS });
+  const tail = visible(html).slice(visible(html).indexOf("Explore this home in the chat"));
+  inOrder(tail, [`<a href="${LINKS.whatsapp}" target="_blank"`, ">Open WhatsApp</a>", `<a href="https://chat.example.com/chat?home=1137643640&amp;from=email" target="_blank"`, ">Open web</a>", "This listing was requested in a chat"]);
+  assert.equal(html.match(/<a\b/g)?.length, 2, "the two buttons are the only links");
+  assert.match(html, /\.btn-col \{ display: block !important; width: 100% !important; \}/, "they stack on a phone");
+  assert.match(tail, />Photos are in the chat\. Open it on WhatsApp or on the web to see them and ask about this home\.</);
+  inOrder(text, [`Open WhatsApp: ${LINKS.whatsapp}`, `Open web: ${LINKS.web}`]);
+  const many = two();
+  assert.match(many.html, />Photos are in the chat\. Open it on WhatsApp or on the web; both start with 7745 Radford Ave, Los Angeles\.</);
+  const bare = two(null);
+  assert.doesNotMatch(bare.html, /<a\b/);
+  assert.doesNotMatch(bare.text, /https?:\/\//);
+});
+
+test("IDX-EML-057 the market report has 'Open WhatsApp' and 'Open web' under 'See the charts and ask more', before the method notes, in the HTML and the text; without links it has none", () => {
+  const links: ChatLinks = { whatsapp: "https://wa.me/12029148570?text=Give%20me%20the%20full%20analysis%20for%20Pasadena", web: "https://chat.example.com/chat?market=Pasadena" };
+  const report = renderMarketReport({ facts: pasadena(), provenance: PROVENANCE, generatedOn: "2026-11-19", links });
+  assertGmailSafe(report.html);
+  inOrder(visible(report.html), ["<strong>My read:</strong>", ">See the charts and ask more<", "The chat draws these figures as charts, month by month, and answers follow-ups such as “how’s the condo market there?” or “compare Pasadena and Glendale”.", `<a href="${links.whatsapp}" target="_blank"`, ">Open WhatsApp</a>", `<a href="${links.web}" target="_blank"`, ">Open web</a>", "How these numbers were computed"]);
+  assert.equal(report.html.match(/<a\b/g)?.length, 2);
+  inOrder(report.text, ["My read:", "SEE THE CHARTS AND ASK MORE", `Open WhatsApp: ${links.whatsapp}`, `Open web: ${links.web}`, "HOW THESE NUMBERS WERE COMPUTED"]);
+  assert.ok(Buffer.byteLength(report.html, "utf8") < 102_400);
+  const bare = renderMarketReport({ facts: pasadena(), provenance: PROVENANCE, generatedOn: "2026-11-19" });
+  assert.doesNotMatch(bare.html, /<a\b|See the charts/);
+  assert.doesNotMatch(bare.text, /https?:\/\/|SEE THE CHARTS/);
 });
 
 test("IDX-EML-048 the market report uses the same frame: logo, label, data notice, and the request note in the footer", () => {

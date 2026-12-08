@@ -26,13 +26,26 @@ called with its arguments. Pick a **fresh user ID** per script
 into your check. Prefix with `IDX_LLM=off` (the default) unless the check is
 about the model fallback or narration.
 
+For one message at a time, call the skill script itself, exactly as the
+gateway does:
+
+```bash
+skills/idx-assistant/scripts/run.sh --user whatsapp:+15550000001 --message "what about condos?" --debug
+```
+
+An ID that starts with `web:` is treated as the web chat; any other ID is
+treated as WhatsApp. To prove a change leaves WhatsApp
+alone, run the same fixed script before and after with new IDs and compare
+the replies line by line.
+
 ## What to compare against
 
 - `docs/test-prompts.md` (local, untracked) holds the scripts and expected
-  results by section: A market, B embeddings, C conversation, E the six
-  standards, F recommendations, G the review and debug-brief conversations.
-  When the file is missing, state the expected reply from the acceptance
-  criterion or ADR instead.
+  results, one section per feature or plan slice (market, embeddings,
+  conversation, recommendations, sold homes, knowledge, email, voice, the web
+  chat, and each later plan). Use the section that matches the change. When
+  the file is missing, state the expected reply from the acceptance criterion
+  or ADR instead.
 - Read the trace, not only the reply: the heading, `filtersAfter`, and the
   tool arguments must agree (requested geography = tool argument = heading).
 
@@ -49,6 +62,15 @@ about the model fallback or narration.
 3. After the fix, re-run the same script and add the conversation as an
    `IDX-REV-NNN` test with the injected harness in
    `test/orchestrator/review-regressions.test.ts` (`/add-test-case`).
+
+## The web chat
+
+The web chat hands each message to the same orchestrator, so the script
+checks its replies too. What it cannot check is the page: the cards, charts,
+buttons and links. For those, build the page (`cd web && npm run build`),
+start the `web-chat-check` preview from `.claude/launch.json` (port 8792,
+real MySQL), and drive it in the browser. The Playwright suite runs against
+a scripted demo client instead and never touches the database.
 
 ## Clean up
 

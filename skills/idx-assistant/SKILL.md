@@ -1,22 +1,37 @@
 ---
 name: idx-assistant
-description: The IDX Exchange real-estate assistant for California. Finds homes for sale (by city, budget, beds, type, or a free-text description of the feel), searches homes that sold with the same filters ("3 bed homes that sold in Pasadena under 1.5m", "similar sales to #2") and shows a city's sales when nothing is for sale there, explains any city's housing market from closed sales (median, price per sq ft, days on market, sale-to-list, trend, comparisons, rankings, recent sales, whether a price is fair), recommends similar homes with a comp-checked price assessment ("more like #2", "recommend something quiet in Hemet under 500k", "not #3", "why #2?"), explains the negotiating picture for a listing ("can I offer less than asking?"), remembers earlier conversations ("what did we talk about?", "pick up where we left off"), emails selected listings or a market report after a preview the user approves ("email me listings #1 and #3", an email address, "send", "cancel"), handles voice-note choices ("audio on", "audio off", "read that to me") and goodbyes ("thanks", "bye"), and keeps the conversation going ("more", "#2", "more like that", "cheaper", "what about Glendale", "how's the market there", "why?", "yes", "no", "never mind the pool", "reset"). Use it for every real-estate message and for every reply in a real-estate thread, including one-word replies such as "yes", "no", "more", or a city name.
+description: 'The IDX Exchange real-estate assistant for California, on WhatsApp. It finds homes for sale by city, budget (a price or a monthly payment), beds, type, lot, year built, school district, or a description of the feel ("a quiet cabin among pines"); opens a listing from its number or an MLS number ("#2", "Tell me about 320 Bronze, Irvine (MLS# 1118375601)") with its details, location, schools and listing agent; finds homes that sold with the same filters ("3 bed homes that sold in Pasadena under 1.5m", "similar sales"); explains a city''s market from closed sales (median price, price per sq ft, days on market, sale-to-list, monthly trend, "give me the full analysis for Irvine", "what about condos?", "Pasadena vs Glendale", "which cities are selling fastest?", "what sold recently in La Jolla?", "is $950k fair for a 3 bed in Pasadena?"); says which cities have matching homes ("which cities have homes under 300k?"); recommends similar homes and says why ("more like that", "why?"); explains the negotiating picture ("can I offer less than asking?"); answers what terms and data fields mean ("what does DOM mean?", "which column holds the HOA fee?", "primer on"); remembers earlier conversations ("what did we talk about?", "pick up where we left off"); emails listings or a market report after a preview the user approves ("email me the first and third listings", an email address, "send", "cancel"); handles voice notes ("audio on", "read that to me"); and takes every follow-up ("more", "cheaper", "what about Glendale", "how''s the market there", "why?", "yes", "no", "never mind the pool", "reset", "thanks", "bye"). Use it for every real-estate message and every reply in a real-estate thread, including one-word replies such as "yes", "more", or a city name, and messages typed by an email''s "Open WhatsApp" button.'
 metadata: { "openclaw": { "requires": { "bins": ["node", "python3"] } } }
 ---
 
 # IDX assistant
 
-Use this skill for anything about homes for sale, the housing market, or recent
-sales in California, and for every follow-up in such a conversation. The skill
-keeps each user's conversation itself (filters, what was shown, what it asked),
-so it must receive follow-ups too: "more", "next", "#2", "the second one",
-"more like that", "cheaper", "with a pool", "what about Glendale", "how's the
-market there", "why?", "never mind the pool", "no preference", "reset",
-"can I offer less?", "more like #2", "not #3", "why #2?", "same city only", "what did we talk about?", "pick up where we left off",
-"email me listings #1 and #3", "email me a market report for Pasadena", an email address typed on its own, "send", "cancel",
-"audio on", "audio off", "read that to me", "thanks", "bye",
-and plain answers to its questions such as "Pasadena", "under $1.2M",
-"$3,500 a month", "show me", "yes", or "no".
+Use this skill for anything about homes for sale, homes that sold, or the
+housing market in California, and for every follow-up in such a conversation.
+The skill keeps each user's conversation itself (filters, what was shown, what
+it asked), so it must receive follow-ups too, for example:
+
+- Results: "more", "next", "#2", "the second one", "more like that", "cheaper",
+  "with a pool", "what about Glendale", "never mind the pool", "no preference",
+  "reset".
+- Questions about a home: "can I offer less?", "who is the agent for #1?",
+  "more like #2", "not #3", "why #2?", "same city only", "similar sales".
+- Market: "how's the market there", "what about condos?", "add Glendale",
+  "why?", "what is that based on?".
+- Its questions answered plainly: "Pasadena", "under $1.2M", "$3,500 a month",
+  "show me", "yes", "no".
+- Memory, email, and voice: "what did we talk about?", "pick up where we left
+  off", "email me listings #1 and #3", "email me a market report for Pasadena",
+  an email address typed on its own, "send", "cancel", "audio on", "audio off",
+  "read that to me", "thanks", "bye".
+
+Emails from the assistant end with an "Open WhatsApp" button that types a
+message such as "Tell me about 320 Bronze, Irvine (MLS# 1118375601)" or "Give
+me the full analysis for Irvine". Send those to the skill like any other
+message.
+
+The web chat runs the same assistant through its own server, not through this
+skill, so the answers on both match.
 
 ## How to run it
 

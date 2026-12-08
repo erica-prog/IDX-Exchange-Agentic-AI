@@ -39,7 +39,7 @@ function GuideBlockView({ block }: { block: GuideBlock }) {
         <dl className={`guide-follow ${block.boxed ? "is-boxed" : ""}`}>
           {block.items.map((item) => (
             <div key={item.say}>
-              <dt>“{item.say}”</dt>
+              <dt>{block.buttons ? <span className="guide-chip">{item.say}</span> : `“${item.say}”`}</dt>
               <dd>{item.does}</dd>
             </div>
           ))}

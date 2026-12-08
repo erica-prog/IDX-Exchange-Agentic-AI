@@ -217,7 +217,7 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.equal(turns[4]!.reply, [
       "*Ready to send to pat@example.com*",
       "Subject: 320 Bronze, Irvine: listing details",
-      "Inside: asking $1,790,000 (asking price), 3 bd, 3 ba, 2,064 sq ft, MLS# MLS10, the listing feed date, and next steps. No photos or agent description.",
+      "Inside: asking $1,790,000 (asking price), 3 bd, 3 ba, 2,064 sq ft, MLS# MLS10, the listing feed date, the agent's description, and buttons to carry on in WhatsApp or on the web. No photos.",
       'To email it, reply "send". To drop it, reply "cancel".',
     ].join("\n"));
     assert.equal(transport.sent.length, 0);
@@ -231,9 +231,11 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.match(body, /MLS number: MLS10/);
     assert.match(body, /Last sold May 1, 2019 for \$1,200,000 \(sale price\), before this listing\./);
     assert.match(body, /These details come from the MLS listing feed as it stood on Apr 28, 2026\. Availability and price may have changed since/);
-    assert.ok(!/market snapshot|You asked|19 Rippling|A remodeled home\./.test(body), "only this listing: no conversation, no other home, no agent remarks");
-    // D67, D69: the only link is the WhatsApp chat the request came from; no photo link.
-    assert.deepEqual(body.match(/https?:\/\/\S+/g), ["https://wa.me/12029148570"]);
+    assert.ok(!/market snapshot|You asked|19 Rippling/.test(body), "only this listing: no conversation, no other home");
+    // The agent's description is there, marked as theirs.
+    assert.match(body, /FROM THE LISTING AGENT \(their words, not checked by us\)\nA remodeled home\./);
+    // The only links are the two buttons, both about this home; no photo link.
+    assert.deepEqual(body.match(/https?:\/\/\S+/g), ["https://wa.me/12029148570?text=Tell%20me%20about%20320%20Bronze%2C%20Irvine%20(MLS%23%20MLS10)", "https://chat.idxagentteamchat.com/chat?home=10"]);
     // With no home in view, it asks which one.
     const [which] = await talk(["email me the listing"], h, "fresh");
     assert.match(which!.reply, /^Which home should I email\?/);
@@ -303,9 +305,9 @@ describe("the buyer journey: search, select, investigate", () => {
     await talk(["send"], h);
     const body = transport.sent[0]!.text ?? "";
     assert.match(body, /2617 SIERRA STREET, LOS ANGELES\nStatus: listed for sale in the feed; availability not verified since\./);
-    assert.match(body, /7559 MIDFIELD AVENUE, LOS ANGELES\nStatus: sold Jun 4, 2026 for \$1,285,000 \(sale price\), after this listing went on the market\. The listing is historical; it is not known to be for sale\.\n\nAsking price \(historical\): \$1,375,000/);
+    assert.match(body, /7559 MIDFIELD AVENUE, LOS ANGELES\nStatus: sold Jun 4, 2026 for \$1,285,000 \(sale price\), after this listing went on the market\. The listing is historical; it is not known to be for sale\.\nSold for: \$1,285,000 \(sale price\)\n\nPRICE AND HISTORY\nAsking price \(historical\): \$1,375,000/);
     assert.ok(!/320 Bronze|Radford|You asked/.test(body), "exactly the two named homes and no transcript");
-    assert.match(body, /HOA: \$0 reported in the listing/, "a zero fee is reported as reported, not as 'none'");
+    assert.match(body, /HOA fee: \$0 reported/, "a zero fee is reported as reported, not as 'none'");
     // An address that matches no home shown is said, not silently dropped.
     const [partial] = await talk(["email me these listings: 2617 Sierra Street and 99 Nowhere Lane"], h);
     assert.match(partial!.reply, /^I couldn't match one of the addresses you named to a home I've shown, so it is not included\./);
@@ -630,5 +632,122 @@ describe("buttons on a home's details carry the home (Issues-3 U3)", () => {
     // Review F1: a city named in the message beats the home in view.
     await talk(["Find three-bedroom homes in Irvine", "tell me about #1"], h, "p");
     assert.notEqual((await orchestrate("p", "is it a good price to buy in Pasadena right now?", h)).interpretation.intent, "negotiate");
+  });
+
+  test("IDX-RTR-283 right after one city's market answer, 'what about condos?' is that city's condo market, not a home search that asks for the city; a search or 'for sale' stays a search", async () => {
+    const h = harness();
+    for (const [i, ask] of ["what about condos?", "how about townhouses?", "just condos", "condos only"].entries()) {
+      const user = `t${i}`;
+      await talk(["Give me the full analysis for Irvine"], h, user);
+      const turn = await orchestrate(user, ask, h);
+      assert.equal(turn.interpretation.intent, "market", ask);
+      assert.deepEqual(turn.interpretation.market?.scope.cities, ["Irvine"], ask);
+      assert.equal(turn.interpretation.market?.scope.segment?.type, ask.includes("town") ? "Townhouse" : "Condominium", ask);
+      assert.equal(turn.interpretation.market?.depth, "analysis", `${ask} keeps the depth asked for`);
+      assert.doesNotMatch(turn.reply, /Which city should I search/, ask);
+    }
+    // A comparison keeps its cities.
+    await talk(["compare Irvine and Pasadena on days on market"], h, "c");
+    const compared = await orchestrate("c", "what about condos?", h);
+    assert.equal(compared.interpretation.intent, "market");
+    assert.deepEqual(compared.interpretation.market?.scope.cities, ["Irvine", "Pasadena"]);
+    assert.equal(compared.interpretation.market?.scope.segment?.type, "Condominium");
+    // Asking for homes stays a home search.
+    for (const ask of ["condos for sale", "show me condos"]) {
+      await talk(["how's the market in Irvine?"], h, `s${ask}`);
+      assert.equal((await orchestrate(`s${ask}`, ask, h)).interpretation.intent, "search", ask);
+    }
+    // After a list of homes, it still narrows the list.
+    await talk(["Find three-bedroom homes in Irvine"], h, "l");
+    assert.notEqual((await orchestrate("l", "what about condos?", h)).interpretation.intent, "market");
+  });
+
+  test("IDX-RTR-284 'condos for sale' right after one city's market answer searches that city instead of asking which city; a named city or a comparison does not carry", async () => {
+    const h = harness();
+    for (const ask of ["condos for sale", "what's for sale?", "show me active listings"]) {
+      const user = `a${ask}`;
+      await talk(["Give me the full analysis for Irvine"], h, user);
+      const turn = await orchestrate(user, ask, h);
+      assert.equal(turn.interpretation.intent, "search", ask);
+      assert.equal(turn.interpretation.filters?.city, "Irvine", ask);
+      assert.doesNotMatch(turn.reply, /Which city should I search/, ask);
+    }
+    await talk(["Give me the full analysis for Irvine"], h, "named");
+    assert.equal((await orchestrate("named", "condos for sale in Pasadena", h)).interpretation.filters?.city, "Pasadena");
+    await talk(["compare Irvine and Pasadena on days on market"], h, "two");
+    assert.equal((await orchestrate("two", "condos for sale", h)).interpretation.filters?.city, undefined);
+  });
+
+  test("IDX-RTR-285 'give me the short version' right after a market answer is the short read of the same market, with its cities and type", async () => {
+    const h = harness();
+    for (const ask of ["Give me the short version", "short version please", "just the bottom line", "tl;dr"]) {
+      const user = `b${ask}`;
+      await talk(["Give me the full analysis for Irvine", "what about condos?"], h, user);
+      const turn = await orchestrate(user, ask, h);
+      assert.equal(turn.interpretation.intent, "market", ask);
+      assert.equal(turn.interpretation.market?.depth, "brief", ask);
+      assert.deepEqual(turn.interpretation.market?.scope.cities, ["Irvine"], ask);
+      assert.equal(turn.interpretation.market?.scope.segment?.type, "Condominium", ask);
+    }
+    // With no market on screen it is not a market question.
+    await talk(["Find homes in Irvine"], h, "nomarket");
+    assert.notEqual((await orchestrate("nomarket", "Give me the short version", h)).interpretation.intent, "market");
+  });
+
+  test("IDX-RTR-286 'more like #1 and less like #2' on a search list recommends from #1 and pushes #2 down, in one message", async () => {
+    const h = harness();
+    await talk(["Find homes in Irvine under $3 million"], h, "m");
+    const turn = await orchestrate("m", "More like #1 and less like #2", h);
+    assert.equal(turn.interpretation.intent, "recommend");
+    assert.equal(turn.interpretation.reference?.index, 1);
+    assert.deepEqual(turn.interpretation.feedback?.dislike.map((r) => r.index), [2]);
+    assert.match(turn.reply, /^Less like 19 Rippling\. Homes like 320 Bronze/);
+    assert.doesNotMatch(turn.reply, /not sure how to help/);
+  });
+
+  test("IDX-RTR-287 'where is it?' with a home open says where that home is: address, community, ZIP and the listing source; with no home open it asks which", async () => {
+    const h = harness();
+    await talk(["Find homes in Irvine under $3 million", "Tell me about #1"], h, "w");
+    for (const ask of ["Where is it?", "where's this home?", "what's the address?"]) {
+      const turn = await orchestrate("w", ask, h);
+      assert.match(turn.reply, /Where 320 Bronze, Irvine is/, ask);
+      assert.match(turn.reply, /Address: 320 Bronze/, ask);
+      assert.match(turn.reply, /ZIP code: 90000/, ask);
+      assert.match(turn.reply, /Source: /, ask);
+      assert.equal(turn.trace.tools?.find((c) => c.name === "listing_details")?.args.listingId, "10", ask);
+    }
+    const none = await orchestrate("none", "Where is it?", h);
+    assert.match(none.reply, /Which home/);
+    assert.doesNotMatch(none.reply, /not sure how to help/);
+  });
+
+  test("IDX-RTR-288 typing 'Show me listing <id>' opens that listing, as the web link does; an unknown ID says so", async () => {
+    const h = harness();
+    const turn = await orchestrate("s", "Show me listing 10", h);
+    assert.match(turn.reply, /320 Bronze/);
+    assert.doesNotMatch(turn.reply, /Which city should I search/);
+    assert.match((await orchestrate("s", "who is the listing agent?", h)).reply, /320 Bronze/);
+    const gone = await orchestrate("g", "Show me listing 999", h);
+    assert.doesNotMatch(gone.reply, /Which city should I search/);
+  });
+
+  test("IDX-RTR-282 a message with an MLS number opens that active listing in a new chat, as an email's 'Open WhatsApp' button types it; a number with no active listing says so", async () => {
+    const h = harness();
+    const asked: string[] = [];
+    Object.assign(h, { byMls: async (n: string) => (asked.push(n), n === "1118375601" ? BRONZE : null) });
+    const turn = await orchestrate("e", "Tell me about 320 Bronze, Irvine (MLS# 1118375601)", h);
+    assert.deepEqual(asked, ["1118375601"]);
+    assert.match(turn.reply, /320 Bronze/);
+    assert.doesNotMatch(turn.reply, /not sure how to help|Close matches/);
+    assert.equal(turn.trace.tools?.find((c) => c.name === "listing_by_mls")?.args.mlsNumber, "1118375601");
+    // The home opened this way is the subject of the next question.
+    assert.match((await orchestrate("e", "can I offer less?", h)).reply, /320 Bronze/);
+
+    const gone = await orchestrate("g", "MLS number 1999999999", h);
+    assert.match(gone.reply, /^I couldn't find an active listing with MLS# 1999999999\./);
+    // Without the word MLS, a long number is not read as one.
+    asked.length = 0;
+    await orchestrate("n", "homes under 1118375601", h);
+    assert.deepEqual(asked, []);
   });
 });

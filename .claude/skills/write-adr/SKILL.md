@@ -7,9 +7,11 @@ description: Record a significant architecture or product decision as an ADR in 
 
 Decisions live in `docs/decisions/ADR-NNNN-<slug>.md` (local, untracked
 since commit `2384448`; still the project's decision owner). Numbering is
-sequential; the six existing ones cover the layout, the single entry point,
+sequential; the nine existing ones cover the layout, the single entry point,
 the gated model use, vector storage, the answer-first conversation policy,
-and the recommendation engine.
+the recommendation engine, sold homes searched like homes for sale, the
+knowledge agent, and the approval step before an email is sent. List
+`docs/decisions/` for the next number.
 
 Use the `engineering` plugin's `architecture` skill to evaluate the options
 first when the tradeoff is not already settled; this skill only records an

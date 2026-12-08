@@ -46,6 +46,7 @@ import {
   RESUME_PATTERN,
   SPOKEN_ADDRESS,
   YES_PATTERN,
+  HOME_LOCATION,
 } from "../nlu/commands.js";
 import { CITY_DISCOVERY, descriptiveWordCount, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
 import { emptyInterpretation, hasFilters, type Interpretation, type MarketQuestion, type QuestionSlot } from "../nlu/interpretation.js";
@@ -64,7 +65,7 @@ import { NOW_QUESTION, parseColumnsQuestion, parseKnowledgeQuestion, parseSectio
 import { parseColumnQuestion } from "../nlu/columns.js";
 import { escapeRegExp, findCityMentions, suggestCities } from "../nlu/location.js";
 import { isMetricId, METRICS } from "../agents/market-analytics/metrics.js";
-import { COMPS_PATTERN, MARKET_PATTERN, MAX_COMPARED_CITIES, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
+import { BRIEF_PATTERN, COMPS_PATTERN, MARKET_PATTERN, MAX_COMPARED_CITIES, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
 import { parsePropertyQuery, withoutLocationPhrases, type PropertyFilters } from "../nlu/property-filters.js";
 import { SIMILAR_SALES_PATTERN, SOLD_HOMES_PATTERN, SOLD_STATISTICS_PATTERN } from "../nlu/sold.js";
 
@@ -278,6 +279,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     const which = parseEmbeddedReference(text);
     return { ...base, intent: "reference", confidence: 0.9, agentContact: true, ...(which ? { reference: which } : {}), reasoning: "asks for the listing agent's contact" };
   }
+  if (HOME_LOCATION.test(text)) return { ...base, intent: "reference", confidence: 0.9, homeLocation: true, reasoning: "asks where the home in view is" };
   // "send it" or "send" alone answers a preview above; here a bare "send both" or "email me these listings" is a listing email.
   // Alerts when new homes come up: answered as not available, never as an email or a report.
   if (EMAIL_ALERT.test(text)) return { ...base, intent: "unknown", confidence: 0.95, outOfScope: "alerts", reasoning: "asks for alerts on new listings" };
@@ -360,6 +362,12 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (feedback) {
     if (feedback.explain) return { ...base, intent: "explain", confidence: 0.9, feedback, reasoning: "asked why a recommendation was made" };
     return { ...base, intent: "recommend", confidence: 0.9, feedback, reasoning: "feedback on the recommendations" };
+  }
+  // On a plain list, "more like #2 and less like #3" starts recommendations from #2 with #3 pushed down.
+  const listFeedback = focus?.kind === "listings" && !recommending ? parseFeedback(text) : null;
+  if (listFeedback?.like.length && listFeedback.dislike.length) {
+    const [seed, ...like] = listFeedback.like;
+    return { ...base, intent: "recommend", confidence: 0.85, reference: { ...seed!, wantsSimilar: true }, feedback: { ...listFeedback, like }, reasoning: "recommend from one listed home, less like another" };
   }
 
   if (GREETING_PATTERN.test(text)) return { ...base, intent: "smalltalk", confidence: 0.95, reasoning: "greeting or acknowledgement" };
@@ -567,6 +575,9 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   const ownConstraints = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive");
   // "What are the active listings in Los Angeles?" after a sold list or a market answer: back to homes for sale, without the sold list's filters.
   const switchesToActive = FOR_SALE_NOW.test(resolvedText) && ((focus?.kind === "listings" && focus.mode === "sold") || focus?.kind === "market" || focus?.kind === "comps");
+  // The fresh search drops the old filters, so "condos for sale" after one city's market answer keeps that city.
+  const marketCities = focus?.kind === "market" && !focus.market?.ranking ? focus.market?.scope.cities ?? (focus.city ? [focus.city] : []) : [];
+  if (switchesToActive && !filters.city && !namesCity && marketCities.length === 1) filters.city = marketCities[0];
   // "What are the active listings in Los Angeles?" asks for everything listed: no budget question first.
   if (FOR_SALE_NOW.test(resolvedText) && /\b(?:all|every|what(?:'s| are| is)|which|list|everything)\b/i.test(resolvedText) && !parsed.maxPrice && !parsed.monthlyBudget) {
     interp.noMaxPrice = true;
@@ -590,6 +601,20 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (onlyCity && !compsish && !searchVerb && !description && session.discourse.lastIntent === "market" && (slot === "city" || slot === "confirm_city" || focus?.kind === "market")) {
     interp.market = await parseMarketQuestion(resolvedText, knownCities, filters.city ?? undefined);
     return { ...interp, intent: "market", confidence: 0.85, reasoning: "city reply to a market question" };
+  }
+  // "What about condos?" right after a market answer asks the same question for that type, in the same cities.
+  // Asking for homes ("condos for sale", "show me condos") is still a search.
+  const onlyType = filters.type && Object.keys(filters).filter((k) => k !== "maxPriceExclusive").length === 1 && !parsed.noMaxPrice;
+  const lastMarket = focus?.kind === "market" ? focus.market : undefined;
+  if (onlyType && lastMarket && !lastMarket.ranking && lastMarket.comparison !== "types" && lastMarket.scope.cities.length && !compsish && !SEARCH_ACTION.test(resolvedText) && !description && !FOR_SALE_NOW.test(resolvedText)) {
+    const segment = { ...(lastMarket.scope.segment ?? {}), type: filters.type! };
+    interp.market = { ...lastMarket, scope: { ...lastMarket.scope, segment } };
+    return { ...interp, intent: "market", confidence: 0.85, reasoning: "a property type after a market answer" };
+  }
+  // "Give me the short version" right after a market answer: the short read of the same market.
+  if (lastMarket && BRIEF_PATTERN.test(resolvedText) && !namesCity && !hasFilters(filters) && !marketish && !compsish && !description) {
+    interp.market = { ...lastMarket, depth: "brief" };
+    return { ...interp, intent: "market", confidence: 0.85, reasoning: "the short version of the market answer" };
   }
   if (answered && !marketish && !compsish && !description) {
     return { ...interp, intent: "search", confidence: 0.9, reasoning: "answers the pending question" };

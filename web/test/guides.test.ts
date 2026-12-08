@@ -78,7 +78,26 @@ test("IDX-UI-025 D90: the prompt guide's sections are linked from its navigation
   await expect(copy).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("What is the transaction lifecycle?");
   // The page shows the guide's date under its closing links (the longer "Source: ..." wording was never shipped).
-  await expect(page.locator(".guide-continue").getByText("Updated November 25, 2026")).toBeVisible();
+  await expect(page.locator(".guide-continue").getByText("Updated December 7, 2026")).toBeVisible();
+});
+
+test("IDX-UI-099 the prompt guide covers the card buttons, saved homes, city rankings, definitions, the price check, the map and the email buttons, and no longer says web emails lack a button", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/guides/prompts");
+  for (const prompt of ["Which cities have the lowest days on market?", "What is supply?", "Is it a good price?", "Email me this listing."]) {
+    await expect(page.getByRole("button", { name: `Copy “${prompt}”` })).toBeVisible();
+  }
+  const main = page.locator("main");
+  for (const button of ["View details", "More like this", "♡", "×", "Where this home is", "Email me this listing"]) {
+    await expect(main.locator(".guide-chip", { hasText: button }).first()).toBeVisible();
+  }
+  await expect(main).toContainText("Saved list at the top of the chat");
+  await expect(main).toContainText("Open WhatsApp starts a WhatsApp chat");
+  await expect(main).toContainText("Open web opens web chat");
+  await expect(main).not.toContainText("omit that button");
+  await expect(main).not.toContainText("full descriptions stay in chat");
+  await expect(page.getByRole("button", { name: "Copy “More like #2 and less like #3.”" })).toBeVisible();
+  await expect(main).toContainText("“Where is it?”");
 });
 
 test("IDX-UI-026 D93/D88: the chat sidebar links to the primer (a card, or a book on the rail), and the guide pages fit a phone", async ({ page }) => {

@@ -97,7 +97,7 @@ describe("email with an approval gate", () => {
     const [ask, readBack, preview] = await talk("u", ["email me a market report for Pasadena", ADDRESS, "yes"], h);
     assert.equal(ask!.interpretation.email?.kind, "report");
     assert.equal(readBack!.reply, `I'll send the Pasadena market report to ${ADDRESS}. Is that address right?`);
-    assert.equal(preview!.reply, [`*Ready to send to ${ADDRESS}*`, "Subject: Pasadena market report, Nov 19, 2026", "Inside: the Pasadena market report: 441 closed sales, median sale price $1,298,000, data through Aug 14, 2026 (sale prices, not asking prices).", SEND_WORD].join("\n"));
+    assert.equal(preview!.reply, [`*Ready to send to ${ADDRESS}*`, "Subject: Pasadena market report, Nov 19, 2026", "Inside: the Pasadena market report: 441 closed sales, median sale price $1,298,000, data through Aug 14, 2026 (sale prices, not asking prices), with buttons to carry on in WhatsApp or on the web.", SEND_WORD].join("\n"));
     assert.equal(transport.sent.length, 0);
     const [sent] = await talk("u", ["yes, send it"], h);
     assert.equal(sent!.reply, "Your Pasadena market report is on its way to your confirmed email address.");
@@ -217,17 +217,30 @@ describe("email with an approval gate", () => {
     assert.equal(transport.sent.length, 0);
   });
 
-  test("IDX-EML-047 'Open chat' in a listing email goes to WhatsApp for a WhatsApp request and is left out for a web chat request", async () => {
+  test("IDX-EML-056 a listing email from either channel ends with 'Open WhatsApp' (the question typed, with the MLS number) and 'Open web' (that listing on the web chat)", async () => {
     const h = harness();
     await talk("15551230000", ["homes in Irvine under 900k", "email me listing #1", ADDRESS, "yes", "send"], h);
     await talk("web:visitor01:conv01", ["homes in Irvine under 900k", "email me listing #1", ADDRESS, "yes", "send"], h);
     assert.equal(transport.sent.length, 2);
-    const [whatsapp, web] = transport.sent;
-    assert.match(whatsapp!.html, /<a href="https:\/\/wa\.me\/12029148570"[^>]*>Open chat<\/a>/);
-    assert.match(whatsapp!.text ?? "", /Open the chat: https:\/\/wa\.me\/12029148570/);
-    assert.doesNotMatch(web!.html, /Open chat|wa\.me/);
-    assert.match(web!.html, /in the chat where this email was requested/);
-    for (const m of [whatsapp!, web!]) assert.equal(m.attachments?.[0]?.cid, "idx-logo");
+    for (const m of transport.sent) {
+      assert.match(m.html, /<a href="https:\/\/wa\.me\/12029148570\?text=Tell%20me%20about%20[^"]*%20\(MLS%23%20[A-Za-z0-9]+\)"[^>]*>Open WhatsApp<\/a>/);
+      assert.match(m.html, /<a href="https:\/\/chat\.idxagentteamchat\.com\/chat\?home=[A-Za-z0-9_-]+"[^>]*>Open web<\/a>/);
+      assert.match(m.text ?? "", /\nOpen WhatsApp: https:\/\/wa\.me\/12029148570\?text=.+\nOpen web: https:\/\/chat\.idxagentteamchat\.com\/chat\?home=/);
+      assert.equal(m.attachments?.[0]?.cid, "idx-logo");
+    }
+  });
+
+  test("IDX-EML-058 a market report from either channel has 'Open WhatsApp' (the full analysis typed) and 'Open web' (that city's market on the web chat), and the preview says so", async () => {
+    const h = harness();
+    const [, , preview] = await talk("15551239999", ["email me a market report for Pasadena", ADDRESS, "yes", "send"], h);
+    assert.match(preview!.reply, /\(sale prices, not asking prices\), with buttons to carry on in WhatsApp or on the web\.\n/);
+    await talk("web:visitor02:conv02", ["email me a market report for Pasadena", ADDRESS, "yes", "send"], h);
+    assert.equal(transport.sent.length, 2);
+    for (const m of transport.sent) {
+      assert.match(m.html, /<a href="https:\/\/wa\.me\/12029148570\?text=Give%20me%20the%20full%20analysis%20for%20Pasadena"[^>]*>Open WhatsApp<\/a>/);
+      assert.match(m.html, /<a href="https:\/\/chat\.idxagentteamchat\.com\/chat\?market=Pasadena"[^>]*>Open web<\/a>/);
+      assert.match(m.text ?? "", /\nOpen WhatsApp: https:\/\/wa\.me\/12029148570\?text=Give%20me%20the%20full%20analysis%20for%20Pasadena\nOpen web: https:\/\/chat\.idxagentteamchat\.com\/chat\?market=Pasadena\n/);
+    }
   });
 
   test("IDX-EML-034 listing previews retain cancellation, failure handling and recipient privacy", async () => {

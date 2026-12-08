@@ -33,7 +33,7 @@ function ppsf(price: number, sqft: number | null): MarketKpi | null {
  * Issues-3 D199 (AC-I6): where the home is, from the record alone, for the map card when the map cannot load. The City
  * field names a community, not always a city. No cross streets or transit: the data has none. Blank fields are left out.
  */
-function locationFacts(address: string | null | undefined, city: string, zip: string | null | undefined, county: string | null | undefined, district: string | null | undefined): Array<{ label: string; value: string }> {
+export function locationFacts(address: string | null | undefined, city: string, zip: string | null | undefined, county: string | null | undefined, district: string | null | undefined): Array<{ label: string; value: string }> {
   return rows([["Address", address || null], ["Community", city || null], ["ZIP code", zip ?? null], ["County", county ?? null], ["School district", district ?? null]]);
 }
 
@@ -133,7 +133,7 @@ export function listPriceChange(details: Pick<ListingDetails, "price" | "previou
 export function activeDetailView(details: ListingDetails, lastSale: LastSale | null): HomeDetailView {
   const type = details.type ? TYPE_LABELS[details.type] ?? details.type : null;
   const hoa =
-    details.hoa != null && details.hoa > 0 ? `${money(details.hoa)}/mo` : details.hasHoa === false ? "No HOA" : details.hasHoa === true ? "Fee not reported" : "Not reported";
+    details.hoa != null && details.hoa > 0 ? `${money(details.hoa)}/mo` : details.hasHoa === false ? "No HOA" : details.hoa === 0 ? "$0 reported" : details.hasHoa === true ? "Fee not reported" : "Not reported";
   const kpis = [
     { label: "Asking price", value: money(details.price), detail: "Asking price, not a sale price" },
     details.daysOnMarket != null ? { label: "Days on market", value: `${details.daysOnMarket} ${details.daysOnMarket === 1 ? "day" : "days"}` } : null,

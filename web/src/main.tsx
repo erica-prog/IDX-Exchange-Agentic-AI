@@ -37,7 +37,7 @@ import "./style.css";
 import { Landing } from "./landing.js";
 import { NotFound, PrimerLesson, PrimerOverview } from "./primer.js";
 import { PromptGuide } from "./prompt-guide.js";
-import { readChatLink, routeFor } from "./routes.js";
+import { linkMessage, readChatLink, routeFor } from "./routes.js";
 import { lessonBySlug } from "./content/primer.js";
 
 import { BrandMark } from "./brand.js";
@@ -111,8 +111,8 @@ function useWide(): boolean {
   }, []);
   return wide;
 }
-/** A link from a lesson or a guide (D94): a new chat, the primer selected, the question waiting in the message box.
- * Read once, then the address is cleaned so a reload does not start another new chat. */
+/** A link from a lesson, the guide or an email. Read once, then the address is cleaned so a reload does not start
+ * another new chat. */
 function takeChatLink() {
   const link = readChatLink(window.location.search);
   if (link) window.history.replaceState(null, "", "/chat");
@@ -395,6 +395,16 @@ function App() {
       setPending(new Set(pendingRef.current));
     }
   }
+  // An email's "Open web" button: the new chat asks for that home or that city's market straight away.
+  const linkSent = useRef(false);
+  useEffect(() => {
+    if (!link || linkSent.current) return;
+    const text = linkMessage(link);
+    if (!text) return;
+    linkSent.current = true;
+    void send(text, link.home ? { kind: "openHome", home: link.home, status: "Active" } : undefined);
+    // Runs once, on the first render, with the link read at start-up.
+  }, []);
   async function copy(message: ChatMessage) {
     try {
       await navigator.clipboard.writeText(copyText(message));

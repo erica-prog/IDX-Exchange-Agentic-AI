@@ -3,7 +3,7 @@
 import { provenanceBrief } from "../presentation/provenance-brief.js";
 import { randomUUID } from "node:crypto";
 import { RESULT_TYPES, type DetailAsk, type PageAction, type ResultAction, type ResultPage, type SavedHomeAction } from "../presentation/result-page.js";
-import { countActiveListings, getActiveListingsByIds, getListingAgentContact, getListingDetails, getListingsAsOf, type ListingAgentContact, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type ListingDetails } from "../data/listings.js";
+import { countActiveListings, getActiveListingByMls, getActiveListingsByIds, getListingAgentContact, getListingDetails, getListingsAsOf, type ListingAgentContact, listCitiesWithListings, searchActiveListings, type ActiveListing, type CityListingCount, type ListingCoverage, type ListingDetails } from "../data/listings.js";
 import { getLastSales, getSoldHomeDetails, getSoldHomesByIds, isSoldHome, isSoldId, searchSoldHomes, soldIdFor, type LastSale, type SoldHome } from "../data/sold-homes.js";
 import { priceBand, type PropertyFilters } from "../nlu/property-filters.js";
 import { getCityRanking, getComps, getMarketStats, getQualifiedComps, getMonthlySeries, getSoldDataFrom, getSoldDataThrough, listSoldCities, windowEndingAt, type CompSubject, type SoldComp } from "../data/sold.js";
@@ -30,7 +30,7 @@ import { compact, hashUser, logTurn, traced, type ToolCall, type TurnContext, ty
 import { followUp, inlineFollowUp, mergeFollowUps, WEB_MAX_ACTIONS, withInlineHint, type FollowUp, type InlineHint, type ReplyAction } from "../presentation/follow-up.js";
 import { escapeRegExp } from "../nlu/location.js";
 import type { ReplyView } from "../presentation/reply-view.js";
-import { activeDetailView, soldDetailView } from "../presentation/home-detail.js";
+import { activeDetailView, locationFacts, soldDetailView } from "../presentation/home-detail.js";
 import { compsSourceLine } from "../presentation/market-facts.js";
 import { WHATSAPP_MAX_CARDS, activeDetailFollowUp, boundDetailFollowUp, closedAfterListing, soldDetailFollowUp, domSentence, formatDateLabel, formatListingDetails, listingDescription, listingDays, formatSoldComp, formatSoldHomeDetails, homeLabel, percentOfList, relistedNote } from "../presentation/property-cards.js";
 import { CLOSING_THANKS, setAsideEmailStep } from "../agents/email/agent.js";
@@ -66,7 +66,7 @@ import { AUDIO_OFFER, voiceEnabled } from "../channels/whatsapp/voice.js";
 import { channelOf, type Channel } from "../config/channels.js";
 import { collapseRepeatedWords } from "../nlu/known-terms.js";
 import { SPOKEN_HELP, SPOKEN_OFFER, toSpoken } from "../presentation/spoken.js";
-import { BUY_INTENT } from "../nlu/commands.js";
+import { BUY_INTENT, LISTING_BY_ID, MLS_NUMBER } from "../nlu/commands.js";
 
 export interface OrchestratorDeps {
   search?: SearchFn;
@@ -77,6 +77,7 @@ export interface OrchestratorDeps {
   recommendation?: RecommendationDeps;
   details?: (listingId: string) => Promise<ListingDetails | null>;
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
+  byMls?: (mlsNumber: string) => Promise<ActiveListing | null>;
   knownCities?: () => Promise<string[]>;
   asOf?: () => Promise<string | null>;
   /** Active listings statewide and in a city: a city with none pivots to its sales (ADR-0007). */
@@ -158,6 +159,7 @@ function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps
     // The id only: the contact details never reach the trace.
     agentContact: traced("listing_agent", deps.agentContact ?? getListingAgentContact, (listingId) => ({ listingId }), calls, (c) => ({ found: c != null })),
     byIds: traced("listings_by_id", deps.byIds ?? getActiveListingsByIds, (ids) => ({ ids: [...ids] }), calls),
+    byMls: traced("listing_by_mls", deps.byMls ?? getActiveListingByMls, (mlsNumber) => ({ mlsNumber }), calls, (l) => ({ found: l != null })),
     // The question text never lands in the trace; the chunk ids and scores do (AC-K12).
     knowledge: traced(
       "knowledge_search",
@@ -1136,6 +1138,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
   }
 
   if (interp.agentContact) return handleAgentContact(session, interp, deps);
+  if (interp.homeLocation) return handleHomeLocation(session, interp, deps);
 
   if (interp.confirmation === "no" && (interp.intent === "market" || interp.intent === "comps" || interp.intent === "price_check") && !interp.market?.scope.cities.length) {
     return { reply: plain('Which California city should I look at? For example "Glendale".', "asked which city after a declined suggestion", { pendingQuestion: "city" }), agent: "market-analytics" };
@@ -1378,6 +1381,21 @@ async function handleAgentContact(session: UserSession, interp: Interpretation, 
   return { reply: plain(reply, `listing agent contact for ${listing.listingId}`, { referencedId: listing.listingId, referencedCity: listing.city, provenance: [`Listing ${listing.listingId}: listing agent and office as reported in the MLS listing feed.`], ...keep }), agent: "property-search" };
 }
 
+async function handleHomeLocation(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
+  const target = await resolveTarget(session, interp, deps);
+  if ("ask" in target) return { reply: plain('Which home? Open one first ("#2"), then ask "where is it?".', "asked which home", { pendingQuestion: null, ...hinted('Open a home first ("#2"), then ask "where is it?".', [], "Open a home first, then ask where it is.") }), agent: "orchestrator" };
+  if ("ambiguous" in target) return { reply: askReply(session, target.ambiguous, "open", target.ambiguous.ask, "asked which home you meant"), agent: "orchestrator" };
+  const { listing } = target;
+  const name = `${listing.address || `MLS# ${listing.displayId}`}, ${listing.city}`;
+  const sold = isSoldHome(listing) || isSoldId(listing.listingId);
+  const details = sold ? null : await (deps.details ?? getListingDetails)(listing.listingId).catch(() => null);
+  const facts = locationFacts(details?.address ?? listing.address, details?.city ?? listing.city, details?.zip ?? listing.zip, details?.county, details?.highSchoolDistrict);
+  const asOf = sold ? null : await (deps.asOf ?? getListingsAsOf)().catch(() => null);
+  const source = sold ? "Source: the closed-sale record." : `Source: the MLS listing feed${asOf ? ` (updated ${formatDateLabel(asOf) ?? asOf})` : ""}.`;
+  const reply = [`*Where ${name} is*`, ...facts.map((f) => `${f.label}: ${f.value}`), "", "The listing record has no cross streets or nearby landmarks.", "", source].join("\n");
+  return { reply: plain(reply, `location of ${listing.listingId}`, { referencedId: listing.listingId, referencedCity: listing.city, provenance: [`Listing ${listing.listingId}: address, ZIP, county and school district as recorded in the listing.`] }), agent: "property-search" };
+}
+
 /** The home the user is looking at, by name, for a reply that is about it. */
 async function homeInView(session: UserSession, deps: OrchestratorDeps): Promise<string | null> {
   const id = session.discourse.lastReferencedId;
@@ -1569,7 +1587,15 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const now = deps.now ?? Date.now;
   let session = getSession(userId, now());
   const before = session;
-  const saved = deps.resultAction?.kind === "openHome" ? deps.resultAction : undefined;
+  // A message naming an MLS number, such as the one an email's "Open WhatsApp" button types, opens that listing
+  // directly, exactly as a Saved Homes button would.
+  const mls = deps.resultAction ? undefined : MLS_NUMBER.exec(message)?.[1];
+  const byMls = mls ? await deps.byMls!(mls).catch(() => null) : null;
+  // "Show me listing <id>" is what the web link sends; typed or pasted, it opens the same home.
+  const typedId = deps.resultAction || mls ? undefined : LISTING_BY_ID.exec(message)?.[1];
+  const saved: SavedHomeAction | undefined =
+    deps.resultAction?.kind === "openHome" ? deps.resultAction : byMls ? { kind: "openHome", home: byMls.listingId, status: "Active" } : typedId ? { kind: "openHome", home: typedId, status: "Active" } : undefined;
+  const missingMls = mls && !byMls ? mls : undefined;
   const homeAsk = deps.resultAction?.kind === "homeAsk" ? deps.resultAction : undefined;
   const control = deps.resultAction && deps.resultAction.kind !== "openHome" && deps.resultAction.kind !== "homeAsk" ? resultContext(session, deps.resultAction, message) : undefined;
   if (control) session = control.context;
@@ -1582,9 +1608,9 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const typed = control?.ask ?? (homeAsk && bound ? HOME_ASKS_TYPED[homeAsk.ask](bound) : undefined);
   let interp = typed
     ? await classify(typed, { session, knownCities: await (deps.knownCities ?? listSoldCities)(), llm: deps.llm })
-    : control?.interp ?? (saved ? savedHomeInterpretation(saved, message) : homeAsk ? { ...emptyInterpretation(message), confidence: 1, reasoning: "a details button for a home that is gone" } : await classify(message, { session, knownCities: await (deps.knownCities ?? listSoldCities)(), llm: deps.llm }));
+    : control?.interp ?? (saved ? savedHomeInterpretation(saved, message) : missingMls ? { ...emptyInterpretation(message), confidence: 1, reasoning: "an MLS number with no active listing" } : homeAsk ? { ...emptyInterpretation(message), confidence: 1, reasoning: "a details button for a home that is gone" } : await classify(message, { session, knownCities: await (deps.knownCities ?? listSoldCities)(), llm: deps.llm }));
   // A home the user has already seen, named by its address, is that home: not a new search, and not a description.
-  const named = !control && !saved && !homeAsk && ["search", "refine", "describe", "hybrid", "unknown", "sold_search", "smalltalk"].includes(interp.intent) && !interp.confirmation && !interp.outOfScope
+  const named = !control && !saved && !missingMls && !homeAsk && ["search", "refine", "describe", "hybrid", "unknown", "sold_search", "smalltalk"].includes(interp.intent) && !interp.confirmation && !interp.outOfScope
     ? await shownHomeByAddress(session, interp.resolvedText || message, deps).catch(() => null)
     : null;
   if (named) interp = { ...interp, intent: "reference", confidence: 0.9, filters: {}, unknownCity: undefined, description: undefined, ...(BUY_INTENT.test(message) ? { purchase: true } : {}), reasoning: "named a shown home by its address" };
@@ -1656,6 +1682,8 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
       // against all of them (pages kept in order, at most 50 ids), not just the newest page.
       if (control.kind === "next") reply.focus = { ...reply.focus, itemIds: [...new Set([...control.focus.itemIds, ...reply.focus.itemIds])].slice(0, 50) };
       outcome = { reply, agent: "property-search" };
+    } else if (missingMls) {
+      outcome = { reply: plain(`I couldn't find an active listing with MLS# ${missingMls}. It may have sold or been taken off the market. You can search by city, such as "homes in Long Beach".`, "MLS number not active"), agent: "property-search" };
     } else if (saved) {
       outcome = await openSavedHome(session, saved, interp, deps, { owner, now: now(), channel: channelOf(userId) });
     } else if (homeAsk && !bound) {

@@ -124,7 +124,7 @@ export function createDemoReply(
         "Illustrative reference attached",
       ],
     };
-  if (/market|median|sales|sold/.test(text))
+  if (/market|median|sales|sold|analysis/.test(text))
     return {
       text: "A closer look at Pasadena\n\nIn this illustrative three-month snapshot, the median sale price is $1.08M across 124 closed sales. Homes spent a median of 32 days on market and sold for 98.2% of their final asking price.\n\nFor a buyer, the useful next step would be to compare recent sales for homes with a similar size, location, and condition. A citywide median is context, not an estimate of an individual home’s value.\n\nThese figures are invented examples. Actual market conditions and current data are unavailable.",
       sources: [marketSource],

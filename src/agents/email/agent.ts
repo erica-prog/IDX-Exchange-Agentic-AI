@@ -6,7 +6,7 @@
 
 import { getListingDetails, getListingsAsOf, type ActiveListing, type ListingDetails } from "../../data/listings.js";
 import { getLastSales, isSoldHome, isSoldId, type LastSale } from "../../data/sold-homes.js";
-import { WHATSAPP_CHAT_URL, type Channel } from "../../config/channels.js";
+import { listingAsk, marketAsk, type Channel, webHomeLink, webMarketLink, whatsappLink } from "../../config/channels.js";
 import { renderListingEmail, renderMarketReport } from "../../email/templates.js";
 import { approveAndSend, cancelDraft, createDraft, DAILY_EMAIL_LIMIT, limitReached, type EmailLimit } from "../../email/workflow.js";
 import { type EmailState, type UserSession } from "../../memory/session.js";
@@ -129,14 +129,15 @@ async function previewReport(session: UserSession, state: EmailState, deps: Emai
   if (!facts || !c || c.n === 0) {
     return say(session, `${note}I don't have closed sales for ${city}, so there is no market report to send.`, `no report for ${city}`, clearStep(state));
   }
-  const email = renderMarketReport({ facts, provenance: provenanceFromFacts(facts), generatedOn: localDate(deps.now) });
+  const links = { whatsapp: whatsappLink(marketAsk(city)), web: webMarketLink(city) };
+  const email = renderMarketReport({ facts, provenance: provenanceFromFacts(facts), generatedOn: localDate(deps.now), links });
   if (state.draftId) await cancelDraft(state.draftId, deps.owner, deps.now);
   const stored = await createDraft({ owner: deps.owner, kind: "report", to: state.to!, subject: email.subject, html: email.html, text: email.text }, deps.now);
   const median = c.metrics.median_price != null ? `, median sale price $${Math.round(c.metrics.median_price).toLocaleString("en-US")}` : "";
   const preview = [
     `${note}*Ready to send to ${state.to}*`,
     `Subject: ${email.subject}`,
-    `Inside: the ${city} market report: ${c.n.toLocaleString("en-US")} closed sales${median}, data through ${formatDateLabel(facts.window.dataThrough) ?? facts.window.dataThrough} (sale prices, not asking prices).`,
+    `Inside: the ${city} market report: ${c.n.toLocaleString("en-US")} closed sales${median}, data through ${formatDateLabel(facts.window.dataThrough) ?? facts.window.dataThrough} (sale prices, not asking prices), with buttons to carry on in WhatsApp or on the web.`,
     SEND_WORD,
   ].join("\n");
   return say(session, preview, `showed the ${city} market report email for approval`, { ...state, kind: "report", stage: "preview", draftId: stored.draftId, draftHash: stored.hash, redraft: undefined }, SEND_HINT());
@@ -150,8 +151,10 @@ async function previewListing(session: UserSession, state: EmailState, deps: Ema
   if (!found.length) return say(session, `${note}${state.listingLabel} ${ids.length > 1 ? "are" : "is"} no longer in the listing feed, so there is no listing to send.`, "listing no longer active", clearStep(state));
   const [sales, asOf] = await Promise.all([safely(() => (deps.lastSales ?? getLastSales)(found.map((h) => h.listingId))), safely(deps.asOf ?? getListingsAsOf)]);
   const entries = found.map((h) => ({ home: h, lastSale: sales?.get(h.listingId) ?? null }));
-  const email = renderListingEmail({ homes: entries, asOf, generatedOn: localDate(deps.now), chatUrl: deps.channel === "web" ? null : WHATSAPP_CHAT_URL });
   const home = found[0]!;
+  // Both buttons start with the first home, whichever channel the request came from.
+  const links = { whatsapp: whatsappLink(listingAsk(home)), web: webHomeLink(home.listingId) };
+  const email = renderListingEmail({ homes: entries, asOf, generatedOn: localDate(deps.now), links });
   if (state.draftId) await cancelDraft(state.draftId, deps.owner, deps.now);
   const stored = await createDraft({ owner: deps.owner, kind: "listing", to: state.to!, subject: email.subject, html: email.html, text: email.text }, deps.now);
   const lineFor = ({ home: h, lastSale }: { home: ListingDetails; lastSale: LastSale | null }) => {
@@ -163,8 +166,8 @@ async function previewListing(session: UserSession, state: EmailState, deps: Ema
   };
   const missing = ids.length - found.length;
   const inside = entries.length === 1
-    ? [`Inside: ${lineFor(entries[0]!)}, the listing feed date, and next steps. No photos or agent description.`]
-    : [`Inside: exactly these ${entries.length} homes, each with its status, facts, and MLS number, the listing feed date, and next steps. No photos or agent description.`, ...entries.map((e, i) => `${i + 1}. ${e.home.address || `MLS# ${e.home.displayId}`}, ${e.home.city}: ${lineFor(e)}`)];
+    ? [`Inside: ${lineFor(entries[0]!)}, the listing feed date, the agent's description, and buttons to carry on in WhatsApp or on the web. No photos.`]
+    : [`Inside: exactly these ${entries.length} homes, each with its status, facts, MLS number and the agent's description, the listing feed date, and buttons to carry on in WhatsApp or on the web. No photos.`, ...entries.map((e, i) => `${i + 1}. ${e.home.address || `MLS# ${e.home.displayId}`}, ${e.home.city}: ${lineFor(e)}`)];
   const preview = [
     `${note}*Ready to send to ${state.to}*`,
     `Subject: ${email.subject}`,

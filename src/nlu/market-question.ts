@@ -19,7 +19,7 @@ export const COMPS_PATTERN =
 export const PRICE_CHECK_PATTERN =
   /\b(?:is\s+\$?\s?[\d.,]+\s?(?:k|m|mm|million|thousand)?\s+(?:a\s+)?(?:fair|reasonable|good|ok|okay|too\s+much|too\s+high|high|low|overpriced|about\s+right|realistic)|fair\s+price|worth\s+(?:it|\$)|overpriced|underpriced|reasonable\s+(?:price|ask)|good\s+deal|asking\s+too\s+much|should\s+i\s+(?:pay|offer)|what\s+should\s+i\s+offer|priced\s+right|over\s*priced|under\s*priced)\b/i;
 
-const BRIEF_PATTERN =
+export const BRIEF_PATTERN =
   /\b(?:too\s+much(?:\s+info(?:rmation)?)?|tl;?dr|short\s+version|just\s+tell\s+me|in\s+(?:a|one)\s+(?:sentence|line|word)|quick\s+(?:summary|take|answer|version)|keep\s+it\s+(?:short|simple|brief)|simpl(?:e|y)\s+put|bottom\s+line|in\s+short|briefly|(?:good|better)\s+for\s+buyers\s+or\s+sellers|buyers?\s+or\s+sellers?\s+market)\b/i;
 
 const TYPE_MENTIONS: ReadonlyArray<readonly [RegExp, string]> = [
