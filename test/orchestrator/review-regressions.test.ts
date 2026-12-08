@@ -340,7 +340,7 @@ describe("the review of the Pasadena sold-homes turn", () => {
   });
 });
 
-describe("chat UX refresh: answer first", () => {
+describe("answer first", () => {
   test("IDX-REV-041 a first message that asks something is answered without the welcome; one that asks nothing still gets it", async () => {
     for (const [user, message] of [["a", "homes in Hemet under 500k"], ["b", "how's the market in Irvine?"]] as const) {
       const turn = await orchestrate(user, message, harness());

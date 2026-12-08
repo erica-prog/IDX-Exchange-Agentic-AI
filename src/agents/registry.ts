@@ -81,7 +81,7 @@ export const AGENT_REGISTRY = {
   },
   emailDraftAgent: {
     name: "emailDraftAgent",
-    description: "Drafts selected listings or a market report as an email, shows a preview, and sends only on the requester's explicit approval (Week 11, ADR-0009).",
+    description: "Drafts selected listings or a market report as an email, shows a preview, and sends only on the requester's explicit approval.",
     intents: ["email"],
     run: (session, interp, deps) =>
       emailAgent(session, interp, {
@@ -99,7 +99,7 @@ export const AGENT_REGISTRY = {
   },
   ragAgent: {
     name: "ragAgent",
-    description: "Answers definitional questions (terms, metrics, statuses, fields, columns, this assistant's methods, its saved summaries) from indexed source documents, with citations (Week 8, ADR-0008).",
+    description: "Answers definitional questions (terms, metrics, statuses, fields, columns, this assistant's methods, its saved summaries) from indexed source documents, with citations.",
     intents: ["knowledge"],
     run: (session, interp, deps) => ragAgent(session, interp, { knowledge: deps.knowledge }),
   },

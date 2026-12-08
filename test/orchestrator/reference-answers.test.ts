@@ -130,9 +130,9 @@ describe("One lesson card for every reference answer", () => {
         assert.equal(v.origin, "primer", where);
         assert.equal(v.title, "Days on market", where);
         assert.equal(v.header, "Lesson 08 of 11 · Real Estate Data Analyst Primer", where);
-        assert.equal(v.badge, "Reference guide", `${where}: D167, never "verified"`);
+        assert.equal(v.badge, "Reference guide", `${where}: never "verified"`);
         assert.deepEqual([v.lesson?.number, v.lesson?.slug, v.lesson?.next?.ask], [8, "days-on-market", "What are the property types?"], where);
-        assert.ok(v.compare, `${where}: this assistant's rule beside the primer's definition (D164)`);
+        assert.ok(v.compare, `${where}: this assistant's rule beside the primer's definition`);
         assert.equal(v.compare?.order, mode === "off" ? "assistant-first" : "document-first", where);
         assert.equal(v.visual?.kind, "table", `${where}: the lesson's DOM/CDOM table`);
         assert.equal(v.takeaway, LESSONS[7]!.takeaway, where);
@@ -206,7 +206,7 @@ describe("One lesson card for every reference answer", () => {
     assertGrounded(more);
     const again = view(await orchestrate("m", "tell me more", deps));
     const before = new Set(v.passages.map((p) => p.heading));
-    assert.ok(again.passages.every((p) => !before.has(p.heading)), "D142: nothing shown twice");
+    assert.ok(again.passages.every((p) => !before.has(p.heading)), "nothing shown twice");
   });
 
   test("IDX-KB-067 Trestle fields, schema notes, this assistant's methods and saved summaries use the same card with their own header, and a summary says it is not live", async () => {

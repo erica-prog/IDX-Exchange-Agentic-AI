@@ -460,7 +460,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   // "steps in buying a home": the parser's unknown place "buying a home" is part of the section's own words.
   const unknownPlace = cityInfo.unknown && !(sectionQ && sectionQ.phrase.toLowerCase().includes(cityInfo.unknown.toLowerCase()));
   if (sectionQ && (!filters.city || cityFromThere) && !unknownPlace && !constrainedBeyondCity && filters.maxPrice == null && !reference && !asksData) {
-    return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query: collapseRepeatedWords(resolvedText), section: sectionQ.section }, filters: {}, unknownCity: undefined, reasoning: "asks for a whole primer section (D141)" };
+    return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query: collapseRepeatedWords(resolvedText), section: sectionQ.section }, filters: {}, unknownCity: undefined, reasoning: "asks for a whole primer section" };
   }
   // F4 (owner-approved follow-up): "what columns are in the dataset?", "list the columns of the sold homes table": the
   // table's whole column list from the schema notes. Read from the user's own words; a city the user typed is a search.

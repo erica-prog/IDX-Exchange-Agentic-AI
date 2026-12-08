@@ -389,7 +389,7 @@ describe("follow-up language", () => {
     assert.match(turn.reply, /5 comparable sales closed Jul 1, 2026 to Jul 5, 2026 for \$900,001 to \$900,005 \(sale prices\), matched on same property type, beds and baths within one, size within 20% of 1,520 sq ft, built within 20 years of 1978, in Pasadena, since the listing has no map location\./);
     assert.match(turn.reply, /At their \$643 per sq ft, this home's 1,520 sq ft implies about \$977,000 \(an estimate, not an appraisal\)/);
     assert.match(turn.reply, /sellers got 99\.5% of the final list price on average \(500 sales closed Mar 31, 2026 to Aug 13, 2026\)/);
-    assert.ok(!/last 12 months/.test(turn.reply), "the real dates, not 'the last 12 months' (D62)");
+    assert.ok(!/last 12 months/.test(turn.reply), "the real dates, not 'the last 12 months'");
     assert.match(turn.reply, /The asking price is above what the comparable homes sold for, which could support an offer below asking\./);
     assert.match(turn.reply, /Condition, the seller's situation, and competing offers matter/);
     assert.match(turn.reply, /Would you like to see those comparable sales, with how each one differs\?/);

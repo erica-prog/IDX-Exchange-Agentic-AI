@@ -587,7 +587,7 @@ describe("router rules: primer concepts by any phrasing", () => {
     const metric = await classifyByRules("What is the sale-to-list ratio?", { session: sessionWith(), knownCities: KNOWN_CITIES });
     assert.equal(metric.knowledge?.metric, "sale_to_list", "this assistant's own rule is shown beside the document's");
     const inFocus = await classifyByRules("What is the sale-to-list ratio?", { session: sessionWith(MARKET), knownCities: KNOWN_CITIES });
-    assert.deepEqual([inFocus.intent, inFocus.knowledge?.figure], ["knowledge", { city: "Pasadena" }], "after a Pasadena snapshot (D197): the definition, with Pasadena's figure offered");
+    assert.deepEqual([inFocus.intent, inFocus.knowledge?.figure], ["knowledge", { city: "Pasadena" }], "after a Pasadena snapshot: the definition, with Pasadena's figure offered");
     const named = await classifyByRules("What is sale-to-list in Pasadena?", { session: sessionWith(), knownCities: KNOWN_CITIES });
     assert.deepEqual([named.intent, named.secondary, named.filters.city], ["mixed", "knowledge", "Pasadena"], "the city named: definition plus the figure");
   });

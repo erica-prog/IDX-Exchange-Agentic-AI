@@ -773,14 +773,14 @@ describe("Comparison and snapshot briefs", () => {
     });
     assert.ok(text.includes(`Pasadena ${view.cards[1]!.rows.find((r) => r.label === "Average sale price change")!.value.toLowerCase()}`), "the text's own trend figure");
     for (const row of view.cards[2]!.rows) assert.ok(text.includes(`${row.label}: `) && text.toLowerCase().includes(`(${row.value.toLowerCase()})`), row.value);
-    assert.deepEqual(view.cards[2]!.rows.find((r) => r.label === "Sale-to-list ratio"), { label: "Sale-to-list ratio", value: "Glendale lower by 5.2 points" }, "a percentage differs in points (D186)");
+    assert.deepEqual(view.cards[2]!.rows.find((r) => r.label === "Sale-to-list ratio"), { label: "Sale-to-list ratio", value: "Glendale lower by 5.2 points" }, "a percentage differs in points");
     assert.ok(view.cards[2]!.rows.some((r) => r.value === "Glendale lower by 10%"));
     const read = (c: typeof glendale) => verdictLabel(c.verdict!).split(": ")[0];
     assert.equal(view.lead, `By my read of four closed-sale signals, Glendale reads as ${read(glendale)}, and Pasadena reads as ${read(pasadena)}.`);
     assert.ok(view.notes?.includes("A change in the average sale price reflects which homes sold, not the value of any one home."));
     assert.equal(view.source, "Source: MLS closed residential sales in Glendale and Pasadena (sale prices, not asking prices) from Mar 31 to Aug 12, 2026; historical data through Aug 14, 2026.");
     assert.doesNotMatch(drawn(view), /\|/, "no pipe-separated row");
-    assert.doesNotMatch(view.lead, /:/, "no colon in the lead (D176)");
+    assert.doesNotMatch(view.lead, /:/, "no colon in the lead");
 
     const three: MarketFacts = { ...facts, requestedMetrics: ["dom"], cities: ["Burbank", "Glendale", "Pasadena"].map((c) => cityFactsFrom(fakeStats(c), null)) };
     const threeView = marketBriefView(three)!;
@@ -902,9 +902,9 @@ describe("Comparison and snapshot briefs", () => {
     const pasadena = cityFactsFrom(fakeStats("Pasadena"), flatTrend);
     const facts: MarketFacts = { kind: "comparison", requestedMetrics: [], depth: "quick", window, segmentLabel: null, cities: [glendale, pasadena], flags: [] };
     const text = renderComparison(facts);
-    assert.match(text, /Sale-to-list ratio: Glendale 98% \| Pasadena 103\.2% \(Glendale lower by 5\.2 points\)/, "D186: points, not a relative 5%");
+    assert.match(text, /Sale-to-list ratio: Glendale 98% \| Pasadena 103\.2% \(Glendale lower by 5\.2 points\)/, "points, not a relative 5%");
     assert.match(text, /Price per square foot: Glendale \$745\/sq ft \| Pasadena \$831\/sq ft \(Glendale lower by 10%\)/, "a price stays relative");
-    assert.match(text, /Average sale price change: Glendale n\/a \| Pasadena about level \(within 0\.\d%\)/, "D187: no 'Price trend', no signed figure inside the band");
+    assert.match(text, /Average sale price change: Glendale n\/a \| Pasadena about level \(within 0\.\d%\)/, "no 'Price trend', no signed figure inside the band");
     assert.doesNotMatch(text, /Price trend|[+-]\d+\.\d%/);
 
     // A zero base and a thin city give no difference at all.

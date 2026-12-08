@@ -230,7 +230,7 @@ describe("knowledge agent", () => {
   });
 });
 
-describe("knowledge agent: the review round of 2026-11-04", () => {
+describe("knowledge agent: headers, failures and the mixed path", () => {
   test("IDX-KB-040 the definition-plus-figure header names the data date, the market half's own question survives, and the model never replaces the reply", async () => {
     const { installNarrators } = await import("../../src/llm/narrators.js");
     const { useNarrator } = await import("../../src/llm/narrative.js");
@@ -533,16 +533,16 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
   });
 });
 
-describe("knowledge answers: follow-ups and freshness (chat UX refresh)", () => {
+describe("knowledge answers: follow-ups and freshness", () => {
   test("IDX-KB-057 a first definition has no welcome and one closing hint, which the web shows as a 'Tell me more' button; a stale index stays out of the answer", async () => {
     const h = harness();
     const first = await orchestrate("u", "What does days on market mean?", h);
-    assert.equal(first.welcome, undefined, "AC-C1");
-    assert.equal((first.reply.match(/Say "/g) ?? []).length, 1, "AC-C7: one hint line on WhatsApp");
+    assert.equal(first.welcome, undefined, "a direct question gets no welcome");
+    assert.equal((first.reply.match(/Say "/g) ?? []).length, 1, "one hint line on WhatsApp");
     assert.match(first.reply, /\n\nSay "tell me more" for the full passage, or "why\?" for where it came from\.$/);
     assert.deepEqual(first.followUp?.actions, [{ label: "Tell me more", message: "tell me more" }]);
     const web = toWebReply(first);
-    assert.doesNotMatch(web.text, /Say "/, "AC-C7: no typed hint on the web");
+    assert.doesNotMatch(web.text, /Say "/, "no typed hint on the web");
     assert.deepEqual(web.actions, [{ label: "Tell me more", message: "tell me more" }]);
     const more = await orchestrate("u", "tell me more", h);
     assert.equal((more.reply.match(/Say "/g) ?? []).length, 1);
@@ -551,12 +551,12 @@ describe("knowledge answers: follow-ups and freshness (chat UX refresh)", () => 
     assert.doesNotMatch(toWebReply(more).text, /Say "/);
     const staleIndex: Harness = { ...harness(), knowledge: async () => ({ ...result([DOM, DOM_METHOD]), stale: ["method: knowledge/method.md changed after the chunks were built"] }) };
     const old = await orchestrate("s", "What does DOM mean?", staleIndex);
-    assert.doesNotMatch(old.reply, /older than its sources/, "AC-C6");
-    assert.ok(old.provenance.some((line) => /older than its sources/.test(line)), "AC-C6: still in the provenance");
+    assert.doesNotMatch(old.reply, /older than its sources/, "the stale notice stays out of the answer");
+    assert.ok(old.provenance.some((line) => /older than its sources/.test(line)), "still in the provenance");
   });
 });
 
-describe("whole sections and incremental depth (chat UX refresh)", () => {
+describe("whole sections and incremental depth", () => {
   // The oracle is the primer's own chunk file, not the formatter: section 9 has five type rows.
   const typeRows = () => sectionPassages("primer:9").filter((p) => p.chunkId.includes(":row-")).map((p) => p.term);
 
@@ -569,7 +569,7 @@ describe("whole sections and incremental depth (chat UX refresh)", () => {
       assert.equal(turn.interpretation.knowledge?.section, "primer:9", question);
       for (const type of typeRows()) assert.match(turn.reply, new RegExp(`• \\*${type}\\*: `), `${question}: ${type}`);
       assert.match(turn.reply, /The primer explains 5 property types:/, question);
-      assert.match(turn.reply, /not every MLS category/, "AC-C3: the count is the primer's, not the MLS's");
+      assert.match(turn.reply, /not every MLS category/, "the count is the primer's, not the MLS's");
       assert.doesNotMatch(turn.reply, /(?<!section )\b(?:9|nine) (?:property )?types\b|all MLS classifications/i, "never the design's nine");
       assert.equal(h.queries.length, 0, "a whole section is read, not ranked");
       assert.deepEqual(turn.followUp?.actions, [{ label: "Compare condo and townhouse", message: "What's the difference between a condo and a townhouse?" }]);
@@ -645,7 +645,7 @@ describe("whole sections and incremental depth (chat UX refresh)", () => {
   });
 });
 
-describe("knowledge views for the web (chat UX refresh)", () => {
+describe("knowledge views for the web", () => {
   test("IDX-KB-061 the DOM answer carries the assistant rule beside the primer's definition, and the property types carry one card per primer row; both reach the web reply", async () => {
     // Both now arrive inside the one lesson card (`referenceAnswer`), the comparison as its block.
     const dom = await orchestrate("u", "What does days on market mean?", harness());
@@ -675,7 +675,7 @@ describe("knowledge views for the web (chat UX refresh)", () => {
   });
 });
 
-describe("chat UX review: conversation findings", () => {
+describe("knowledge conversations: sections, columns and follow-ups", () => {
   test("IDX-KB-062 whole rows before 'nothing more'; data questions are not the primer section; a summarized passage is shown in full on 'tell me more'; the end still names its sources; follow-ups are never rewritten; 'there' still reads the section", async () => {
     // F1: every row whole, so "nothing more in it" is true.
     const types = await orchestrate("u", "What are the main property types?", harness());

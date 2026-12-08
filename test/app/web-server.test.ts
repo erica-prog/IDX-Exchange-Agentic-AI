@@ -272,7 +272,7 @@ describe("web chat server", () => {
     assert.ok(!detail.reply.text.includes("A spacious home"), "the description isn't duplicated above the control");
     // The "more like this" hint is buttons on the web, not text under the description.
     assert.doesNotMatch(detail.reply.after!, /Say "/);
-    assert.deepEqual(detail.reply.actions?.map((a) => a.message), ["More like 2 Sample Ave", "Can I offer less on 2 Sample Ave?", "Hemet market summary"], "Issues-3 D198: bound to the home");
+    assert.deepEqual(detail.reply.actions?.map((a) => a.message), ["More like 2 Sample Ave", "Can I offer less on 2 Sample Ave?", "Hemet market summary"], "bound to the home");
     assert.match(detail.reply.after!, /Source: active MLS listing/);
     const short = await post({ conversationId: CHAT_A, message: "#1" }, { Cookie: first.cookie! });
     assert.deepEqual(short.reply.description, { preview: "A quiet home.", full: "A quiet home." });

@@ -90,7 +90,7 @@ describe("knowledge narration with citation grounding", () => {
   });
 });
 
-describe("knowledge narration: the review round of 2026-11-04", () => {
+describe("knowledge narration: saved-document lines and stale notes", () => {
   test("IDX-KB-046 the saved-document line survives a rewrite, the stale note stays out of it, and the fallback log carries codes only", async () => {
     const summary = hit("summary:pasadena-2026-11-04", "summary", "This assistant's saved market summary", "Pasadena summary generated 2026-11-04, sales data through 2026-08-14", "Pasadena summary", "Pasadena sold for a median of $1,298,000 in 441 sales.", 0.57, 1);
     const facts: KnowledgeFacts = { kind: "knowledge", query: "what did your Pasadena summary say", hits: [summary], shown: [summary.chunkId], abstain: false, stale: ["schema_doc: docs/data-schema.md changed after the chunks were built"] };
@@ -98,7 +98,7 @@ describe("knowledge narration: the review round of 2026-11-04", () => {
     assert.equal(narrated.outcome, "narrated");
     assert.match(narrated.text, /\[1\] From this assistant's saved market summary: Pasadena summary generated 2026-11-04, sales data through 2026-08-14\./);
     assert.match(narrated.text, /That is a saved document, not a live read\. Ask "how's the market in Pasadena\?" for the current numbers\./);
-    assert.doesNotMatch(narrated.text, /older than its sources/, "D143: the stale notice is in the provenance, not the answer");
+    assert.doesNotMatch(narrated.text, /older than its sources/, "the stale notice is in the provenance, not the answer");
     assert.doesNotMatch(narrated.text, /Say "/);
     const logged: string[] = [];
     const original = console.error;

@@ -164,6 +164,12 @@ so you reply `#2`, `more`, or `cheaper` as you would on the web. A few things ar
 - A message that names an MLS number, such as `Tell me about MLS# 1137643640`, opens that home. This is what the
   **Open WhatsApp** button in an email sends.
 
+The picture below is a self-test run: the owner messaging the assistant from their own WhatsApp ("My notes"), not
+a conversation with a real client. It shows a voice-note question about Irvine, `Audio off`, and a market report
+emailed after `send`. The profile photos, name, and email address are hidden.
+
+<img src="assets/screenshots/15-whatsapp-chat.png" alt="A self-test conversation with the assistant on WhatsApp" width="420">
+
 ---
 
 # For developers
