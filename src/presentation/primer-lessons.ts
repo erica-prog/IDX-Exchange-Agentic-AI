@@ -1,5 +1,5 @@
-// Shared by the web page and the server (Issues-2 D163); it imports nothing, so the page build can copy it alone.
-// The Real Estate Data Analyst Primer as eleven web lessons (D89, D95). Each lesson follows one numbered section
+// Shared by the web page and the server; it imports nothing, so the page build can copy it alone.
+// The Real Estate Data Analyst Primer as eleven web lessons. Each lesson follows one numbered section
 // of the primer (knowledge/raw/Real_Estate_Data_Analys_Primer.pdf), in plain language and in the primer's order;
 // field notes quote the Trestle Property field list (knowledge/raw/Trestle Property MetaData.pdf) with its page.
 // Example values are the primer's own illustrations, never current listings. test/ui/guides-content.test.ts checks
@@ -27,7 +27,7 @@ export interface LessonSection {
   nav?: string;
   blocks: Block[];
   /** The primer passages this section explains: chunk slugs after "primer:<n>:", a trailing "*" matching a prefix.
-   * Passages not listed belong to the lesson's first section (Issues-2 R2; checked against the chunk files). */
+   * Passages not listed belong to the lesson's first section (checked against the chunk files). */
   chunks?: string[];
 }
 
@@ -46,7 +46,7 @@ export interface Lesson {
   primerHeading: string;
   sections: LessonSection[];
   takeaway: string;
-  /** The question "Ask the primer" puts in the chat's message box (D94); it routes as a definition question. */
+  /** The question "Ask the primer" puts in the chat's message box; it routes as a definition question. */
   ask: string;
 }
 
@@ -665,7 +665,7 @@ export function groupOf(lesson: Lesson) {
 
 export const pad = (n: number) => String(n).padStart(2, "0");
 
-/** "primer:2:stage-3-purchase-agreement-escrow" -> lesson 2 and its "Stage 3" section (Issues-2 R2). */
+/** "primer:2:stage-3-purchase-agreement-escrow" -> lesson 2 and its "Stage 3" section. */
 export function lessonForChunk(chunkId: string): { lesson: Lesson; section: LessonSection } | null {
   const m = /^primer:(\d+):(.+)$/.exec(chunkId);
   if (!m) return null;

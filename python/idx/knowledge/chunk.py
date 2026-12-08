@@ -1,4 +1,4 @@
-"""Unit chunks for the knowledge index (ADR-0008, D15-A).
+"""Unit chunks for the knowledge index.
 
 One chunk per glossary row, Trestle field, schema column, metric, method rule,
 primer subsection, or saved market summary. Each chunk carries a one-line
@@ -708,7 +708,7 @@ def check_corpus(chunks: list[Chunk]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# The manifest: which source files the chunks were built from (D21)
+# The manifest: which source files the chunks were built from
 # ---------------------------------------------------------------------------
 
 MANIFEST_PATH = CHUNK_DIR / "manifest.json"

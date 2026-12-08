@@ -13,7 +13,7 @@ function PhotoImage({ url, alt, eager = false }: { url: string; alt: string; eag
   );
 }
 
-// D109: the MLS photo server deletes most of a listing's photos once the listing changes or leaves the market (it
+// The MLS photo server deletes most of a listing's photos once the listing changes or leaves the market (it
 // answers "Media record not found"), while our feed snapshot still lists them. The browser tries each link once per
 // visit and the page shows only the photos that load. Nothing is guessed: a photo is shown only from its own feed link.
 const checks = new Map<string, Promise<boolean>>();
@@ -75,7 +75,7 @@ function useSeen(ref: RefObject<HTMLElement | null>): boolean {
   return seen;
 }
 
-/** A modal gallery of the photos that load (D110), without generating or guessing additional URLs. */
+/** A modal gallery of the photos that load, without generating or guessing additional URLs. */
 function PhotoGallery({ urls, total, title, onClose }: { urls: string[]; total: number; title: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState(0);
@@ -145,7 +145,7 @@ function PhotoGallery({ urls, total, title, onClose }: { urls: string[]; total: 
   );
 }
 
-/** The caption under the large photo: the real count once the links are checked (D111). */
+/** The caption under the large photo: the real count once the links are checked. */
 function photoCaption(count: number, total: number, loads: boolean[] | null, checked: boolean): string {
   if (!checked) return `Photo 1 of ${count} · from the MLS listing feed`;
   if (!loads) return "Photo 1 · from the MLS listing feed";

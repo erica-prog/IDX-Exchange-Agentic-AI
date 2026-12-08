@@ -1,4 +1,4 @@
-// UI formatting F7 (D182, Intent E): Hide on search and sold cards, client-side and saved with the chat; a
+// Hide on search and sold cards, client-side and saved with the chat; a
 // recommendation card keeps its server Hide; and a home's map card can be removed and brought back.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -32,7 +32,7 @@ async function open(page: Page, messages: unknown[]) {
   await page.getByRole("button", { name: /^Hide/ }).first().click();
 }
 
-test("IDX-UI-084 F7, D182, AC-U13: a search card's Hide removes it from that list in this browser, sends nothing, updates the map count, says how many are hidden with a way back, and survives a reload; a sold list hides the same way; a recommendation card keeps its server Hide", async ({ page }) => {
+test("IDX-UI-084 a search card's Hide removes it from that list in this browser, sends nothing, updates the map count, says how many are hidden with a way back, and survives a reload; a sold list hides the same way; a recommendation card keeps its server Hide", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, [
     { id: "search", role: "assistant", live: true, text: "Homes in Pasadena:", resultPage: { id: PAGE_ID, type: null, more: false }, homes: [home(1), home(2), home(3)] },
@@ -58,7 +58,7 @@ test("IDX-UI-084 F7, D182, AC-U13: a search card's Hide removes it from that lis
   await sold.getByRole("button", { name: "Hide 104 Olive Walk from this list" }).click();
   await expect(sold.locator(".home-tile")).toHaveCount(1);
 
-  // A recommendation card keeps the server Hide (D173), not the local one.
+  // A recommendation card keeps the server Hide, not the local one.
   const recs = page.locator(".homes").nth(2);
   await expect(recs.getByRole("button", { name: "Hide 106 Olive Walk from these recommendations" })).toBeVisible();
   await expect(recs.getByRole("button", { name: /from this list$/ })).toHaveCount(0);
@@ -73,7 +73,7 @@ test("IDX-UI-084 F7, D182, AC-U13: a search card's Hide removes it from that lis
   await expect(again.locator(".hidden-homes")).toHaveCount(0);
 });
 
-test("IDX-UI-085 F7, Intent E: a home's map card has a Remove control; removed, it leaves a line with a way back; the choice survives a reload", async ({ page }) => {
+test("IDX-UI-085 a home's map card has a Remove control; removed, it leaves a line with a way back; the choice survives a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, [{ id: "detail", role: "assistant", live: true, text: "*22058 Manarola, Walnut*", view: DETAIL }]);
   const detail = page.locator(".home-detail");
@@ -91,7 +91,7 @@ test("IDX-UI-085 F7, Intent E: a home's map card has a Remove control; removed, 
   await expect(page.locator(".home-detail .map-card h4")).toHaveText("Where this home is");
 });
 
-test("IDX-UI-086 F7: a saved chat with a malformed hidden list or map flag is not loaded as valid history", async ({ page }) => {
+test("IDX-UI-086 a saved chat with a malformed hidden list or map flag is not loaded as valid history", async ({ page }) => {
   const chat = { id: "chat-bad", title: "Bad", updatedAt: Date.now(), messages: [{ id: "search", role: "assistant", live: true, text: "Homes:", homes: [home(1)], hiddenHomes: [1, 2] }] };
   await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [STORAGE_KEY, JSON.stringify([chat])]);
   await page.goto("/chat");

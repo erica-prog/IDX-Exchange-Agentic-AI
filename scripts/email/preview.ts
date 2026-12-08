@@ -1,5 +1,5 @@
 // Renders the two emails with sample data, exactly as the renderer builds them, so the layout can be checked in a
-// browser against the Figma design (D73). It reads no database and sends nothing. The logo, which an email carries
+// browser against the design. It reads no database and sends nothing. The logo, which an email carries
 // as an inline attachment, is copied next to the files so a browser can show it.
 // Usage: npm run email:preview   (then open data/email-preview/, or start the "email-preview" launch entry)
 
@@ -27,7 +27,7 @@ function linksFor(h: ListingDetails) {
   return { whatsapp: whatsappLink(listingAsk(h)), web: webHomeLink(h.listingId) };
 }
 
-// The two homes in the Figma frame.
+// The two homes in the design.
 const RADFORD = home({ listingId: "1137643640", displayId: "1137643640", address: "7745 Radford Ave", city: "Los Angeles", zip: "91605", county: "Los Angeles", price: 1_150_000, beds: 5, baths: 4, sqft: 1_982, hasHoa: false, garage: false, stories: 1, daysOnMarket: 30, onMarketDate: "2025-10-02", previousPrice: 1_250_000, priceChangedAt: "2026-03-16", yearBuilt: 1948, lotSqft: 6_250, lotAcres: 0.14, highSchoolDistrict: "Los Angeles Unified", fireplace: true, listAgent: "Pat Lister", listOffice: "Sample Realty", remarks: "A sample description, as a listing agent would write it.\n\nThis paragraph shows how a second paragraph reads." });
 const TATUM = home({ listingId: "1117620958", displayId: "1117620958", address: "2617 E Tatum Lane", city: "Ontario", price: 924_900, beds: 5, baths: 4.5, sqft: 3_085, hoa: 168, hasHoa: true, garage: true, onMarketDate: "2025-06-18", yearBuilt: 2021 });
 const MIDFIELD = home({ listingId: "1", displayId: "OC26001234", address: "7559 Midfield Avenue", city: "Los Angeles", price: 1_375_000, beds: 3, baths: 2, sqft: 1_640, hoa: 0, hasHoa: true, garage: true, onMarketDate: "2026-01-10", yearBuilt: 1955 });

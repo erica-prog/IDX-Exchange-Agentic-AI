@@ -44,7 +44,7 @@ export function marketVerdict(stats: Pick<CityMarketStats, "listToClosePct" | "a
 
 export function trendSentence(reading: TrendReading): string {
   const pct = Math.abs(reading.changePct).toFixed(1);
-  // AC-C8 (D145): a change in the mean of complete months, with both means and both sample sizes; never the median.
+  // A change in the mean of complete months, with both means and both sample sizes; never the median.
   const sales = (n: number | undefined) => (n != null ? ` (${n.toLocaleString("en-US")} sales)` : "");
   const prior = reading.priorAvg != null ? `${money(reading.priorAvg)} in ${reading.priorLabel}${sales(reading.priorSales)}` : reading.priorLabel;
   const caveat = "Complete months only; this compares averages of the homes that sold, not the median, and not the value of any one home.";

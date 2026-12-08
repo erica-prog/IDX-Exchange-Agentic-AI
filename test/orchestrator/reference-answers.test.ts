@@ -1,4 +1,4 @@
-// Issues-2 parity, slice R2 (docs/plans/issues-2-parity-plan.md, AC-R1 to AC-R7): every answer from the reference
+// Every answer from the reference
 // material carries one view, the lesson card, whatever the phrasing, the primer setting or the follow-up. The
 // retriever is replaced by passages read from the real chunk files, in the orders the live retriever returned on
 // 2026-12-03 ("what is DOM?" ranks the primer's row first; "what does days on market mean?" ranks this assistant's
@@ -63,7 +63,7 @@ const DOM_RANK: Ranker = (q, sources) => {
     : [chunk("primer:8:row-dom"), chunk("primer:8:how-it-is-calculated"), chunk("primer:8:days-on-market-dom"), chunk("metric:dom")];
 };
 
-/** Issues-3 D197: closed sales for the definition-plus-figure card, so the fixture's figure block is the server's. */
+/** Closed sales for the definition-plus-figure card, so the fixture's figure block is the server's. */
 const FIGURE_MARKET: OrchestratorDeps["market"] = {
   dataThrough: async () => "2026-08-14",
   stats: async (city) => ({
@@ -88,7 +88,7 @@ const view = (turn: TurnResult): ReferenceAnswerView => {
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9$%]+/g, " ").replace(/\s+/g, " ").trim();
 const LESSON_TEXT = norm(JSON.stringify(LESSONS));
 
-/** Risk check of the plan: what the card says is in the reply text, or is the Guides lesson's own content. */
+/** What the card says is in the reply text, or is the Guides lesson's own content. */
 function assertGrounded(turn: TurnResult): void {
   const v = view(turn);
   const said = norm(turn.reply);
@@ -115,8 +115,8 @@ async function primerOn(user: string, deps: OrchestratorDeps): Promise<void> {
 
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
-describe("Issues-2 R2: one lesson card for every reference answer", () => {
-  test("IDX-KB-063 AC-R1: every phrasing of DOM, with the primer off, on, or selected, gets the same lesson card: Lesson 08, 'Days on market', both definitions side by side", async () => {
+describe("One lesson card for every reference answer", () => {
+  test("IDX-KB-063 every phrasing of DOM, with the primer off, on, or selected, gets the same lesson card: Lesson 08, 'Days on market', both definitions side by side", async () => {
     const forms = ["what is DOM?", "what does DOM mean?", "What does days on market mean?", "what is days on market?", "define days on market", "explain DOM"];
     const modes = ["off", "on", "selected"] as const;
     for (const mode of modes) {
@@ -142,7 +142,7 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
     }
   });
 
-  test("IDX-KB-064 AC-R2: each Guides lesson's question, asked with the primer selected, draws that lesson's card; typed lesson 04 answers from the primer, not a Trestle field", async () => {
+  test("IDX-KB-064 each Guides lesson's question, asked with the primer selected, draws that lesson's card; typed lesson 04 answers from the primer, not a Trestle field", async () => {
     const asks = new Map(LESSONS.map((l) => [l.ask, l.primerSection]));
     const rank: Ranker = (q) => primerOf(asks.get(q) ?? 0);
     for (const lesson of LESSONS) {
@@ -162,7 +162,7 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
     assert.match(typed.reply, /^\*Commission Structure and Agent Fields\*/);
   });
 
-  test("IDX-KB-065 AC-R3: the lesson's stepper or table is in the answer: lesson 02 marks its stage, 03 the two prices, 07 the statuses, 10 the workflow, 09 one card per type", async () => {
+  test("IDX-KB-065 the lesson's stepper or table is in the answer: lesson 02 marks its stage, 03 the two prices, 07 the statuses, 10 the workflow, 09 one card per type", async () => {
     const cases: Array<[string, string[], (v: ReferenceAnswerView) => void]> = [
       ["What is escrow?", ["primer:2:stage-3-purchase-agreement-escrow", "primer:2:the-transaction-lifecycle"], (v) => {
         assert.deepEqual(v.visual, { kind: "flow", steps: ["Listing", "Preapproval and offers", "Purchase agreement and escrow", "Close"], current: 2 });
@@ -192,7 +192,7 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
     assert.deepEqual([pair.title, pair.cards?.map((c) => c.name), pair.lesson?.number], ["Condo vs. Townhouse", ["Condo", "Townhouse"], 9]);
   });
 
-  test("IDX-KB-066 AC-R5: 'tell me more' is the same card marked continued, each passage under its own heading, inline bullets as items, and nothing repeats", async () => {
+  test("IDX-KB-066 'tell me more' is the same card marked continued, each passage under its own heading, inline bullets as items, and nothing repeats", async () => {
     const deps = harness(() => [chunk("primer:2:the-transaction-lifecycle"), chunk("primer:2:stage-3-purchase-agreement-escrow"), chunk("primer:2:stage-2-buyer-preapproval-offers")]);
     const first = await orchestrate("m", "What is the transaction lifecycle?", deps);
     assert.equal(view(first).lesson?.number, 2);
@@ -209,8 +209,8 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
     assert.ok(again.passages.every((p) => !before.has(p.heading)), "D142: nothing shown twice");
   });
 
-  test("IDX-KB-067 AC-R6: Trestle fields, schema notes, this assistant's methods and saved summaries use the same card with their own header, and a summary says it is not live", async () => {
-    // Issues-3 D194: a table column ("AssociationFee") is answered by exact name; a Trestle field the tables do not have
+  test("IDX-KB-067 Trestle fields, schema notes, this assistant's methods and saved summaries use the same card with their own header, and a summary says it is not live", async () => {
+    // A table column ("AssociationFee") is answered by exact name; a Trestle field the tables do not have
     // is still ranked, and keeps the field card.
     const field = view(await orchestrate("f", "What is AboveGradeFinishedArea?", harness(() => [chunk("trestle:AboveGradeFinishedArea")])));
     assert.deepEqual([field.origin, field.header, field.lesson], ["trestle", "Trestle Property field list (RESO standard) · AboveGradeFinishedArea", undefined]);
@@ -227,7 +227,7 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
     assertGrounded(summary);
   });
 
-  test("IDX-KB-068 AC-R7: 'not covered', 'unavailable' and 'the primer doesn't cover that' are distinct notices in the same frame", async () => {
+  test("IDX-KB-068 'not covered', 'unavailable' and 'the primer doesn't cover that' are distinct notices in the same frame", async () => {
     const none = view(await orchestrate("n", "What is a widget clause?", harness(() => [])));
     assert.deepEqual([none.origin, none.title, none.lead], ["notice", "Not in my reference material", NOT_COVERED]);
     const failing: OrchestratorDeps = { ...harness(() => []), knowledge: async () => ({ ...result([]), error: "worker down" }) };
@@ -259,7 +259,7 @@ describe("Issues-2 R2: one lesson card for every reference answer", () => {
   });
 });
 
-// Issues-2 R3: the web page draws these views. The browser tests (web/test/reference-card.test.ts) open saved chats
+// The web page draws these views. The browser tests (web/test/reference-card.test.ts) open saved chats
 // built from the fixture file written here, so what they draw is exactly what the server sends today.
 const FIXTURES = fileURLToPath(new URL("../../web/test/fixtures/reference-views.json", import.meta.url));
 
@@ -276,12 +276,12 @@ async function serverViews(): Promise<Record<string, { text: string; view: Refer
   keep("field", await orchestrate("fx6", "What is AboveGradeFinishedArea?", harness(() => [chunk("trestle:AboveGradeFinishedArea")])));
   keep("summary", await orchestrate("fx7", "What did your Pasadena summary say?", harness(() => [chunk("summary:pasadena-2026-11-04")])));
   keep("primerNotCovered", await orchestrate("fx8", "What is a widget clause?", harness(() => [], { primerOnly: true })));
-  // Issues-3 D197: the city named, so the definition card carries the city's figure under it.
+  // The city named, so the definition card carries the city's figure under it.
   keep("domIrvine", await orchestrate("fx9", "what is DOM in Irvine?", harness(DOM_RANK, { market: FIGURE_MARKET })));
   return out;
 }
 
-describe("Issues-2 R3: the web accepts the lesson card", () => {
+describe("The web accepts the lesson card", () => {
   test("IDX-UI-056 every reference view the server builds passes the page's check unchanged, survives a saved chat, and the browser fixtures match today's server; malformed cards are dropped", async () => {
     const views = await serverViews();
     for (const [name, { view: v }] of Object.entries(views)) {

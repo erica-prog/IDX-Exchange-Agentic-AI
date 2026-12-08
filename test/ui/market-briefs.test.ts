@@ -1,4 +1,4 @@
-// UI formatting F6 (D175, D176, AC-U9, AC-U11): a city comparison and a snapshot of named figures reach the web as
+// A city comparison and a snapshot of named figures reach the web as
 // briefs through the real orchestrator and web reply, while the WhatsApp text of the same turn is the text it was.
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, test } from "node:test";
@@ -24,14 +24,14 @@ const deps = (): OrchestratorDeps => ({
   market: { dataThrough: async () => "2026-08-14", stats: async (city: string) => stats(city, OVERRIDES[city]), monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], qualifiedComps: async () => [], knownCities: async () => KNOWN_CITIES } as never,
 });
 
-describe("market briefs on the web (UI formatting F6)", () => {
+describe("market briefs on the web", () => {
   after(() => closePool());
   beforeEach(() => {
     useSessionStore(new MemorySessionStore());
     process.env.IDX_VOICE = "off";
   });
 
-  test("IDX-UI-081 AC-U9, AC-U11: 'compare Irvine and Pasadena' draws a brief of city cards with the closing sentence under it and no pipe rows; 'what's the sale-to-list ratio in Irvine?' draws a KPI brief; the WhatsApp text keeps its rows", async () => {
+  test("IDX-UI-081 'compare Irvine and Pasadena' draws a brief of city cards with the closing sentence under it and no pipe rows; 'what's the sale-to-list ratio in Irvine?' draws a KPI brief; the WhatsApp text keeps its rows", async () => {
     const compare = await orchestrate("web:f6-compare", "compare Irvine and Pasadena", deps());
     const web = toWebReply(compare);
     assert.equal(web.view?.kind, "brief", compare.interpretation.reasoning);

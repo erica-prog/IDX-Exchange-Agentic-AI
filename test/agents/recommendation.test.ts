@@ -77,7 +77,7 @@ function harness(): Harness {
     byIds: async (ids: readonly string[]) => ids.map((id) => listing(id)),
     details: async (id: string): Promise<ListingDetails | null> => ({ ...listing(id), remarks: "A quiet home.", yearBuilt: 1985 }),
     recommendation: { engine },
-    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    // Sold-homes data: every city has listings and nothing sold unless a test says otherwise.
     coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
     lastSales: async () => new Map(),
     sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
@@ -141,7 +141,7 @@ describe("recommendationAgent in conversation", () => {
     assert.deepEqual(h.requests[0]?.filters, { maxPrice: 500_000 });
   });
 
-  test("IDX-REC-021 'recommend me something' with nothing known asks for criteria; with criteria it builds a synthetic seed (D7-B)", async () => {
+  test("IDX-REC-021 'recommend me something' with nothing known asks for criteria; with criteria it builds a synthetic seed", async () => {
     const h = harness();
     const ask = await orchestrate("u", "recommend me something", h);
     assert.match(ask.reply, /Tell me a city and either a budget or what you like/);
@@ -235,7 +235,7 @@ describe("recommendationAgent in conversation", () => {
     assert.equal(reset.session.discourse.focus, undefined);
   });
 
-  // UI formatting F2 (Intent B, D175-D178, AC-U6): the why answer as a brief from the stored breakdown.
+  // The why answer as a brief from the stored breakdown.
   const brief = (turn: TurnResult): BriefView => {
     assert.equal(turn.view?.kind, "brief", "the answer carries a brief");
     return turn.view as BriefView;
@@ -270,7 +270,7 @@ describe("recommendationAgent in conversation", () => {
     const json = JSON.stringify(view);
     assert.ok(!/#\d|0\.81|baseline|Scoring/.test(json), "no #N, no similarity number, no profile name in the brief");
 
-    // WhatsApp: the same text as before, apart from D178's one exception, and the closing line stays in place.
+    // WhatsApp: the same text as before, apart from the similarity number in words, and the closing line stays in place.
     assert.match(why.reply, /^\*Why 4 Test Ave, San Jacinto\* \(match 80\/100, compared with 2 Test Ave, Hemet\)\n• price within \$50k\n• same bed count\n• same city\n• descriptions read very much alike\n/);
     assert.ok(!/reads alike \(/.test(why.reply));
     assert.match(why.reply, /\nScoring: baseline profile\. Say "why\?" for the full method\.$/);
@@ -326,7 +326,7 @@ describe("recommendationAgent in conversation", () => {
     return { h, start: async () => { await orchestrate("u", `homes in Hemet under ${cap}`, h); return orchestrate("u", "more like #2", h); } };
   };
 
-  test("IDX-REC-032 F3, AC-U7: nothing close enough is a brief: '0 close matches near' the home, what was held back, the reference home, and the limits as stacked rows; the WhatsApp text is unchanged and the web shows no typed ask", async () => {
+  test("IDX-REC-032 nothing close enough is a brief: '0 close matches near' the home, what was held back, the reference home, and the limits as stacked rows; the WhatsApp text is unchanged and the web shows no typed ask", async () => {
     const { start } = farOnly();
     const empty = await start();
     assert.equal(empty.reply, "I couldn't find active listings close enough to 2 Test Ave, Hemet to recommend within up to $500,000: 2 were left out for being more than 30% away in price, more than one bedroom apart, or more than 40% away in size. Tell me what may differ (a higher budget, another city, fewer bedrooms) and I'll look again.");
@@ -355,7 +355,7 @@ describe("recommendationAgent in conversation", () => {
     assert.deepEqual(web.actions, [{ label: "Raise the budget to $650,000", message: "homes like #2 under $650,000", once: true }]);
   });
 
-  test("IDX-REC-033 F3, D180: 'Raise the budget' returns a new recommendation from the same home under the higher cap; it is offered only when the cap, not the limits, held homes back, and a criteria list's empty state offers nothing it cannot do", async () => {
+  test("IDX-REC-033 'Raise the budget' returns a new recommendation from the same home under the higher cap; it is offered only when the cap, not the limits, held homes back, and a criteria list's empty state offers nothing it cannot do", async () => {
     const { h, start } = farOnly();
     await start();
     const raised = await orchestrate("u", "homes like #2 under $650,000", h);
@@ -371,7 +371,7 @@ describe("recommendationAgent in conversation", () => {
     assert.equal(brief(limited).title, "0 close matches near 2 Test Ave, Hemet");
     assert.equal(toWebReply(limited).actions, undefined, "no button that cannot change the answer");
     assert.deepEqual(brief(limited).notes, ["Ask again with a higher budget, another city or fewer requirements to widen the search."], "said plainly, not as a typed command");
-    // A $200,000 cap raised 30% ($260,000) still sits under the price limit's floor ($294,000): no button (review F3-4).
+    // A $200,000 cap raised 30% ($260,000) still sits under the price limit's floor ($294,000): no button.
     useSessionStore(new MemorySessionStore());
     const low = await farOnly("200k").start();
     assert.equal(toWebReply(low).actions, undefined, "a raise that cannot reach the price limit is not offered");
@@ -388,7 +388,7 @@ describe("recommendationAgent in conversation", () => {
     assert.equal(none.followUp, undefined);
   });
 
-  test("IDX-REC-034 F3, D180: after 'same city only' finds nothing, the brief says the city it kept to and 'Include other cities' re-runs the same home everywhere", async () => {
+  test("IDX-REC-034 after 'same city only' finds nothing, the brief says the city it kept to and 'Include other cities' re-runs the same home everywhere", async () => {
     const h = harness();
     h.byIds = async (ids) => ids.map((id) => listing(id, { city: id === "2" ? "Hemet" : "Riverside" }));
     const base = h.recommendation!.engine!;
@@ -400,7 +400,7 @@ describe("recommendationAgent in conversation", () => {
     assert.ok(![web.text, web.after ?? ""].join("\n").includes('say "same city only"'), "the button carries the ask on the web");
     assert.match(web.after ?? web.text, /None of these is in Hemet; the rest are the closest matches in other cities\./);
     assert.ok(web.actions?.some((a) => a.label === "Same city only (Hemet)"));
-    // A why answer makes another home "it" first; the button must still re-run the list's own seed (review F3-5).
+    // A why answer makes another home "it" first; the button must still re-run the list's own seed.
     await orchestrate("u", "why #1?", h);
     const kept = await orchestrate("u", "same city only", h);
     const v = brief(kept);
@@ -415,7 +415,7 @@ describe("recommendationAgent in conversation", () => {
     assert.ok((wider.shown?.length ?? 0) > 0);
   });
 
-  test("IDX-REC-035 F3: a sale-seeded empty state heads '0 active listings like' the short address, keeps the sale price and date in the lead and the reference card as a sale, draws no closeness limits, blames no filter the user did not set, and names closed sales as a source", () => {
+  test("IDX-REC-035 a sale-seeded empty state heads '0 active listings like' the short address, keeps the sale price and date in the lead and the reference card as a sale, draws no closeness limits, blames no filter the user did not set, and names closed sales as a source", () => {
     const v = emptyRecommendationBrief({
       home: "235 Spinks Canyon Road, Bradbury",
       label: "235 Spinks Canyon Road, Bradbury (sold Jul 8, 2026 for $1,375,000)",

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copies this machine's data for the team server (D123). Run from the repository root on the machine where
+# Copies this machine's data for the team server. Run from the repository root on the machine where
 # the assistant already works:   scripts/deploy/export-data.sh
 #
 # Writes deploy/seed/ (git-ignored, never in the image):

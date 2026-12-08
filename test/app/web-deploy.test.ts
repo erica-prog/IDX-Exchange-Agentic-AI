@@ -1,4 +1,4 @@
-// The web chat as deployed for the team (D125-D127): where the server listens, the HTTPS cookie, and the
+// The web chat as deployed for the team: where the server listens, the HTTPS cookie, and the
 // per-person limits behind the sign-in proxy. The orchestrator is stubbed: these cases are about the server.
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -29,7 +29,7 @@ describe("web chat deployment settings", () => {
   before(() => undefined);
   after(() => Promise.all(servers.map((s) => new Promise<void>((resolve) => void s.close(() => resolve())))));
 
-  test("IDX-WEB-012 D125: the server listens on this machine only unless IDX_WEB_HOST says otherwise, and bad settings are refused", () => {
+  test("IDX-WEB-012 the server listens on this machine only unless IDX_WEB_HOST says otherwise, and bad settings are refused", () => {
     assert.deepEqual(webServerSettings({}), { host: "127.0.0.1", port: 8787, secureCookie: false, trustPersonHeader: false, dailyLimit: null, maps: null });
     assert.deepEqual(
       webServerSettings({ IDX_WEB_HOST: "0.0.0.0", IDX_WEB_PORT: "8080", IDX_WEB_SECURE_COOKIE: "1", IDX_WEB_TRUST_PROXY_USER: "1", IDX_WEB_DAILY_MESSAGES: "100" }),
@@ -39,20 +39,20 @@ describe("web chat deployment settings", () => {
     assert.throws(() => webServerSettings({ IDX_WEB_HOST: "0.0.0.0" }), /sign-in proxy/, "never on the network without the sign-in proxy");
     assert.throws(() => webServerSettings({ IDX_WEB_PORT: "80" }), /IDX_WEB_PORT/);
     assert.throws(() => webServerSettings({ IDX_WEB_DAILY_MESSAGES: "lots" }), /IDX_WEB_DAILY_MESSAGES/);
-    // D152: a Maps key needs its Map ID; a malformed value stops the server with its name, never echoing it.
+    // A Maps key needs its Map ID; a malformed value stops the server with its name, never echoing it.
     assert.deepEqual(webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "AIzaTEST_key-0123456789abcdef", GOOGLE_MAPS_MAP_ID: "abc123map" }).maps, { key: "AIzaTEST_key-0123456789abcdef", mapId: "abc123map" });
     assert.throws(() => webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "AIzaTEST_key-0123456789abcdef" }), /GOOGLE_MAPS_MAP_ID/);
     assert.throws(() => webServerSettings({ GOOGLE_MAPS_BROWSER_KEY: "not a key", GOOGLE_MAPS_MAP_ID: "x" }), (e: Error) => /GOOGLE_MAPS_BROWSER_KEY/.test(e.message) && !e.message.includes("not a key"));
   });
 
-  test("IDX-WEB-013 D126: on HTTPS the visitor cookie is marked Secure; on this machine it is not", async () => {
+  test("IDX-WEB-013 on HTTPS the visitor cookie is marked Secure; on this machine it is not", async () => {
     const local = await start({});
     assert.doesNotMatch((await local()).setCookie, /;\s*Secure/i);
     const hosted = await start({ secureCookie: true });
     assert.match((await hosted()).setCookie, /HttpOnly; SameSite=Strict; Secure/);
   });
 
-  test("IDX-WEB-014 D127: behind the sign-in proxy the minute limit is per person, not per browser; without the proxy the header is ignored", async () => {
+  test("IDX-WEB-014 behind the sign-in proxy the minute limit is per person, not per browser; without the proxy the header is ignored", async () => {
     const send = await start({ trustPersonHeader: true });
     assert.equal((await send()).status, 401, "no person from the proxy, no chat");
     assert.equal((await send({ [PERSON_HEADER]: "not a name!" })).status, 401);
@@ -68,7 +68,7 @@ describe("web chat deployment settings", () => {
     for (let i = 0; i <= TURNS_PER_MINUTE; i++) assert.equal((await local({ [PERSON_HEADER]: "ana" })).status, 200);
   });
 
-  test("IDX-WEB-015 D127: each person has a daily message limit that resets the next day", async () => {
+  test("IDX-WEB-015 each person has a daily message limit that resets the next day", async () => {
     let now = new Date(2026, 10, 25, 9, 0).getTime();
     const send = await start({ trustPersonHeader: true, dailyLimit: 3, now: () => now });
     for (let i = 0; i < 3; i++) assert.equal((await send({ [PERSON_HEADER]: "ana" })).status, 200);

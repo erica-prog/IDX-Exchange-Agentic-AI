@@ -6,16 +6,16 @@ export interface ResultPage {
   type: ResultType;
   more: boolean;
   /**
-   * Issues-2 D173: what kind of list the page holds, when it is not a search. "recommend" cards can be hidden and
+   * What kind of list the page holds, when it is not a search. "recommend" cards can be hidden and
    * have no type filter; "matched" (sales most like one home) is complete, with no paging or type filter.
    */
   mode?: "recommend" | "matched";
 }
 /**
- * The card-level asks a text channel types with a number (D173): "not #3" (hide), "why #2?" and "can I offer less on
+ * The card-level asks a text channel types with a number: "not #3" (hide), "why #2?" and "can I offer less on
  * #1?". On the web each is bound to the listing's ID and resolved against the page it was shown on.
  */
-// UI formatting F5 (D179): "sales" is "similar sales to #N", the answer buttons of "Sales like which home?".
+// "sales" is "similar sales to #N", the answer buttons of "Sales like which home?".
 export const HOME_ASKS = ["hide", "why", "negotiate", "sales"] as const;
 export type HomeAsk = typeof HOME_ASKS[number];
 /** A control on a result page held in this conversation's server session. */
@@ -24,8 +24,8 @@ export type PageAction =
   | { page: string; kind: "filter"; type: ResultType }
   | { page: string; kind: "open" | "similar" | HomeAsk; home: string };
 /**
- * A Saved Homes button (Issues-2 D170): one home by its ID, not tied to a page, because the shortlist outlives the
- * server's pages. "View details" opens it; `email` starts the listing email (address, preview, "send": ADR-0009).
+ * A Saved Homes button: one home by its ID, not tied to a page, because the shortlist outlives the
+ * server's pages. "View details" opens it; `email` starts the listing email (address, preview, then "send").
  * The status is the drawer's label only: the server decides by the ID and the database.
  */
 export interface SavedHomeAction {
@@ -35,7 +35,7 @@ export interface SavedHomeAction {
   email?: true;
 }
 /**
- * Issues-3 D198: a button on one home's details ("Can I offer less on 320 Bronze?") names that home by its ID, not by a
+ * A button on one home's details ("Can I offer less on 320 Bronze?") names that home by its ID, not by a
  * page or by the conversation's focus, so it acts on that home after another was opened, and in a chat opened from
  * Saved Homes. The server reads the home again by ID and runs the typed ask the button stands for.
  */

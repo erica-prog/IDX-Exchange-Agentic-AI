@@ -1,4 +1,4 @@
-// Requests for sold homes as homes (ADR-0007, D10-B): "3 bed homes that sold in
+// Requests for sold homes as homes: "3 bed homes that sold in
 // Pasadena under $1.5M", "sold condos in Irvine", and "what did homes like #2
 // sell for". A bare "what sold recently in La Jolla" stays a recent-sales list
 // from the market agent, now numbered so "#2" opens the sale.

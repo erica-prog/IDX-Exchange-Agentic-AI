@@ -142,7 +142,7 @@ export function formatSemanticReply(
   return [heading, "", cards, "", "Ranked by how closely the description matches."].join("\n");
 }
 
-/** The closing invitation after ranked matches (D139): a line on WhatsApp, buttons on the web. */
+/** The closing invitation after ranked matches: a line on WhatsApp, buttons on the web. */
 export function semanticFollowUp(shown: number): FollowUp {
   return shown >= WHATSAPP_MAX_CARDS
     ? followUp('Say "more" for the next batch, "#2" for details, or add a city or budget to narrow it.', [{ label: "More matches", message: "more" }], "Add a city or budget to narrow the matches.")

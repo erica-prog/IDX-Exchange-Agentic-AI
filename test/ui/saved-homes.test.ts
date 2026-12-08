@@ -1,4 +1,4 @@
-// Issues-2 S1 (docs/plans/issues-2-parity-plan.md, D170, AC-S1): a saved home keeps its card's first MLS photo,
+// A saved home keeps its card's first MLS photo,
 // only as an https link; entries saved before the photo existed still load; a bad link drops the entry's photo check.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -12,7 +12,7 @@ const memory = () => {
   return { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => void values.set(k, v) };
 };
 
-test("IDX-UI-061 AC-S1: saving keeps the card's https photo and drops any other link; an entry saved before D170 still loads; a stored non-https photo is rejected", () => {
+test("IDX-UI-061 saving keeps the card's https photo and drops any other link; an older entry without a photo still loads; a stored non-https photo is rejected", () => {
   const day = new Date(2026, 11, 3, 18);
   assert.equal(toSaved(home({ photoUrl: "https://photos.example/a.jpg" }), day).photo, "https://photos.example/a.jpg");
   for (const bad of ["http://photos.example/a.jpg", "javascript:alert(1)", "https://photos.example/a b.jpg", `https://x/${"a".repeat(2050)}`]) {

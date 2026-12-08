@@ -237,7 +237,7 @@ function parseDemoPage(id: string): { type: ResultType; page: number } | null {
 
 function demoResultAction(action: ResultAction): Omit<ChatMessage, "id" | "role"> {
   if (action.kind === "openHome") {
-    // A Saved Homes button (D170), or a sample card opened by its ID (D173). The sample has no email service: it says
+    // A Saved Homes button, or a sample card opened by its ID. The sample has no email service: it says
     // what the live chat does instead.
     const sample = homes.find((h) => h.id === action.home);
     if (sample && !action.email) return sampleHome(sample);
@@ -247,7 +247,7 @@ function demoResultAction(action: ResultAction): Omit<ChatMessage, "id" | "role"
     return { text: `*${entry.home.name}, ${entry.home.city}*\n\n${entry.home.description}`, live: true };
   }
   if (action.kind === "homeAsk") {
-    // Issues-3 D198: a details button names its home. The sample has no sales data: it says what the live chat does.
+    // A details button names its home. The sample has no sales data: it says what the live chat does.
     const entry = DEMO_CATALOG.find((item) => item.home.id === action.home) ?? null;
     const sample = entry?.home ?? homes.find((h) => h.id === action.home);
     if (!sample) return { text: "That home is no longer in the active listings. It may have sold or been taken off the market.", live: true };
@@ -262,7 +262,7 @@ function demoResultAction(action: ResultAction): Omit<ChatMessage, "id" | "role"
     return { text: `*${entry.home.name}, ${entry.home.city}*\n\n${entry.home.description}`, live: true };
   }
   if (action.kind === "hide" || action.kind === "why" || action.kind === "negotiate") {
-    // The sample ranks nothing, so it names the home it was given and says what the live chat does with it (D173).
+    // The sample ranks nothing, so it names the home it was given and says what the live chat does with it.
     const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
     if (!entry) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
     const does = action.kind === "hide" ? "drops it from the recommendations and re-ranks the rest" : action.kind === "why" ? "explains its match score and comp check" : "compares its asking price with recent sales";

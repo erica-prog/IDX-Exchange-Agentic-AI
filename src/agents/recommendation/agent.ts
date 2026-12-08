@@ -58,7 +58,7 @@ function seedLabel(listing: ActiveListing): string {
 
 export const RECOMMEND_QUESTION =
   'Tell me a city and either a budget or what you like ("quiet, with a yard, under $600k in Hemet"), or open a listing and say "more like that".';
-/** F5 (D179): the question's example is a button on the web, and "more like that" is a card's own button there. */
+/** The question's example is a button on the web, and "more like that" is a card's own button there. */
 const RECOMMEND_QUESTION_FOLLOW_UP = withInlineHint(undefined, { text: RECOMMEND_QUESTION, web: "Tell me a city and either a budget or what you like, or open a listing and choose More like this." }, [
   { label: "Quiet, with a yard, under $600k in Hemet", message: "quiet, with a yard, under $600k in Hemet" },
 ]);
@@ -122,7 +122,7 @@ async function resolveSeed(
     const l = shown.find((x) => x.listingId === session.discourse.lastReferencedId);
     if (l) return { seedId: l.listingId, label: seedLabel(l) };
   }
-  // The user's own criteria (D7-B): remembered filters plus any description.
+  // The user's own criteria: remembered filters plus any description.
   const criteria: Record<string, unknown> = {};
   const filters = { ...(listingsFocus?.filters ?? {}), ...currentFilters(session), ...interp.filters };
   for (const key of CRITERIA_FIELDS) if (filters[key] != null) criteria[key] = filters[key];
@@ -163,7 +163,7 @@ function hardFilters(session: UserSession, interp: Interpretation, seedCity: str
 }
 
 /**
- * D180: the relaxations an empty answer may offer, each a phrasing the router already turns into a new recommendation
+ * The relaxations an empty answer may offer, each a phrasing the router already turns into a new recommendation
  * (checked by IDX-REC-033/034). A raised budget re-runs "homes like #N" from the same list with the cap 30% higher,
  * offered only when the cap sits under the price limit (otherwise the limits, not the budget, held homes back).
  * "Include other cities" re-runs a home-seeded list without "same city only", which a home seed does not keep. Fewer
@@ -185,7 +185,7 @@ function relaxations(args: {
   const cap = filters.maxPrice;
   const position = "seedId" in seed && focus && (focus.kind === "listings" || focus.kind === "comps") ? focus.itemIds.indexOf(seed.seedId) + 1 : 0;
   const raised = cap != null ? Math.ceil((cap * 1.3) / 5000) * 5000 : 0;
-  // Only when the higher cap reaches into the price limit (review F3-4) and the limits or an empty pool held homes back.
+  // Only when the higher cap reaches into the price limit and the limits or an empty pool held homes back.
   const reaches = banded != null && banded.price > 0 && cap != null && cap < banded.price * (1 + SIMILAR_PRICE_BAND) && raised >= banded.price * (1 - SIMILAR_PRICE_BAND);
   if (banded && position > 0 && reaches && (args.outsideLimits > 0 || args.poolEmpty)) {
     out.push({ label: `Raise the budget to ${money(raised)}`, message: `homes like #${position} under ${money(raised)}`, once: true });
@@ -297,7 +297,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
       provenance: [],
       focus: keptFocus,
       view,
-      // The closing ask stays in the WhatsApp text (D178); on the web the brief replaces it and the buttons carry it.
+      // The closing ask stays in the WhatsApp text; on the web the brief replaces it and the buttons carry it.
       ...(actions.length ? { followUp: inlineFollowUp(closing, actions) } : {}),
     };
   }
@@ -307,7 +307,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   const structuredSeed = result.seedKind === "sold";
   const reranked = feedbackNotes.length > 0 && (!structuredSeed || dislike.size > 0);
   const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : reranked ? " (re-ranked)" : ""}:`;
-  // Said without a number, because the web drops a home with the card's Hide button, not "not #3" (D173).
+  // Said without a number, because the web drops a home with the card's Hide button, not "not #3".
   const likeNote = structuredSeed && (interp.feedback?.like?.length ?? 0) > 0 ? "Likes do not change a ranking built from a sale's facts; dropping a home still does. " : "";
   const notes = feedbackNotes.join("; ");
   const prefix = `${notes ? `${notes[0]!.toUpperCase()}${notes.slice(1)}. ` : ""}${likeNote}`;
@@ -357,10 +357,10 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     ],
     pendingQuestion: null,
     sessionChanges: { lastResults: ordered.map((i) => byId.get(i.listingId)!), page },
-    // D139: the closing invitation, apart from the cards: a line on WhatsApp, buttons on the web.
+    // The closing invitation, apart from the cards: a line on WhatsApp, buttons on the web.
     followUp: followUp('Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".', [
       // On the web a numbered button is bound to that card's listing and named by its address, "More like" and
-      // paging are the cards' own buttons, and Hide drops a home (D173); the text keeps the numbers for WhatsApp.
+      // paging are the cards' own buttons, and Hide drops a home; the text keeps the numbers for WhatsApp.
       { label: "Why #1?", message: "why #1?" },
       { label: "Can I offer less on #1?", message: "can I offer less on #1?" },
       { label: "More like #1", message: "more like #1" },
@@ -410,7 +410,7 @@ export function recommendationWhy(session: UserSession, reference: Reference, sh
   const home = homeLabel(r.listing);
   const text = [
     `*Why ${home}* (match ${Math.round(item.score)}/100, compared with ${state.seedLabel})`,
-    // D178's one exception: the similarity number becomes words on both channels.
+    // The one change to WhatsApp text: the similarity number becomes words on both channels.
     `• ${item.notes.map(plainNote).join("\n• ")}`,
     ...(item.why ? [`• The description that matched best: "${item.why}"`] : []),
     `• ${compText}`,

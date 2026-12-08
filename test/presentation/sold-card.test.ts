@@ -28,7 +28,7 @@ test("IDX-SOLD-026 sold-home detail formatting preserves wording while adding th
     "* **Map:** [View on Google Maps](https://www.google.com/maps?q=37.393283,-122.102130)",
     "* **Representation:** Listed by Agent Example (Example Office). Buyer represented by Buyer Example (Buyer Office).",
   ].join("\n"));
-  // D139: the invitation is now the reply's closing follow-up (a line on WhatsApp, buttons on the web), same words.
+  // The invitation is now the reply's closing follow-up (a line on WhatsApp, buttons on the web), same words.
   assert.equal(SOLD_DETAIL_FOLLOW_UP.text, 'Say **"more like this"** for homes for sale like it, **"similar sales"** for what homes like it sold for, or **"how\'s the market there"** for the numbers.');
   const sparse = formatSoldHomeDetails({ ...home, latitude: null, longitude: null, listAgent: null, listOffice: null, buyerAgent: null, buyerOffice: null });
   assert.ok(sparse.startsWith("**2080 Marich Way 15, Mountain View** (sold, not for sale)\n\n"));
@@ -42,7 +42,7 @@ test("IDX-VOICE-018 Markdown sold cards retain speech figures and omit map and r
   assert.doesNotMatch(spoken, /Agent Example|Buyer Example|Example Office|Buyer Office|Map|https|[*#\[\]]|---/);
 });
 
-test("IDX-SOLD-034 D156: the sold detail view states the same facts as the details text, names agents without contact details, and keeps unknown apart from no; the active view keeps the HOA states", () => {
+test("IDX-SOLD-034 the sold detail view states the same facts as the details text, names agents without contact details, and keeps unknown apart from no; the active view keeps the HOA states", () => {
   const sale = { ...home, listingId: "sold:7", listingKey: 7, closePrice: 910_000, listPrice: 880_000, sqft: 1_180, daysOnMarket: 9, listingContractDate: "2026-07-16", purchaseContractDate: "2026-07-25", closeDate: "2026-08-12", hoa: 908 } as unknown as SoldHomeDetails;
   const view = soldDetailView(sale);
   const text = formatSoldHomeDetails(sale);
@@ -67,7 +67,7 @@ test("IDX-SOLD-034 D156: the sold detail view states the same facts as the detai
   assert.equal(active.kpis.find((k) => k.label === "HOA fee")?.value, "Fee not reported");
   assert.equal(active.homeKind, "condo");
   assert.equal(active.hasPhoto, false);
-  // Issues-2 D171 (2026-12-03): an active listing with no agent on the record shows no representation; the price
+  // An active listing with no agent on the record shows no representation; the price
   // change is now the previous list price plus the change (IDX-SOLD-035 covers both).
   assert.deepEqual(active.representation, []);
   assert.equal(active.timeline.find((r) => r.label === "Previous list price")?.value, "$420,000");
@@ -84,7 +84,7 @@ const richListing = {
 
 const rowsOf = (view: ReturnType<typeof activeDetailView>, title: string) => Object.fromEntries((view.groups.find((g) => g.title === title)?.rows ?? []).map((r) => [r.label, r.value]));
 
-test("IDX-SOLD-035 AC-D1 to AC-D4, D171: an active detail shows the sale's groups wherever the listing has the value, never turns a blank into No, states a previous list price only when it differs, and the details text states the same facts", () => {
+test("IDX-SOLD-035 an active detail shows the sale's groups wherever the listing has the value, never turns a blank into No, states a previous list price only when it differs, and the details text states the same facts", () => {
   const view = activeDetailView(richListing, null);
   assert.deepEqual(view.groups.map((g) => g.title), ["Structure", "Layout and interior", "Features and fees", "Location and schools"]);
   assert.deepEqual(rowsOf(view, "Structure"), { Type: "Single family", Built: "2025", Levels: "3 stories" });
@@ -95,7 +95,7 @@ test("IDX-SOLD-035 AC-D1 to AC-D4, D171: an active detail shows the sale's group
   assert.deepEqual(view.timeline.map((r) => [r.label, r.value]), [["On market", "Jun 23, 2025"], ["Previous list price", "$1,995,100"], ["Price change", "Raised by $830 on Aug 11, 2025"], ["Feed updated", "Oct 9, 2025"]]);
   assert.doesNotMatch(JSON.stringify(view), /Original list/, "the active feed has no original list price");
 
-  // AC-D2: blanks are left out or "Not listed", never "No".
+  // Blanks are left out or "Not listed", never "No".
   const sparse = activeDetailView({ ...richListing, fireplace: false, newConstruction: false, mainLevelBedrooms: null, lotSqft: null, lotAcres: null, highSchoolDistrict: null, listAgent: null, listOffice: null }, null);
   assert.deepEqual(rowsOf(sparse, "Layout and interior"), { Bedrooms: "5", Bathrooms: "4", "Living area": "2,979 sq ft", Fireplace: "Not listed" });
   assert.equal(rowsOf(sparse, "Features and fees")["New construction"], undefined, "a blank new-construction flag is left out");
@@ -107,13 +107,13 @@ test("IDX-SOLD-035 AC-D1 to AC-D4, D171: an active detail shows the sale's group
   const fromSearch = activeDetailView({ ...richListing, lotSqft: undefined, fireplace: undefined, newConstruction: undefined, listAgent: undefined, listOffice: undefined, highSchoolDistrict: undefined, mainLevelBedrooms: undefined } as ListingDetails, null);
   assert.equal(rowsOf(fromSearch, "Layout and interior").Fireplace, "Not listed");
 
-  // AC-D3: an equal previous price is no change.
+  // An equal previous price is no change.
   const same = activeDetailView({ ...richListing, previousPrice: richListing.price }, null);
   assert.deepEqual(same.timeline.map((r) => r.label), ["On market", "Feed updated"]);
   const undated = activeDetailView({ ...richListing, previousPrice: 2_100_000, priceChangedAt: null }, null);
   assert.equal(undated.timeline.find((r) => r.label === "Price change")?.value, "Reduced by $104,070");
 
-  // AC-D4: the WhatsApp text states the same new facts; voice never speaks the agent.
+  // The WhatsApp text states the same new facts; voice never speaks the agent.
   const text = formatListingDetails(richListing);
   for (const fact of ["New construction", "1 of 5 bedrooms on the main level", "Fireplace: yes", "Lot: 3,195 sqft (0.07 acres)", "School district: Walnut Valley Unified", "Price raised from $1,995,100 (up $830) on Aug 11, 2025", "Listed by Agent Example (Example Office)"]) {
     assert.ok(text.includes(fact), `the text says "${fact}"`);
@@ -125,7 +125,7 @@ test("IDX-SOLD-035 AC-D1 to AC-D4, D171: an active detail shows the sale's group
   assert.doesNotMatch(toSpoken(formatListingDetails(richListing, 2), { max: 2000 }), /Agent Example|Example Office/);
 });
 
-test("IDX-SOLD-036 D171: a lot over one square mile is a feed entry error (acreage keyed as square feet) and is left out of both statuses' views and texts; a large real lot stays", () => {
+test("IDX-SOLD-036 a lot over one square mile is a feed entry error (acreage keyed as square feet) and is left out of both statuses' views and texts; a large real lot stays", () => {
   const huge = { lotSqft: 805_424_400, lotAcres: 18_490 };
   const active = activeDetailView({ ...richListing, ...huge }, null);
   assert.equal(rowsOf(active, "Location and schools")["Lot size"], undefined);
@@ -139,7 +139,7 @@ test("IDX-SOLD-036 D171: a lot over one square mile is a feed entry error (acrea
 });
 
 
-test("IDX-UI-083 F7, Intent E: the active and sold detail views share the spec's groups (Structure, Layout and interior, Features and fees, Location and schools) between a timeline card and Representation, with no separate Layout, Interior or Parking card; parking rows sit under Features and fees", () => {
+test("IDX-UI-083 the active and sold detail views share the spec's groups (Structure, Layout and interior, Features and fees, Location and schools) between a timeline card and Representation, with no separate Layout, Interior or Parking card; parking rows sit under Features and fees", () => {
   const sold = soldDetailView({ ...home, garageSpaces: 2, parkingTotal: 3 } as unknown as SoldHomeDetails);
   const active = activeDetailView(richListing, null);
   const titles = (v: ReturnType<typeof activeDetailView>) => v.groups.map((g) => g.title);

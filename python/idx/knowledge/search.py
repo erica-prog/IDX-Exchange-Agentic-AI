@@ -1,11 +1,11 @@
-"""Hybrid retrieval over the knowledge index (ADR-0008, D17-A).
+"""Hybrid retrieval over the knowledge index.
 
 Two signals, fused into one relevance: cosine similarity over the chunk
 vectors plus a bonus for an exact term-or-alias match on the question
 (acronyms such as DOM retrieve unevenly by embedding alone). Reciprocal-rank
 fusion was tried first and dropped: it compresses every non-matching chunk
 into a narrow band, so maximal marginal relevance then filled the second and
-third slots with unrelated chunks (ADR-0008, implementation note). A source filter narrows the
+third slots with unrelated chunks. A source filter narrows the
 candidates when the wording names a field or column, asks how a number is
 computed, or asks for a saved summary. Maximal marginal relevance picks the
 top chunks; two floors decide abstention: the best cosine must clear an

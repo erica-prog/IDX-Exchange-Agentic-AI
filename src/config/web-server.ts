@@ -1,4 +1,4 @@
-// How the web chat server runs (D125-D127). On this machine every default keeps it private: it listens on
+// How the web chat server runs. On this machine every default keeps it private: it listens on
 // 127.0.0.1, the cookie is plain HTTP, nobody signs in, and there is no daily limit. The team deployment
 // (deploy/compose.yaml) sets these behind the Caddy proxy, which handles HTTPS and each person's sign-in.
 
@@ -14,7 +14,7 @@ export interface WebServerSettings {
   /** IDX_WEB_DAILY_MESSAGES: messages per person (or per browser, without the proxy) per day; none by default. */
   dailyLimit: number | null;
   /**
-   * D152: GOOGLE_MAPS_BROWSER_KEY and GOOGLE_MAPS_MAP_ID. A browser key is public by design (Google restricts it to
+   * GOOGLE_MAPS_BROWSER_KEY and GOOGLE_MAPS_MAP_ID. A browser key is public by design (Google restricts it to
    * this site's addresses and the Maps JavaScript API); the page gets it from /api/config. No key, no map.
    */
   maps: { key: string; mapId: string } | null;

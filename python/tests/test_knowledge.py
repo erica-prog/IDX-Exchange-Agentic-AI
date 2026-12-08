@@ -1,4 +1,4 @@
-"""Offline checks for the knowledge chunkers (ADR-0008, slice S1).
+"""Offline checks for the knowledge chunkers.
 
 Run: npm run test:py
 
@@ -249,7 +249,7 @@ class SchemaMethodMetricTest(unittest.TestCase):
         self.assertGreaterEqual(len(method), 10)
         by_term = {c.term: c for c in method}
         self.assertIn("Market verdict", by_term)
-        # SIGNAL_BANDS and verdictFor in facts.ts (D59)
+        # SIGNAL_BANDS and verdictFor in facts.ts
         for band in ("100.5%", "98.5%", "14 or fewer", "40 or more", "45% or more", "35% or more", "fewer than three signals"):
             self.assertIn(band, by_term["Market verdict"].text)
         self.assertIn("seller's market", by_term["Market verdict"].aliases)
@@ -490,7 +490,7 @@ class RetrievalTest(unittest.TestCase):
 
 
 class PrescribedPipelineTest(unittest.TestCase):
-    """IDX_KB_035 (AC-K13): index_documents, retrieve, and rag_answer run as written, with the model calls replaced."""
+    """IDX_KB_035: index_documents, retrieve, and rag_answer run as written, with the model calls replaced."""
 
     def test_IDX_KB_035_index_retrieve_and_answer_as_prescribed(self):
         from unittest import mock

@@ -1,5 +1,5 @@
-// Illustrations for homes without a photo (plan chat-ux-refresh, D150, AC-W13): a drawing matched to the property
-// type, in the style of the reference prototypes. It is never a picture of the address, so it always carries the
+// Illustrations for homes without a photo: a drawing matched to the property
+// type. It is never a picture of the address, so it always carries the
 // visible label "Illustration · no photo in the feed" and is hidden from screen readers behind that label.
 
 type Kind = "condo" | "townhouse" | "house" | "other";
@@ -67,7 +67,7 @@ function House({ door }: { door: string }) {
   );
 }
 
-/** `bare` draws the picture alone, for a thumbnail whose label says the rest (D173's user-bubble chip). */
+/** `bare` draws the picture alone, for a thumbnail whose label says the rest ('s user-bubble chip). */
 export function HomeArt({ id, kind = "other", compact = false, bare = false }: { id: string; kind?: Kind; compact?: boolean; bare?: boolean }) {
   const seed = seedOf(id);
   const door = DOORS[seed]!;

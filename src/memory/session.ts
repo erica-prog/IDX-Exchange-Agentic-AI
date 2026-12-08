@@ -76,7 +76,7 @@ export interface PendingConfirmation {
   /** The interpretation to run when the user says yes. */
   interpretation: Interpretation;
   city?: string;
-  /** Issues-3 D201: the close spellings of a place I don't know, when there are several; a plain yes asks which. */
+  /** The close spellings of a place I don't know, when there are several; a plain yes asks which. */
   choices?: string[];
 }
 
@@ -85,9 +85,9 @@ export interface Discourse {
   focus?: Focus;
   /** The listing the user last opened ("#2"), for "can I offer less?". */
   lastReferencedId?: string;
-  /** D85: the primer was just described and a yes or no answers it (one message only). */
+  /** The primer was just described and a yes or no answers it (one message only). */
   primerOffered?: boolean;
-  /** The last definition question, so "tell me more" shows its full passages (D81). */
+  /** The last definition question, so "tell me more" shows its full passages. */
   lastKnowledge?: { query: string; metric?: string; sources?: string[]; section?: string; columns?: { table: string; named: boolean }; field?: { name: string; table: string }; seen?: string[] };
   lastReferencedCity?: string;
   /** The last listings focus, kept when the focus moves to a market snapshot, so "#2" still resolves. */
@@ -134,7 +134,7 @@ export interface ConversationRecord {
 /**
  * Where an email stands. `address`: waiting for the address; `confirm_address`: read back, waiting for yes;
  * `preview`: a draft is shown, waiting for "send"; `idle`: no step is open. A read-back and a preview are
- * good for the next message only: anything else sets them aside (ADR-0009).
+ * good for the next message only: anything else sets them aside.
  */
 export interface EmailState {
   /** What the open step (address, read-back, preview) is about. */
@@ -186,7 +186,7 @@ export interface UserPrefs {
   audio?: "on" | "off";
   /** The audio offer was shown; it is made once. */
   audioAsked?: boolean;
-  /** D85: explanations from the Real Estate Data Analyst Primer first, until "primer off". */
+  /** Explanations from the Real Estate Data Analyst Primer first, until "primer off". */
   primer?: "on" | "off";
 }
 

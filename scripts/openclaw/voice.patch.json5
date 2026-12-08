@@ -1,4 +1,4 @@
-// Voice on WhatsApp with ElevenLabs (docs/plans/guidance-documents-voice-plan.md, V-A).
+// Voice on WhatsApp with ElevenLabs.
 // Inbound voice notes are transcribed with Scribe v2 and echoed back as text.
 // A reply is spoken only when IDX ends it with a [[tts:text]] block: IDX keeps
 // each user's choice ("audio on" / "audio off", asked once in the chat) and

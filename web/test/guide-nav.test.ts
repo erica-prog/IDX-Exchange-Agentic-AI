@@ -1,9 +1,9 @@
 import { test, expect, type Locator } from "@playwright/test";
 
-// The prompt guide's sidebar (D115-D118): one row style for the guide links and the sections, a grey hover or focus,
+// The prompt guide's sidebar: one row style for the guide links and the sections, a grey hover or focus,
 // and a green row for the section being read.
 
-// Since the theme refresh (D149) the guide colours are the shared tokens: --canvas-2 and --accent-tint.
+// Since the theme refresh the guide colours are the shared tokens: --canvas-2 and --accent-tint.
 const SOFT = "rgb(248, 250, 252)"; // --guide-soft: hover and keyboard focus
 const GREEN = "rgb(239, 246, 255)"; // --guide-green-bg (now the accent tint): the current page or section
 
@@ -16,12 +16,12 @@ function textLeft(link: Locator) {
   });
 }
 
-test("IDX-UI-041 D115-D118: the guide sidebar rows line up, hover is grey, and the section being read stays green", async ({ page }) => {
+test("IDX-UI-041 the guide sidebar rows line up, hover is grey, and the section being read stays green", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/guides/prompts");
   const nav = page.getByRole("navigation", { name: "Guides" });
 
-  // D115: both guide links are the same kind of row.
+  // Both guide links are the same kind of row.
   const here = nav.getByRole("link", { name: "User prompt guide" });
   const other = nav.getByRole("link", { name: /Real estate data primer/ });
   expect(Math.abs((await textLeft(here)) - (await textLeft(other))), "the two labels start at the same place").toBeLessThanOrEqual(1);
@@ -32,7 +32,7 @@ test("IDX-UI-041 D115-D118: the guide sidebar rows line up, hover is grey, and t
   await other.hover();
   await expect(other).toHaveCSS("background-color", SOFT);
 
-  // D116/D118: section rows highlight grey on hover and on keyboard focus.
+  // Section rows highlight grey on hover and on keyboard focus.
   const sections = nav.locator("ol a");
   await expect(sections).toHaveCount(10);
   await expect(nav.locator('[aria-current="location"]'), "nothing is current in the intro").toHaveCount(0);
@@ -44,7 +44,7 @@ test("IDX-UI-041 D115-D118: the guide sidebar rows line up, hover is grey, and t
   await expect(sections.nth(0)).toBeFocused();
   await expect(sections.nth(0)).toHaveCSS("background-color", SOFT);
 
-  // D117: a clicked section is current, and stays green while the pointer is still on it.
+  // A clicked section is current, and stays green while the pointer is still on it.
   await sections.nth(4).click();
   await expect(sections.nth(4)).toHaveAttribute("aria-current", "location");
   await expect(sections.nth(4)).toHaveCSS("background-color", GREEN);

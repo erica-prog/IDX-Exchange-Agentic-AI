@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The theme of docs/plans/chat-ux-refresh-plan.md, slice W1 (D149): hit areas, text size, focus, reduced motion,
+// The theme: hit areas, text size, focus, reduced motion,
 // and one gradient brand mark with no review tools in the customer interface.
 
 const PAGES = ["/chat", "/", "/primer", "/guides/prompts"];
@@ -22,7 +22,7 @@ async function smallControls(page: Page): Promise<string[]> {
   );
 }
 
-test("IDX-UI-044 AC-W2: every control has a 44px hit area on desktop and phone, answers are 16px, and focus shows a 2px ring", async ({ page }) => {
+test("IDX-UI-044 every control has a 44px hit area on desktop and phone, answers are 16px, and focus shows a 2px ring", async ({ page }) => {
   for (const size of [{ width: 1440, height: 900 }, { width: 375, height: 812 }]) {
     await page.setViewportSize(size);
     for (const path of PAGES) {
@@ -48,7 +48,7 @@ test("IDX-UI-044 AC-W2: every control has a 44px hit area on desktop and phone, 
   expect(ring).toEqual({ style: "solid", width: "2px", color: "rgb(37, 99, 235)" });
 });
 
-test("IDX-UI-045 AC-W10/AC-W11: reduced motion stops transitions; every page shows the one gradient brand mark and no review tools", async ({ page }) => {
+test("IDX-UI-045 reduced motion stops transitions; every page shows the one gradient brand mark and no review tools", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/chat");
   const duration = await page.getByRole("button", { name: "Send message", exact: true }).evaluate((e) => getComputedStyle(e).transitionDuration);

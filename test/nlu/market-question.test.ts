@@ -43,7 +43,7 @@ describe("market question parsing", () => {
     assert.deepEqual(q.scope.cities, ["Pasadena"]);
   });
 
-  test("IDX-MQ-023 D192: a comparison keeps the cities in the order named, not the longest names first, up to five, and lists the rest as left out", async () => {
+  test("IDX-MQ-023 a comparison keeps the cities in the order named, not the longest names first, up to five, and lists the rest as left out", async () => {
     const cities = ["Glendale", "Pasadena", "Burbank", "Arcadia", "Pomona", "Claremont", "Upland", "Rancho Palos Verdes", "Rolling Hills Estates"];
     const q = await parseMarketQuestion("compare Glendale, Pasadena, Burbank, Rancho Palos Verdes and Rolling Hills Estates", cities);
     assert.deepEqual(q.scope.cities, ["Burbank", "Glendale", "Pasadena", "Rancho Palos Verdes", "Rolling Hills Estates"]);

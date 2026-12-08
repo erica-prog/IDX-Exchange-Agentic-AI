@@ -1,4 +1,4 @@
-// Definitional questions (ADR-0008, D18-A): "what does DOM mean?", "define
+// Definitional questions: "what does DOM mean?", "define
 // escrow", "which column holds the HOA fee?", "how do you compute the
 // trend?", "what did your Pasadena summary say?". The router runs this before
 // the market rules, because "days on market" words would otherwise make a
@@ -11,7 +11,7 @@ const SUBJECT = String.raw`(.+?)`;
 
 /**
  * Forms that are definitional whatever the subject. "What does DOM mean in Irvine?" and "… mean there?" may name a place
- * after "mean" (Issues-3 U2 follow-up): the router pairs a known city with the figure. "For …" is left out, so "what does
+ * after "mean" (follow-up): the router pairs a known city with the figure. "For …" is left out, so "what does
  * the market mean for buyers" stays a market question.
  */
 export const DEFINITION_CUE =
@@ -21,9 +21,9 @@ export const DEFINITION_CUE =
 export const WHAT_IS = /^\s*what(?:'s| is| are)\s+(?:a |an )?(?!the\b|there\b|it\b|that\b|this\b|my\b|your\b|homes?\b|houses?\b|condos?\b|listings?\b|prices?\b|available\b|for sale\b)(?<term>[a-z][\w\s\-/'.&()]*?)\s*[?.!]*$/i;
 
 /**
- * Issues-2 R1: "what is price per square foot?", "what is home financing?". Like WHAT_IS without its data-word guard
+ * "what is price per square foot?", "what is home financing?". Like WHAT_IS without its data-word guard
  * (homes, prices, listings): accepted only when the subject is a term the reference material names, so "what are homes
- * in Irvine" stays a search. "The" still goes through WHAT_IS_THE, where metric names stay figures (D80).
+ * in Irvine" stays a search. "The" still goes through WHAT_IS_THE, where metric names stay figures.
  */
 const WHAT_IS_NAMED = /^\s*what(?:'s| is| are)\s+(?:a |an )?(?!the\b|there\b|it\b|that\b|this\b|my\b|your\b)(?<term>[a-z][\w\s\-/'.&()]*?)\s*[?.!]*$/i;
 
@@ -50,11 +50,11 @@ export interface KnowledgeQuestion {
   form: "cue" | "what_is" | "deictic";
 }
 
-/** "What is the transaction lifecycle?", "what are the property types?": "the" before a named term (D80). */
+/** "What is the transaction lifecycle?", "what are the property types?": "the" before a named term. */
 const WHAT_IS_THE = /^\s*what(?:'s| is| are)\s+the\s+(?<term>[a-z][\w\s\-/'.&()]*?)\s*[?.!]*$/i;
 
 /**
- * D80: a subject the reference material explains by name. Multi-word terms and acronyms only ("days on market", "DOM",
+ * A subject the reference material explains by name. Multi-word terms and acronyms only ("days on market", "DOM",
  * "property types"): single words like "trend" or "condos" also start ordinary data questions.
  */
 function namedTerm(subject: string, titled = false): boolean {
@@ -64,7 +64,7 @@ function namedTerm(subject: string, titled = false): boolean {
 }
 
 /**
- * D141: broad questions about a whole section of the primer ("what are the main property types?", "show all property
+ * Broad questions about a whole section of the primer ("what are the main property types?", "show all property
  * types", "what types of homes are there?"). They read the section in full instead of ranking one passage, which would
  * answer with a single type. The router applies them only with no city, price, or other filter: "condos in Irvine" and
  * "3 bed homes of any type in Irvine" stay searches.
@@ -76,7 +76,7 @@ const SECTION_QUESTIONS: ReadonlyArray<{ section: string; subject: string; patte
     pattern: /\b(?:(?:property|home|house|housing|residential|listing|real[\s-]estate)\s+(?:types?|categories|kinds)|(?:types?|kinds?|categories)\s+of\s+(?:homes?|houses?|housing|propert(?:y|ies)|real\s+estate|residential\s+propert(?:y|ies)|dwellings?))\b/i,
   },
   {
-    // F8 (Issues-3 R1): "what are the stages of a home sale?", "steps in buying a home", "the transaction process".
+    // "what are the stages of a home sale?", "steps in buying a home", "the transaction process".
     // "What is the transaction lifecycle?" stays a term question: its definition card and its own "tell me more".
     section: "primer:2",
     subject: "the transaction lifecycle",
@@ -105,7 +105,7 @@ export function parseSectionQuestion(raw: string): SectionQuestion | null {
 }
 
 /**
- * UI formatting F4 (owner-approved follow-up): a request for a table's whole column list ("what columns are in the
+ * A request for a table's whole column list ("what columns are in the
  * dataset?", "list the columns of the sold homes table", "what fields does rets_property have?"). The retriever ranks
  * the schema's column notes below other schema passages on these words, so the router sends them straight to the
  * notes' "columns of <table>" passage. A question about one column ("which column holds the HOA fee?") is not one.

@@ -1,4 +1,4 @@
-"""The prescribed pipeline end to end (week 8, ADR-0008 D15): retrieve over the
+"""The prescribed pipeline end to end (week 8): retrieve over the
 reference index and answer with the chat model, exactly as `rag_answer` does.
 
 Usage:

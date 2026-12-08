@@ -1,4 +1,4 @@
-// UI formatting plan F2 (Intent B, D175-D178): "why this home?" and "how match scoring works" as briefs for the web
+// "why this home?" and "how match scoring works" as briefs for the web
 // chat, built from the breakdown stored with the recommendation list (no engine call). The WhatsApp text is built
 // beside them in agents/recommendation/agent.ts from the same stored facts.
 
@@ -29,8 +29,8 @@ export interface WhyInput {
 }
 
 /**
- * D178: the similarity number is method, not a reason, so both channels say it in words. The scorer adds the note for
- * every home, so the words carry its strength: a loose resemblance is not claimed as a match (review F2-4).
+ * The similarity number is method, not a reason, so both channels say it in words. The scorer adds the note for
+ * every home, so the words carry its strength: a loose resemblance is not claimed as a match.
  */
 export function alikeBand(note: string): "very" | "somewhat" | "loosely" | null {
   const m = /^reads alike \((\d*\.?\d+)\)/.exec(note);
@@ -83,7 +83,7 @@ function words(items: string[]): string {
   return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] ?? "";
 }
 
-/** The why answer's source, period and freshness, one line for both channels (CLAUDE.md; owner-approved D178 exception). */
+/** The why answer's source, period and freshness, one line for both channels (CLAUDE.md, owner-approved exception). */
 export function whySourceLine(asOfIso: string | null, window: { start: string; end: string } | undefined): string {
   const asOf = formatDateLabel(asOfIso);
   return `Source: MLS listing feed (asking price, ${asOf ? `as of ${asOf}` : "feed date unavailable"}) and MLS closed sales (comparable sale prices, ${window ? `${formatDateLabel(window.start)} to ${formatDateLabel(window.end)}` : "the 6 months to the latest sale on record"}).`;
@@ -145,7 +145,7 @@ export function whyBrief(input: WhyInput): BriefView {
 }
 
 /**
- * "How match scoring works" in words (AC-U6): what earns points, how the price is checked, and the variety rule. The
+ * "How match scoring works" in words: what earns points, how the price is checked, and the variety rule. The
  * exact points and the formula stay in the drawer ("Where this came from"), which carries the provenance lines.
  */
 export function scoringMethodBrief(seedLabel: string, profile: string, seedKind: SeedKind, dates: { asOf: string | null; through: string | null }): BriefView {
@@ -216,7 +216,7 @@ const homes = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "home" : 
 const k = (v: number) => Math.round(v / 1000) * 1000;
 
 /**
- * AC-U7 (D180): nothing close enough to recommend. The reference home, what was held back and why, and the limits as
+ * Nothing close enough to recommend. The reference home, what was held back and why, and the limits as
  * stacked rows; the relaxations are buttons beside it, never typed asks. Built from the same counts as the text.
  */
 export function emptyRecommendationBrief(input: EmptyInput): BriefView {

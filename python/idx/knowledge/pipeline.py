@@ -1,4 +1,4 @@
-"""The reference RAG pipeline, kept exactly as prescribed (ADR-0008, D15).
+"""The reference RAG pipeline, kept exactly as prescribed.
 
 Four functions: chunk_text, index_documents, retrieve, rag_answer. Production
 retrieval lives in `idx.knowledge.search` (hybrid, floors, MMR); this module

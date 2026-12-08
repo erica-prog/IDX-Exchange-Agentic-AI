@@ -49,7 +49,7 @@ const fixtures: Fixture[] = [
   { id: "IDX-RTR-004", text: "help", intent: "help" },
   { id: "IDX-RTR-005", text: "what can you do?", intent: "help" },
   { id: "IDX-RTR-006", text: "hi", intent: "smalltalk" },
-  // "thanks" gets the closing message since ADR-0009 (D44); it used to get the welcome text.
+  // "thanks" gets the closing message, not the welcome text.
   { id: "IDX-RTR-007", text: "thanks!", intent: "close", check: (i) => assert.equal(i.close, "soft") },
   { id: "IDX-RTR-008", text: "ok cool", intent: "smalltalk" },
   // continue
@@ -261,7 +261,7 @@ describe("router rules: recommendations", () => {
   }
 });
 
-// Sold homes as homes (ADR-0007): sold searches, similar sales, the new filters, and "#2" on a recent-sales list.
+// Sold homes as homes: sold searches, similar sales, the new filters, and "#2" on a recent-sales list.
 const SOLD: Ctx = { focus: { kind: "listings", mode: "sold", city: "Pasadena", filters: { city: "Pasadena" }, itemIds: ["sold:1", "sold:2", "sold:3"] }, lastIntent: "sold_search", city: "Pasadena" };
 const COMPS: Ctx = { focus: { kind: "comps", city: "La Jolla", itemIds: ["sold:1", "sold:2"] }, lastIntent: "comps" };
 const IRVINE_SEARCH: Ctx = { focus: { kind: "listings", mode: "search", city: "Irvine", filters: { city: "Irvine", beds: 3, maxPrice: 1_500_000 } }, lastIntent: "search", city: "Irvine" };
@@ -332,10 +332,10 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-16S", text: "homes with a view that sold in Pasadena", intent: "sold_search", check: (i) => assert.deepEqual([i.filters.view, i.filters.city], ["True", "Pasadena"]) },
   { id: "IDX-RTR-16T", text: "condos under 1m that sold in Irvine", intent: "sold_search", check: (i) => assert.equal(i.filters.maxPrice, 1_000_000) },
   { id: "IDX-RTR-16U", text: "homes in Pasadena sold for over asking", intent: "market" },
-  // knowledge (ADR-0008): definitions before the market rules; a city plus a metric is mixed
+  // knowledge: definitions before the market rules; a city plus a metric is mixed
   { id: "IDX-RTR-170", text: "What does DOM mean?", intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.query, i.knowledge?.metric], ["What does DOM mean?", "dom"]) },
   { id: "IDX-RTR-171", text: "what is a list-to-close ratio?", intent: "knowledge", check: (i) => assert.equal(i.knowledge?.metric, "sale_to_list") },
-  // F4 follow-up (IDX-RTR-272): a column-list question names its table rather than going to the retriever as typed.
+  // IDX-RTR-272: a column-list question names its table rather than going to the retriever as typed.
   { id: "IDX-RTR-172", text: "What columns are in california_sold?", intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.query, i.knowledge?.columns], ["columns of california_sold", { table: "california_sold", named: true }]) },
   { id: "IDX-RTR-173", text: "which column holds the HOA fee", intent: "knowledge" },
   { id: "IDX-RTR-174", text: "how do you compute the trend?", intent: "knowledge", check: (i) => assert.equal(i.knowledge?.metric, "trend") },
@@ -344,7 +344,7 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-177", text: "what is a condo", intent: "knowledge", check: (i) => assert.deepEqual(i.filters, {}) },
   { id: "IDX-RTR-178", text: "what is the difference between list price and close price", intent: "knowledge" },
   { id: "IDX-RTR-179", text: "what is DOM in Irvine?", intent: "mixed", check: (i) => assert.deepEqual([i.secondary, i.knowledge?.query, i.market?.scope.cities, i.market?.metrics], ["knowledge", "what is DOM?", ["Irvine"], ["dom"]]) },
-  // Issues-3 D197: the city only in focus makes it the definition alone, with the figure offered for that city.
+  // The city only in focus makes it the definition alone, with the figure offered for that city.
   { id: "IDX-RTR-17A", text: "what does sale-to-list mean?", ctx: MARKET, intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.metric, i.knowledge?.figure, i.filters, i.market], ["sale_to_list", { city: "Pasadena" }, {}, undefined]) },
   { id: "IDX-RTR-17B", text: "what does that mean?", ctx: { focus: { kind: "market", city: "Pasadena", market: { metrics: ["dom"], scope: { cities: ["Pasadena"] }, depth: "quick" } }, lastIntent: "market" }, intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.deictic, i.knowledge?.metric, i.knowledge?.query], [true, "dom", "what does days on market mean"]) },
   { id: "IDX-RTR-17C", text: "what does that mean?", ctx: LISTINGS, intent: "knowledge", check: (i) => assert.equal(i.knowledge?.query, "") },
@@ -368,7 +368,7 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-17S", text: "and now?", ctx: MARKET, intent: "market", check: (i) => assert.deepEqual(i.market?.scope.cities, ["Pasadena"]) },
   { id: "IDX-RTR-17T", text: "the current numbers?", ctx: MARKET, intent: "market" },
   { id: "IDX-RTR-17U", text: "and now?", ctx: LISTINGS, intent: "unknown" },
-  // voice notes are the user's choice (plan D33): explicit commands anywhere, a bare yes or no only right after the offer
+  // voice notes are the user's choice: explicit commands anywhere, a bare yes or no only right after the offer
   { id: "IDX-RTR-180", text: "audio on", intent: "audio", check: (i) => assert.equal(i.audio, "on") },
   { id: "IDX-RTR-181", text: "turn off the voice notes please", ctx: LISTINGS, intent: "audio", check: (i) => assert.equal(i.audio, "off") },
   { id: "IDX-RTR-182", text: "text only", ctx: MARKET, intent: "audio", check: (i) => assert.equal(i.audio, "off") },
@@ -378,7 +378,7 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-186", text: "yes", intent: "unknown", check: (i) => assert.equal(i.audio, undefined) },
   { id: "IDX-RTR-187", text: "homes in Irvine with a sound system", intent: "search", check: (i) => assert.equal(i.audio, undefined) },
   { id: "IDX-RTR-188", text: "read more about the Pasadena market", intent: "market", check: (i) => assert.equal(i.audio, undefined) },
-  // email (ADR-0009): a request anywhere; goodbyes close; an agent's email address is not a request
+  // email: a request anywhere; goodbyes close; an agent's email address is not a request
   { id: "IDX-RTR-190", text: "can you email me a summary of this?", ctx: MARKET, intent: "email", check: (i) => assert.deepEqual(i.email, { action: "unsupported" }) },
   { id: "IDX-RTR-191", text: "send this conversation to my email", intent: "email", check: (i) => assert.equal(i.email?.action, "unsupported") },
   { id: "IDX-RTR-192", text: "email me a market report for Pasadena", intent: "email", check: (i) => assert.deepEqual(i.email, { action: "request", kind: "report", city: "Pasadena" }) },
@@ -407,7 +407,7 @@ describe("router rules: back to homes for sale", () => {
 });
 
 
-// --- Market report by email: wider phrasing (D74-D79) --------------------------------------------------------
+// --- Market report by email: wider phrasing --------------------------------------------------------
 // Each phrasing is checked fresh and with Pasadena's market on screen. A report request names its city, or takes
 // the city on screen, or asks; a bare "this" follows what is on screen; nothing else turns into an email.
 
@@ -461,7 +461,7 @@ const emailPhrases: EmailPhrase[] = [
   { id: "IDX-RTR-236", text: "send me a copy of the disclosure", fresh: { not: "email" }, market: { not: "email" } },
   { id: "IDX-RTR-237", text: "how is the snapshot computed", fresh: { not: "email" }, market: { not: "email" } },
   { id: "IDX-RTR-238", text: "my email is pat@example.com", fresh: { not: "email" }, market: { not: "email" } },
-  // The removed summary keeps its reply, even with a market on screen (D75).
+  // The removed summary keeps its reply, even with a market on screen.
   { id: "IDX-RTR-239", text: "email me a summary of this conversation", fresh: { action: "unsupported" }, market: { action: "unsupported" } },
   { id: "IDX-RTR-240", text: "email me a summary", fresh: { action: "unsupported" }, market: { action: "unsupported" } },
 ];
@@ -479,7 +479,7 @@ function expectEmail(interp: Interpretation, want: EmailExpect, where: string): 
   }
 }
 
-describe("router rules: market report by email, wider phrasing (D74-D79)", () => {
+describe("router rules: market report by email, wider phrasing", () => {
   for (const p of emailPhrases) {
     test(`${p.id} "${p.text}"`, async () => {
       expectEmail(await classifyByRules(p.text, { session: sessionWith(), knownCities: KNOWN_CITIES }), p.fresh, "fresh");
@@ -497,8 +497,8 @@ describe("router rules: market report by email, wider phrasing (D74-D79)", () =>
   });
 });
 
-// Review of D74-D79: lines that mention email but are not asking for one stay what they are.
-describe("router rules: email mentioned, not asked for (review of D74-D79)", () => {
+// Lines that mention email but are not asking for one stay what they are.
+describe("router rules: email mentioned, not asked for", () => {
   const notEmail: Array<[string, string, Intent | null]> = [
     ["IDX-RTR-242", "Show me 3 bed homes in Irvine under 900k and email me when something new comes up", "unknown"],
     ["IDX-RTR-243", "Email me when a new home hits the market", "unknown"],
@@ -542,8 +542,8 @@ describe("router rules: email mentioned, not asked for (review of D74-D79)", () 
   });
 });
 
-// D80: a term the reference material explains is a definition question in any phrasing and on any screen.
-describe("router rules: definition questions by named term (D80)", () => {
+// A term the reference material explains is a definition question in any phrasing and on any screen.
+describe("router rules: definition questions by named term", () => {
   const contexts: Array<[string, Ctx | undefined]> = [["fresh", undefined], ["market on screen", MARKET], ["after a listing search", LISTINGS]];
   const definitions: Array<[string, string, string]> = [
     ["IDX-RTR-255", "What does days on market mean?", "days on market"],
@@ -561,7 +561,7 @@ describe("router rules: definition questions by named term (D80)", () => {
       }
     });
   }
-  test("IDX-RTR-260 review of D80: data phrases named in the reference material stay requests for homes or figures", async () => {
+  test("IDX-RTR-260 data phrases named in the reference material stay requests for homes or figures", async () => {
     for (const text of ["what are the active listings", "what are the new listings", "what are the pending sales", "what is the asking price", "what is the square footage", "what is the price range", "what is the median price"]) {
       const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
       assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
@@ -575,11 +575,11 @@ describe("router rules: definition questions by named term (D80)", () => {
   });
 });
 
-// Issues-2 parity, slice R1 (AC-R8): every primer concept, asked the way a reader asks it, reaches the knowledge agent.
-describe("router rules: primer concepts by any phrasing (Issues-2 R1)", () => {
+// Every primer concept, asked the way a reader asks it, reaches the knowledge agent.
+describe("router rules: primer concepts by any phrasing", () => {
   const isDefinition = (i: Interpretation) => i.intent === "knowledge" || (i.intent === "mixed" && i.secondary === "knowledge");
 
-  test("IDX-RTR-265 'what is the sale-to-list ratio?' defines the ratio; a city in focus is offered (D197), a named one adds the figure", async () => {
+  test("IDX-RTR-265 'what is the sale-to-list ratio?' defines the ratio; a city in focus is offered, a named one adds the figure", async () => {
     for (const text of ["What is the sale-to-list ratio?", "What is the list-to-close ratio?"]) {
       const fresh = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
       assert.equal(fresh.intent, "knowledge", `${text}: ${fresh.intent} (${fresh.reasoning})`);
@@ -626,7 +626,7 @@ describe("router rules: primer concepts by any phrasing (Issues-2 R1)", () => {
     assert.equal(dom.knowledge?.metric, "dom", "the metric's own name keeps its rule");
   });
 
-  test("IDX-RTR-269 the R1 terms keep data questions as data: a city, a filter, or an everyday figure", async () => {
+  test("IDX-RTR-269 the primer terms keep data questions as data: a city, a filter, or an everyday figure", async () => {
     const expected: Array<[string, Intent]> = [
       ["what is price per square foot in Pasadena", "market"],
       ["what are homes in Irvine", "search"],
@@ -642,8 +642,8 @@ describe("router rules: primer concepts by any phrasing (Issues-2 R1)", () => {
   });
 });
 
-describe("router rules: empty recommendation relaxations (UI formatting F3)", () => {
-  test("IDX-RTR-270 F3, D180: the empty recommendation's buttons route to a new recommendation: a raised budget keeps the numbered home as the seed with the new cap, and 'recommend homes like it' on a list keeps its seed with no new filter", async () => {
+describe("router rules: empty recommendation relaxations", () => {
+  test("IDX-RTR-270 the empty recommendation's buttons route to a new recommendation: a raised budget keeps the numbered home as the seed with the new cap, and 'recommend homes like it' on a list keeps its seed with no new filter", async () => {
     const raised = await classifyByRules("homes like #2 under $650,000", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES });
     assert.equal(raised.intent, "recommend", raised.reasoning);
     assert.equal(raised.reference?.index, 2);
@@ -666,8 +666,8 @@ describe("router rules: empty recommendation relaxations (UI formatting F3)", ()
   });
 });
 
-describe("router rules: a table's column list (UI formatting F4 follow-up)", () => {
-  test("IDX-RTR-272 F4 (owner-approved): 'what columns are in the dataset?', 'what columns are in the sold homes table?' and 'list the columns of the dataset' ask for a table's column list, the sales table by default; a named table is kept; a question about one column, or a column phrase with a city, is not one", async () => {
+describe("router rules: a table's column list (follow-up)", () => {
+  test("IDX-RTR-272 'what columns are in the dataset?', 'what columns are in the sold homes table?' and 'list the columns of the dataset' ask for a table's column list, the sales table by default; a named table is kept; a question about one column, or a column phrase with a city, is not one", async () => {
     const expected: Array<[string, string, boolean]> = [
       ["what columns are in the dataset?", "california_sold", false],
       ["what columns are in the sold homes table?", "california_sold", true],
@@ -692,13 +692,13 @@ describe("router rules: a table's column list (UI formatting F4 follow-up)", () 
   });
 });
 
-describe("router rules: adding a city to a comparison (D193)", () => {
+describe("router rules: adding a city to a comparison", () => {
   const COMPARED = (cities: string[], extra: Partial<Focus> = {}): Ctx => ({
     focus: { kind: "market", market: { metrics: ["sale_to_list"], scope: { cities, windowMonths: 6, windowLabel: "the last 6 months" }, comparison: "cities", depth: "quick" }, ...extra },
     lastIntent: "market",
   });
 
-  test("IDX-RTR-273 D193: after a city comparison, 'and Glendale', 'add Glendale', 'also Glendale too' and 'add Orange and Hemet to the comparison' widen it, keeping its metrics and window; past five the new cities are left out; 'what about Glendale', a snapshot, a types comparison or a message with its own question keep today's routing", async () => {
+  test("IDX-RTR-273 after a city comparison, 'and Glendale', 'add Glendale', 'also Glendale too' and 'add Orange and Hemet to the comparison' widen it, keeping its metrics and window; past five the new cities are left out; 'what about Glendale', a snapshot, a types comparison or a message with its own question keep today's routing", async () => {
     const widen = async (text: string, cities: string[]) => {
       const i = await classifyByRules(text, { session: sessionWith(COMPARED(cities)), knownCities: KNOWN_CITIES });
       assert.equal(i.intent, "market", `${text}: ${i.intent} (${i.reasoning})`);
@@ -732,10 +732,10 @@ describe("router rules: adding a city to a comparison (D193)", () => {
   });
 });
 
-describe("router rules: the F8 routing defects (Issues-3 R1, D184)", () => {
+describe("router rules: primer section routing", () => {
   const route = (text: string) => classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
 
-  test("IDX-RTR-274 F8: 'how have prices changed in Irvine this year?' and its variants ask for the price trend, not a budget; 'this year' is the last 12 months", async () => {
+  test("IDX-RTR-274 'how have prices changed in Irvine this year?' and its variants ask for the price trend, not a budget; 'this year' is the last 12 months", async () => {
     for (const text of [
       "how have prices changed in Irvine this year?",
       "how have home prices changed in Irvine?",
@@ -753,7 +753,7 @@ describe("router rules: the F8 routing defects (Issues-3 R1, D184)", () => {
     assert.equal((await route("3 bed homes in Irvine under $1.2M")).intent, "search", "a plain search stays a search");
   });
 
-  test("IDX-RTR-275 F8: 'which cities are the most expensive?' and the same question in other words rank cities, not the greeting", async () => {
+  test("IDX-RTR-275 'which cities are the most expensive?' and the same question in other words rank cities, not the greeting", async () => {
     const expected: Array<[string, string, "asc" | "desc"]> = [
       ["which cities are the most expensive?", "median_price", "desc"],
       ["which cities are the cheapest?", "median_price", "asc"],
@@ -769,7 +769,7 @@ describe("router rules: the F8 routing defects (Issues-3 R1, D184)", () => {
     }
   });
 
-  test("IDX-RTR-276 F8: 'what are the stages of a home sale?' asks for the primer's transaction lifecycle section, not a description search", async () => {
+  test("IDX-RTR-276 'what are the stages of a home sale?' asks for the primer's transaction lifecycle section, not a description search", async () => {
     for (const text of [
       "what are the stages of a home sale?",
       "what are the steps in buying a home?",
@@ -787,7 +787,7 @@ describe("router rules: the F8 routing defects (Issues-3 R1, D184)", () => {
   });
 });
 
-describe("router rules: a spelling suggestion can be confirmed (Issues-3 R2, D201)", () => {
+describe("router rules: a spelling suggestion can be confirmed", () => {
   const cities = [...KNOWN_CITIES, "Glendora"];
   const asked = async (text: string, choose: boolean) => {
     const original = await classifyByRules(text, { session: sessionWith(), knownCities: cities });
@@ -799,7 +799,7 @@ describe("router rules: a spelling suggestion can be confirmed (Issues-3 R2, D20
     return (reply: string) => classifyByRules(reply, { session, knownCities: cities });
   };
 
-  test("IDX-RTR-277 D201: after 'Did you mean Hemet?', yes runs the corrected request with its other filters, no asks for the city, a named city replaces it, and an unrelated message is routed on its own", async () => {
+  test("IDX-RTR-277 after 'Did you mean Hemet?', yes runs the corrected request with its other filters, no asks for the city, a named city replaces it, and an unrelated message is routed on its own", async () => {
     const reply = await asked("3 bed homes in Hermet under $600k", true);
     const yes = await reply("YES");
     assert.equal(yes.intent, "search", yes.reasoning);
@@ -824,7 +824,7 @@ describe("router rules: a spelling suggestion can be confirmed (Issues-3 R2, D20
   });
 });
 
-describe("router rules: a column name asks for its field card (Issues-3 R3, D194)", () => {
+describe("router rules: a column name asks for its field card", () => {
   const afterList = (table: string) => {
     const session = sessionWith({ lastIntent: "knowledge" });
     session.discourse.lastKnowledge = { query: `columns of ${table}`, columns: { table, named: true }, seen: [] };
@@ -832,7 +832,7 @@ describe("router rules: a column name asks for its field card (Issues-3 R3, D194
   };
   const cold = (text: string) => classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
 
-  test("IDX-RTR-278 D194: 'tell me more about X', 'what is X', 'explain X', 'define X', a bare 'X' and 'X?' name a column; the table comes from the message, the last column list, or the table that has it", async () => {
+  test("IDX-RTR-278 'tell me more about X', 'what is X', 'explain X', 'define X', a bare 'X' and 'X?' name a column; the table comes from the message, the last column list, or the table that has it", async () => {
     const listings = afterList("rets_property");
     for (const text of ["tell me more about LA1_UserLastName", "what is LA1_UserLastName", "explain LA1_UserLastName", "define LA1_UserLastName", "LA1_UserLastName", "LA1_UserLastName?", "la1_userlastname", "what does LA1_UserLastName mean?"]) {
       const i = await listings(text);
@@ -862,12 +862,12 @@ describe("router rules: a column name asks for its field card (Issues-3 R3, D194
   });
 });
 
-// Issues-3 U2 (D197; AC-I4): a definition asked after a snapshot is the definition; the figure is a button away.
-describe("router rules: a definition after a snapshot (Issues-3 U2, D197)", () => {
+// A definition asked after a snapshot is the definition; the figure is a button away.
+describe("router rules: a definition after a snapshot", () => {
   const MARKET_IRVINE: Ctx = { focus: { kind: "market", city: "Irvine", market: { metrics: [], scope: { cities: ["Irvine"] }, depth: "quick" } }, lastIntent: "market" };
   const ask = (text: string, ctx: Ctx = {}) => classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
 
-  test("IDX-RTR-279 D197: the city only in focus gives the definition with that city's figure offered; a city named or said as 'there' still adds the figure; every metric's figure button asks for that metric in that city", async () => {
+  test("IDX-RTR-279 the city only in focus gives the definition with that city's figure offered; a city named or said as 'there' still adds the figure; every metric's figure button asks for that metric in that city", async () => {
     const focusOnly = await ask("what does days on market mean?", MARKET_IRVINE);
     assert.deepEqual([focusOnly.intent, focusOnly.knowledge?.metric, focusOnly.knowledge?.figure, focusOnly.filters, focusOnly.market], ["knowledge", "dom", { city: "Irvine" }, {}, undefined], focusOnly.reasoning);
     assert.equal((await ask("what is the sale-to-list ratio?", MARKET_IRVINE)).knowledge?.figure?.city, "Irvine");
@@ -902,12 +902,12 @@ describe("router rules: a definition after a snapshot (Issues-3 U2, D197)", () =
   });
 });
 
-// Issues-3 U2 follow-up: "what does X mean in <city>?" and "… mean there?" name the city, so they are a definition plus
-// the figure (AC-K6), not a plain snapshot.
-describe("router rules: 'what does X mean in <city>?' (Issues-3 U2 follow-up)", () => {
+// "What does X mean in <city>?" and "… mean there?" name the city, so they are a definition plus
+// the figure, not a plain snapshot.
+describe("router rules: 'what does X mean in <city>?' (follow-up)", () => {
   const ask = (text: string, ctx: Ctx = {}) => classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
 
-  test("IDX-RTR-280 AC-K6: 'what does DOM mean in Irvine?' and 'what does DOM mean there?' are a definition plus that city's figure; a place that is not a city keeps the definition alone; data questions with 'what does' stay as they were", async () => {
+  test("IDX-RTR-280 'what does DOM mean in Irvine?' and 'what does DOM mean there?' are a definition plus that city's figure; a place that is not a city keeps the definition alone; data questions with 'what does' stay as they were", async () => {
     for (const [text, ctx, city, query] of [
       ["what does DOM mean in Irvine?", {}, "Irvine", "what does DOM mean?"],
       ["What does days on market mean in Irvine", {}, "Irvine", "What does days on market mean"],

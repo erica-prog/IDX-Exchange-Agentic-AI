@@ -1,7 +1,7 @@
 // The owner, 2026-12-07: every answer draws the same card on the web, "why?" included. WhatsApp keeps the bullets.
 // The card sorts the provenance lines without rewording them: a short "Label: text" line is a labelled row (a
 // definition, the window), any other short line is a data item, and a line that does not fit (too long, or past the
-// caps) stays in the "Where this came from" drawer, which holds every line as before (UI formatting D177).
+// caps) stays in the "Where this came from" drawer, which holds every line as before.
 
 import type { BriefCard, BriefRow, BriefView } from "./reply-view.js";
 
@@ -28,7 +28,7 @@ export function provenanceBrief(lines: readonly string[]): BriefView | null {
     const m = ROW_LABEL.exec(line);
     // A date or a number in the label part ("Closed residential sales for Irvine, 2026-03-31 …") is data, not a label.
     if (m && !/\d/.test(m[1]!)) {
-      // A "Label: value" line is a row or stays in the drawer; it never becomes a bare data item (review F4).
+      // A "Label: value" line is a row or stays in the drawer; it never becomes a bare data item.
       if (m[2]!.length <= MAX_VALUE && labelled.length < MAX_ROWS) labelled.push({ label: capitalize(m[1]!.trim()), value: m[2]!.trim() });
       else left += 1;
     } else if (line.length <= MAX_ITEM && data.length < MAX_ITEMS) data.push(line);

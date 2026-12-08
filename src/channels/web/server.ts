@@ -1,11 +1,11 @@
-// The web chat's server (D47 to D53): one small HTTP server on this machine
+// The web chat's server: one small HTTP server on this machine
 // that hands each browser message to the same `orchestrate` the WhatsApp
 // skill calls, and serves the built page from web/dist. On this machine it
-// binds to localhost only. The team deployment (deploy/, D120-D133) puts it
+// binds to localhost only. The team deployment (deploy/) puts it
 // behind a proxy that signs each person in; the app itself has no sign-in.
 //
-// A visitor is a random id in an HTTP-only cookie the server sets (D48), and
-// each chat in the sidebar is its own agent conversation (D53), so the
+// A visitor is a random id in an HTTP-only cookie the server sets, and
+// each chat in the sidebar is its own agent conversation, so the
 // sender id is `web:<visitor>:<chat>`. Nothing the browser sends is trusted
 // as an identity.
 
@@ -44,9 +44,9 @@ export interface WebHome {
   sqft: number | null;
   /** The home's first MLS photo (https only). The page shows "Photo unavailable" when the link has expired. */
   photoUrl?: string;
-  /** D155: the card's facts. Each is absent when the record does not have it, never a zero. */
+  /** The card's facts. Each is absent when the record does not have it, never a zero. */
   zip?: string;
-  /** "condo", "townhouse", "house" or "other": which illustration a home without a photo gets (D150). */
+  /** "condo", "townhouse", "house" or "other": which illustration a home without a photo gets. */
   kind?: "condo" | "townhouse" | "house" | "other";
   /** Monthly HOA fee; with `hoa` absent, "none" is a recorded no-HOA and "unreported" a fee the listing leaves out. */
   hoa?: number;
@@ -55,14 +55,14 @@ export interface WebHome {
   daysOnMarket?: number;
   /** Sold homes: the close date (YYYY-MM-DD). */
   closeDate?: string;
-  /** D154: the map pin, when the record has coordinates. */
+  /** The map pin, when the record has coordinates. */
   lat?: number;
   lng?: number;
-  /** D173: a matched sale's difference from the home it was matched to ("one more bed, 0.4 mi"). */
+  /** A matched sale's difference from the home it was matched to ("one more bed, 0.4 mi"). */
   note?: string;
 }
 
-/** A follow-up button. On a result page it may be bound to one card's listing (D173), so it never names "#N". */
+/** A follow-up button. On a result page it may be bound to one card's listing, so it never names "#N". */
 export interface WebAction {
   label: string;
   message: string;
@@ -71,7 +71,7 @@ export interface WebAction {
   once?: true;
 }
 
-/** D150: the illustration family for a property type code from either table. */
+/** The illustration family for a property type code from either table. */
 export const homeKind = homeKindOf;
 
 export interface WebReply {
@@ -85,26 +85,26 @@ export interface WebReply {
   /** The opened home's first MLS photo. The link can expire, so the page shows "Photo unavailable" when it fails. */
   description?: { preview: string; full: string };
   photo?: { url: string; alt: string; count: number; urls?: string[]; title?: string };
-  /** Buttons that send their message as the next turn (D139); the typed hint they replace is not in `text`. */
+  /** Buttons that send their message as the next turn; the typed hint they replace is not in `text`. */
   actions?: WebAction[];
-  /** The answer as components (D138); the page draws it in place of `text`, which stays for Copy. */
+  /** The answer as components; the page draws it in place of `text`, which stays for Copy. */
   view?: ReplyView;
 }
 
-/** The reply without its closing hint paragraph, which the orchestrator appended for text channels (D139). */
+/** The reply without its closing hint paragraph, which the orchestrator appended for text channels. */
 export function withoutFollowUp(reply: string, followUp: TurnResult["followUp"]): string {
   if (!followUp?.text) return reply;
   if (reply === followUp.text) return "";
   const at = reply.lastIndexOf(`\n\n${followUp.text}`);
   if (at >= 0) return reply.slice(0, at) + reply.slice(at + 2 + followUp.text.length);
-  // A closing line that is the last line of a list block ("• …\nScoring: …"), not a paragraph of its own (F2).
+  // A closing line that is the last line of a list block ("• …\nScoring: …"), not a paragraph of its own.
   return followUp.inReply && reply.endsWith(`\n${followUp.text}`) ? reply.slice(0, -(followUp.text.length + 1)) : reply;
 }
 
 /**
- * UI formatting F5 (D179): the reply as the web shows it. A hint the agent placed inside the reply (`inReply`) is
+ * The reply as the web shows it. A hint the agent placed inside the reply (`inReply`) is
  * replaced where it stands: its own line, or its sentence within a paragraph, gives way to the plain `web` sentence (or
- * to nothing). Any other closing hint leaves as before, its plain sentence after the text (review F10).
+ * to nothing). Any other closing hint leaves as before, its plain sentence after the text.
  */
 export function webReplyText(written: string, followUp: TurnResult["followUp"]): string {
   let reply = written;
@@ -143,15 +143,15 @@ export interface WebServerOptions {
   /** The built page (web/dist). Absent in tests and when the page is served by the Vite dev server. */
   staticDir?: string;
   turn?: (userId: string, message: string, deps: OrchestratorDeps) => Promise<TurnResult>;
-  /** D126: the site is served over HTTPS, so the visitor cookie is marked Secure. */
+  /** The site is served over HTTPS, so the visitor cookie is marked Secure. */
   secureCookie?: boolean;
-  /** D127: the sign-in proxy names each person in PERSON_HEADER; limits count per person, and no name means no chat. */
+  /** The sign-in proxy names each person in PERSON_HEADER; limits count per person, and no name means no chat. */
   trustPersonHeader?: boolean;
-  /** D127: messages per person per day (per visitor without the proxy); no limit when absent. */
+  /** Messages per person per day (per visitor without the proxy); no limit when absent. */
   dailyLimit?: number | null;
   /** The clock, for tests. */
   now?: () => number;
-  /** D152: the browser Maps key and Map ID for the page, or none (the page then offers Google Maps links only). */
+  /** The browser Maps key and Map ID for the page, or none (the page then offers Google Maps links only). */
   maps?: { key: string; mapId: string } | null;
 }
 
@@ -171,7 +171,7 @@ const DETAIL_NUMBER = /^#\d+\s+(?=\*)/gm;
 // It ends its paragraph, so a city with a period in its name ("St. Helena") is kept whole.
 const SAME_CITY_ASK = /; say "same city only" to stay in [^\n]+?\.(?=\n|$)/;
 
-// The typed asks a text channel puts on its buttons with a number, and the card action each one is on the web (D173).
+// The typed asks a text channel puts on its buttons with a number, and the card action each one is on the web.
 const NUMBERED_ASKS: Array<[RegExp, "why" | "negotiate", (address: string) => string]> = [
   [/^why #(\d+)\??$/i, "why", (a) => `Why ${a}?`],
   [/^can i offer less on #(\d+)\??$/i, "negotiate", (a) => `Can I offer less on ${a}?`],
@@ -180,7 +180,7 @@ const NUMBERED_ASKS: Array<[RegExp, "why" | "negotiate", (address: string) => st
 /**
  * The follow-up buttons for the web. Without a result page they are the agent's own. With one, paging is the page's
  * own control, a numbered ask is bound to that card's listing (by ID) and named by its address, and any other button
- * that names "#N" is left out: the cards already open, compare and hide a home (D162, D173).
+ * that names "#N" is left out: the cards already open, compare and hide a home.
  */
 export function webActions(actions: ReadonlyArray<{ label: string; message: string; once?: true; resultAction?: PageAction | HomeAskAction }>, page: ResultPage | undefined, homes: WebHome[] | undefined): WebAction[] {
   const usable = actions.filter((a) => a.label.trim() && a.message.trim());
@@ -202,8 +202,8 @@ export function webActions(actions: ReadonlyArray<{ label: string; message: stri
  * those homes, the cards carry them and the list leaves the text; otherwise the text is shown as written.
  */
 export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription" | "followUp" | "view" | "trailing" | "resultPage">): WebReply {
-  // Typed hints become buttons on the web (D139): the hint paragraph leaves the text; what no button can carry is
-  // said as a plain sentence in its place (review F10).
+  // Typed hints become buttons on the web: the hint paragraph leaves the text; what no button can carry is
+  // said as a plain sentence in its place.
   const reply = webReplyText(turn.reply, turn.followUp);
   // A photo link becomes a picture on the page, tied to the home whose card it sits in; the long link leaves the text.
   const photoLine = PHOTO_LINE.exec(reply);
@@ -215,10 +215,10 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
     url: photoLine[2]!, alt: `Listing photo of ${heading[1]}`, count: Number(photoLine[1]),
     ...(matchingGallery ? { urls, title: turn.listingPhotos!.title } : {}),
   } : undefined;
-  // No count here (D112): the MLS deletes most photos of a changed listing, and only the page can tell which still load.
+  // No count here: the MLS deletes most photos of a changed listing, and only the page can tell which still load.
   const written = photo ? reply.replace(PHOTO_LINE, "The listing’s first MLS photo is shown above.") : reply;
   const shown = turn.shown ?? [];
-  // Issues-2 D172: a list of recent sales is one numbered line per sale ("#2 2026-08-12: ... sold for ..."). With a
+  // A list of recent sales is one numbered line per sale ("#2 2026-08-12: ... sold for ..."). With a
   // result page and exactly those sales returned, each line is set apart as its own block so it becomes a card.
   const listed = turn.resultPage && shown.length ? written.split("\n").filter((l) => LIST_LINE.test(l)).length : 0;
   const separated = listed > 0 && listed === shown.length ? written.replace(/\n(?=#\d+ \d{4}-\d{2}-\d{2}: )/g, "\n\n") : written;
@@ -271,18 +271,18 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
       description = turn.listingDescription;
     }
   }
-  // UI formatting F5 (AC-U2): a details card written as text (the buying steps carry no view) keeps its heading but not
+  // A details card written as text (the buying steps carry no view) keeps its heading but not
   // its "#N"; the result cards above already number the homes.
   if (!homes) {
     text = text.replace(DETAIL_NUMBER, "");
     after = after.replace(DETAIL_NUMBER, "");
   }
-  // UI formatting F3: the list's same-city note ends with a typed ask; the "Same city only" button carries it here.
+  // The list's same-city note ends with a typed ask; the "Same city only" button carries it here.
   if (actions.some((a) => a.message === "same city only")) {
     text = text.replace(SAME_CITY_ASK, ".");
     after = after.replace(SAME_CITY_ASK, ".");
   }
-  // F5 review: the welcome and the note drawn under a view carry typed asks of their own (the returning visitor's line,
+  // The welcome and the note drawn under a view carry typed asks of their own (the returning visitor's line,
   // an email set aside); the same hints are replaced there.
   const closing = turn.view && turn.followUp?.web && !turn.followUp.inReply ? turn.followUp.web : undefined;
   const hinted = (s: string | undefined) => (s ? (turn.followUp?.replace ?? []).reduce((r, h) => replaceHint(r, h.text, h.web), s) : s);
@@ -298,7 +298,7 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
     ...(actions.length ? { actions } : {}),
     ...(turn.view ? { view: turn.view } : {}),
     // The view replaces the text on the page, so what the text says after the answer is drawn under the view: the
-    // trailing note, and (F6) the follow-up's plain sentence when no button carries it ("Name a third city …").
+    // trailing note, and the follow-up's plain sentence when no button carries it ("Name a third city …").
     ...(turn.view && !after && viewAfter ? { after: viewAfter } : {}),
   };
 }
@@ -354,7 +354,7 @@ export function createWebServer(options: WebServerOptions = {}): Server {
   // One turn at a time per conversation: a session is read, changed, and written back.
   const queues = new Map<string, Promise<unknown>>();
   const recent = new Map<string, number[]>();
-  // D127: today's count per person (or per visitor without the proxy). Kept in memory only, so a person's name never
+  // Today's count per person (or per visitor without the proxy). Kept in memory only, so a person's name never
   // reaches a file or the turn log; a restart starts the day's counts again, which suits a small team.
   const daily = new Map<string, { day: string; count: number }>();
   const clock = options.now ?? Date.now;
@@ -407,9 +407,9 @@ export function createWebServer(options: WebServerOptions = {}): Server {
     const inside = requested === root || requested.startsWith(root + sep);
     const file = inside && existsSync(requested) && statSync(requested).isFile() ? requested : join(root, "index.html");
     const hashed = file.includes(`${sep}assets${sep}`);
-    // D152: the page sends its origin (never a path) with cross-origin requests, so a key restricted to this site's
+    // The page sends its origin (never a path) with cross-origin requests, so a key restricted to this site's
     // address works; API responses keep "no-referrer".
-    // Re-review F1: only the page itself (index.html) sends its origin, so the Maps script it adds after "Show map"
+    // Only the page itself (index.html) sends its origin, so the Maps script it adds after "Show map"
     // works with a referrer-restricted key; stylesheets and scripts keep "no-referrer", so the font request carries none.
     const page = file.endsWith(`${sep}index.html`);
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream", "Cache-Control": hashed ? "public, max-age=31536000, immutable" : "no-cache", ...SECURITY_HEADERS, ...(page ? { "Referrer-Policy": "strict-origin-when-cross-origin" } : {}) });
@@ -422,7 +422,7 @@ export function createWebServer(options: WebServerOptions = {}): Server {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       if (path === "/api/health") return json(res, 200, { ok: true });
-      // D152: what the page needs to draw a map. The key is a referrer-restricted browser key, public by design.
+      // What the page needs to draw a map. The key is a referrer-restricted browser key, public by design.
       if (path === "/api/config" && req.method === "GET") return json(res, 200, { maps: options.maps ?? null }, { "Cache-Control": "no-store" });
 
       if (path === "/api/chat" && req.method === "POST") {
@@ -453,7 +453,7 @@ export function createWebServer(options: WebServerOptions = {}): Server {
           return json(res, 429, { error: `You've reached today's limit of ${options.dailyLimit} messages. It resets at midnight.` }, headers);
         }
         const userId = `web:${visitor}:${conversationId}`;
-        // D84: "Ask the primer" selected in the composer. Only the one known value is accepted; anything else is ignored.
+        // "Ask the primer" selected in the composer. Only the one known value is accepted; anything else is ignored.
         const primerOnly = parsed.source === "primer";
         const run = (queues.get(userId) ?? Promise.resolve()).catch(() => undefined).then(() => turn(userId, message, { ...(options.deps?.() ?? {}), webGrid: true, ...(action ? { resultAction: action } : {}), ...(primerOnly ? { primerOnly: true } : {}) }));
         queues.set(userId, run);

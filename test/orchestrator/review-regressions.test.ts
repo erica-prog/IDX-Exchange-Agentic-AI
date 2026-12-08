@@ -63,7 +63,7 @@ function harness(): Harness {
     byIds: async (ids: readonly string[]) => ids.map((id) => listing(id, id.startsWith("m") ? "Malibu" : (h.searches.at(-1)?.city as string | undefined) ?? "Mountain House", 1_000_000)),
     details: async (id: string): Promise<ListingDetails | null> => ({ ...listing(id, id.startsWith("m") ? "Malibu" : (h.searches.at(-1)?.city as string | undefined) ?? "Mountain House", 1_000_000), remarks: "Nice.", yearBuilt: 1990 }),
     recommendation: { engine },
-    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    // Sold-homes data: every city has listings and nothing sold unless a test says otherwise.
     coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
     lastSales: async () => new Map(),
     sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
@@ -205,7 +205,7 @@ describe("review regressions: confirmations, recall, onboarding, numbering", () 
 
   test("IDX-REV-010 a new conversation gets the welcome once; 'How do I get started?' is help; help needs no market data", async () => {
     const h = harness();
-    // Since D140 a direct question is answered without the introduction (IDX-REV-041); a message that is not a question (here a reference with nothing shown) still gets it.
+    // A direct question is answered without the introduction (IDX-REV-041); a message that is not a question (here a reference with nothing shown) still gets it.
     const first = await orchestrate("u", "#2", h);
     assert.equal(first.welcome, WELCOME);
     const second = await orchestrate("u", "more", h);
@@ -263,7 +263,7 @@ describe("debug brief 2026-10-23", () => {
     assert.match(third.reply, /1-3 beds/);
     assert.equal(third.trace.context?.cityBefore, "Los Angeles");
     assert.equal(third.trace.context?.cityAfter, "Los Angeles");
-    // The search, then the lookup of earlier sales of the shown listings (the "Last sold" notes, ADR-0007).
+    // The search, then the lookup of earlier sales of the shown listings (the "Last sold" notes).
     assert.deepEqual(third.trace.tools?.map((t) => t.name), ["search_listings", "last_sales"]);
     assert.equal(third.trace.tools?.[0]?.args.maxBeds, 3);
   });
@@ -305,7 +305,7 @@ describe("debug brief 2026-10-23", () => {
   });
 });
 
-describe("sold-homes plan S0: the review of the Pasadena turn", () => {
+describe("the review of the Pasadena sold-homes turn", () => {
   test("IDX-REV-015 a search verb naming a new city starts from that message's filters (Irvine 3-bed $1.5M -> 'search for homes at Pasadena')", async () => {
     const h = harness();
     await orchestrate("u", "3 bed homes in Irvine under 1.5m", h);
@@ -314,7 +314,7 @@ describe("sold-homes plan S0: the review of the Pasadena turn", () => {
     assert.deepEqual(turn.trace.context?.filtersAfter, { city: "Pasadena" });
     assert.ok(!turn.trace.tools?.some((t) => t.name === "search_listings" && (t.args.beds != null || t.args.maxPrice != null)), JSON.stringify(turn.trace.tools));
     assert.ok(!/3\+ beds|\$1,500,000/.test(turn.reply), turn.reply);
-    // A bare constraint still refines the current search, as ADR-0005 says.
+    // A bare constraint still refines the current search.
     await orchestrate("v", "3 bed homes in Irvine under 1.5m", h);
     await orchestrate("v", "what about Glendale", h);
     assert.deepEqual([h.searches.at(-1)?.city, h.searches.at(-1)?.beds], ["Glendale", 3]);
@@ -340,7 +340,7 @@ describe("sold-homes plan S0: the review of the Pasadena turn", () => {
   });
 });
 
-describe("chat UX refresh: answer first (D140, AC-C1)", () => {
+describe("chat UX refresh: answer first", () => {
   test("IDX-REV-041 a first message that asks something is answered without the welcome; one that asks nothing still gets it", async () => {
     for (const [user, message] of [["a", "homes in Hemet under 500k"], ["b", "how's the market in Irvine?"]] as const) {
       const turn = await orchestrate(user, message, harness());

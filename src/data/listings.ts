@@ -40,7 +40,7 @@ export interface ActiveListing {
   garage: boolean | null;
   stories: number | null;
   daysOnMarket: number | null;
-  /** Days on market across relistings, when the feed reports it (D65). */
+  /** Days on market across relistings, when the feed reports it. */
   cumulativeDaysOnMarket?: number | null;
   /** The list price before the last change, when the listing has had one. */
   previousPrice: number | null;
@@ -51,7 +51,7 @@ export interface ActiveListing {
   photoCount: number;
   /** The first photo URL from the feed, when it is an https link; feed links can expire. */
   photoUrl?: string | null;
-  /** Map coordinates from the feed (D154), null for blanks and the feed's 0 placeholder. */
+  /** Map coordinates from the feed, null for blanks and the feed's 0 placeholder. */
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -61,22 +61,22 @@ export interface ListingDetails extends ActiveListing {
   photoUrls?: string[];
   remarks: string | null;
   yearBuilt: number | null;
-  /** Map coordinates from the feed, for finding nearby comparable sales (D63). */
+  /** Map coordinates from the feed, for finding nearby comparable sales. */
   latitude?: number | null;
   longitude?: number | null;
-  // Issues-2 D171: the facts a sold record shows, read from the same row. Optional, so a listing built from a search
+  // The facts a sold record shows, read from the same row. Optional, so a listing built from a search
   // row (no details read) still fits; a blank field is null and is left out of the reply, never shown as "no".
   lotSqft?: number | null;
   lotAcres?: number | null;
   subdivision?: string | null;
   highSchoolDistrict?: string | null;
-  /** Issues-3 D199: CountyOrParish, for the location card when the map cannot load (active listings only). */
+  /** CountyOrParish, for the location card when the map cannot load (active listings only). */
   county?: string | null;
   mainLevelBedrooms?: number | null;
   /** FireplaceYN and NewConstructionYN: true only for a recorded yes. The feed's blank is not a "no". */
   fireplace?: boolean;
   newConstruction?: boolean;
-  /** The listing agent and office, names only (D56): no contact detail is read here. */
+  /** The listing agent and office, names only: no contact detail is read here. */
   listAgent?: string | null;
   listOffice?: string | null;
 }

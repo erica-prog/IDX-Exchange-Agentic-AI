@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("IDX-UI-019 D86: the sidebar collapses to an icon rail, keeps named controls, and stays collapsed after a reload", async ({ page }) => {
+test("IDX-UI-019 the sidebar collapses to an icon rail, keeps named controls, and stays collapsed after a reload", async ({ page }) => {
   await page.setViewportSize({ width: 1080, height: 760 });
   await page.goto("/chat");
   const sidebar = page.getByRole("complementary", { name: "Chat navigation" });
@@ -18,7 +18,7 @@ test("IDX-UI-019 D86: the sidebar collapses to an icon rail, keeps named control
   await expect(sidebar.locator(".section-label")).toBeVisible();
 });
 
-test("IDX-UI-020 D84: Ask the primer shows the source chip, stays with its conversation until Clear, and a new chat starts without it", async ({ page }) => {
+test("IDX-UI-020 Ask the primer shows the source chip, stays with its conversation until Clear, and a new chat starts without it", async ({ page }) => {
   await page.goto("/chat");
   const toggle = page.getByRole("button", { name: "Ask the primer" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -40,7 +40,7 @@ test("IDX-UI-020 D84: Ask the primer shows the source chip, stays with its conve
   await expect(page.getByText("Source: Real Estate Data Analyst Primer")).toBeHidden();
 });
 
-test("IDX-UI-021 D86: on a phone the drawer stays, there is no collapse button, and the primer chip fits", async ({ page }) => {
+test("IDX-UI-021 on a phone the drawer stays, there is no collapse button, and the primer chip fits", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/chat");
   await expect(page.getByRole("button", { name: "Collapse sidebar" })).toHaveCount(0);

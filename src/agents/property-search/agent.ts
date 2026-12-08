@@ -44,9 +44,9 @@ export interface AgentReply {
   spoken?: string;
   /** Keep this turn out of the summary email's record (it holds a third party's contact details). */
   unrecorded?: boolean;
-  /** The invitation that closes the reply, kept apart from `reply` (D139): a line on WhatsApp, buttons on the web. */
+  /** The invitation that closes the reply, kept apart from `reply`: a line on WhatsApp, buttons on the web. */
   followUp?: FollowUp;
-  /** A structured view of the same answer for surfaces that draw components (D138). WhatsApp uses `reply`. */
+  /** A structured view of the same answer for surfaces that draw components. WhatsApp uses `reply`. */
   view?: ReplyView;
 }
 
@@ -87,7 +87,7 @@ const TYPE_LABELS: Record<string, string> = {
   ManufacturedOnLand: "manufactured home",
 };
 
-/** The budget question's typed hint; on the web its examples are buttons (UI formatting F5, D179). */
+/** The budget question's typed hint; on the web its examples are buttons. */
 export const BUDGET_HINT = 'Give a maximum purchase price ("under $800k"), a monthly housing budget ("$3,500 a month"), or say "show me" to see a few options first.';
 export const BUDGET_ACTIONS: ReplyAction[] = [
   { label: "Under $800k", message: "under $800k" },
@@ -163,7 +163,7 @@ export function money(value: number): string {
 }
 
 function describePrice(filters: Partial<PropertyFilters>): string | null {
-  // D98: the stated price is named only while the bounds are still the ones it produced.
+  // The stated price is named only while the bounds are still the ones it produced.
   const target = filters.priceTarget;
   if (target && filters.minPrice === target && filters.maxPrice === target) return `priced at exactly ${money(target)}`;
   if (target && filters.minPrice && filters.maxPrice) {
@@ -253,7 +253,7 @@ export function mergeFilters(
   // "under $800k" after "around $1M" is a new kind of price: the old stated price no longer describes the bounds.
   if ((interp.filters.minPrice != null || interp.filters.maxPrice != null || interp.noMaxPrice || interp.monthlyBudget != null) && interp.filters.priceTarget == null) {
     changes.priceTarget = null;
-    // The band's other side came from the stated price too (review F8): "no max" after "costs $1M" keeps no floor.
+    // The band's other side came from the stated price too: "no max" after "costs $1M" keeps no floor.
     if (session.priceTarget != null) {
       if (interp.filters.minPrice == null) changes.minPrice = null;
       if (interp.filters.maxPrice == null && changes.maxPrice === undefined) changes.maxPrice = null;
@@ -285,7 +285,7 @@ export function applyRefinement(
 
   for (const field of refinement.remove) {
     Object.assign(changes, { [field]: null });
-    // Dropping the budget after a stated price drops the whole band around it (review F8).
+    // Dropping the budget after a stated price drops the whole band around it.
     if ((field === "maxPrice" || field === "minPrice") && session.priceTarget != null) Object.assign(changes, { minPrice: null, maxPrice: null, priceTarget: null });
     if (field === "maxPrice") changes.noMaxPrice = true;
     notes.push(`dropped the ${FILTER_LABELS[field]}`);
@@ -369,7 +369,7 @@ export function relaxationSteps(filters: Partial<PropertyFilters>): RelaxStep[] 
     delete current[field];
     record(field, note);
   };
-  // "Exactly $1M" rarely matches a listing to the dollar; the first loosening is the band around it (D98).
+  // "Exactly $1M" rarely matches a listing to the dollar; the first loosening is the band around it.
   const target = current.priceTarget;
   if (target && current.minPrice === target && current.maxPrice === target) {
     current = { ...current, ...priceBand(target) };
@@ -458,7 +458,7 @@ export interface PropertySearchOptions {
   exact?: boolean;
   /** Notes to prepend, such as refinements that were applied. */
   notes?: string[];
-  /** Active listings statewide and in a city; when given, a city with none pivots to its sales (ADR-0007). */
+  /** Active listings statewide and in a city; when given, a city with none pivots to its sales. */
   coverage?: (city: string | null) => Promise<ListingCoverage>;
   /** Sold-homes data, for the pivot and for sold searches. */
   sold?: SoldDeps;
@@ -506,7 +506,7 @@ function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** How a bare price was read (D99), for every search that applies it: listings, sales, descriptions. */
+/** How a bare price was read, for every search that applies it: listings, sales, descriptions. */
 export function statedPriceNote(interp: Pick<Interpretation, "priceMeaning" | "filters">): string | null {
   if (interp.priceMeaning !== "stated" || interp.filters.priceTarget == null) return null;
   const target = interp.filters.priceTarget;
@@ -520,7 +520,7 @@ const statedPriceAsk = (target: number) => `; say "up to ${shortMoney(target)}" 
 export const SOLD_ONLY_ASK = '; say "homes that sold" to filter sales on it';
 
 /**
- * UI formatting F5 (D179): the typed asks inside a reply's notes, as hints the web replaces with buttons: how a bare
+ * The typed asks inside a reply's notes, as hints the web replaces with buttons: how a bare
  * price was read, and a flag only sales have. Each is offered only when its words are in the reply.
  */
 export function noteHints(interp: Pick<Interpretation, "priceMeaning" | "filters">, reply: string): Array<{ text: string; actions: ReplyAction[] }> {
@@ -591,7 +591,7 @@ export async function propertySearchAgent(
     return { reply, summary: "asked for a city", provenance: [], pendingQuestion: "city", sessionChanges: changes };
   }
 
-  // A city with no active listings: say so and show what sold there, instead of asking for a budget (ADR-0007).
+  // A city with no active listings: say so and show what sold there, instead of asking for a budget.
   const pivotToSold = async (): Promise<AgentReply | null> => {
     if (options.exact || !options.coverage || !filters.city || page !== 1) return null;
     const coverage = await options.coverage(filters.city);
@@ -696,7 +696,7 @@ export async function propertySearchAgent(
   }
 
   const invitation = page === 1 && !relaxedNote ? nextInvitation(merged, filters, interp.answersQuestion) : { text: "", slot: null, changes: {} };
-  // D139: questions stay in the reply; the generic invitation and paging are the closing follow-up.
+  // Questions stay in the reply; the generic invitation and paging are the closing follow-up.
   const morePages = listings.length === limit;
   const generic = invitation.slot === null && invitation.text === GENERIC_INVITATION;
   const webTypeQuestion = Boolean(options.webGrid && invitation.slot === "type");
@@ -711,7 +711,7 @@ export async function propertySearchAgent(
         ...(generic ? [{ label: "Recent sales here", message: "what sold here" }, { label: "Market summary", message: "how's the market there" }] : []),
       ])
     : undefined;
-  // F5 (D179): the budget question under the homes keeps its sentence on WhatsApp; the web answers it with buttons.
+  // The budget question under the homes keeps its sentence on WhatsApp; the web answers it with buttons.
   const next = invitation.slot === "budget" ? budgetFollowUp(closing) : closing;
   const prefix = notes.length ? `${capitalize(notes.join(". "))}.\n\n` : "";
 
@@ -747,7 +747,7 @@ async function discoverCities(filters: Partial<PropertyFilters>, options: Proper
   if (!rows.length) {
     return {
       reply: `No California city has active listings matching ${what}. Loosen a requirement or say "no max".`, summary: `no cities for ${what}`, provenance: [], pendingQuestion: null,
-      // F5 review: on the web the typed "no max" is a button when there is a price to drop, and otherwise just leaves.
+      // On the web the typed "no max" is a button when there is a price to drop, and otherwise just leaves.
       followUp: withInlineHint(undefined, { text: ' or say "no max"' }, filters.maxPrice != null ? [{ label: "No price limit", message: "no max" }] : []),
     };
   }

@@ -1,4 +1,4 @@
-// The guide pages (D88-D95): their addresses, and that what they say matches the documents and the assistant.
+// The guide pages: their addresses, and that what they say matches the documents and the assistant.
 // The lessons quote the primer and the Trestle field list, so every cited section and field must exist in the
 // indexed chunks; the prompt guide and the lessons' "Ask the primer" questions must reach the feature they promise.
 
@@ -20,7 +20,7 @@ const chunks = (name: string): Chunk[] =>
     .filter((l) => l.trim())
     .map((l) => JSON.parse(l) as Chunk);
 
-test("IDX-UI-006 D88/D94: each address shows its page, and a chat link carries only the primer choice and a capped question", () => {
+test("IDX-UI-006 each address shows its page, and a chat link carries only the primer choice and a capped question", () => {
   assert.deepEqual(routeFor("/"), { page: "landing" });
   assert.deepEqual(routeFor("/chat/"), { page: "chat" });
   assert.deepEqual(routeFor("/primer"), { page: "primer" });
@@ -54,7 +54,7 @@ test("IDX-UI-096 an email's web link opens a home by its listing ID or a city's 
   assert.equal(linkMessage(readChatLink("?ask=hello")!), null);
 });
 
-test("IDX-UI-007 D89/D95: the eleven lessons follow the primer's sections in order, and every cited field is in the documents", () => {
+test("IDX-UI-007 the eleven lessons follow the primer's sections in order, and every cited field is in the documents", () => {
   const primer = chunks("primer");
   const trestle = new Map(chunks("trestle").map((c) => [c.term, c.text]));
   assert.equal(LESSONS.length, 11);
@@ -83,7 +83,7 @@ test("IDX-UI-007 D89/D95: the eleven lessons follow the primer's sections in ord
   assert.match(trestle.get("PurchaseContractDate")!, /date an offer was accepted/);
 });
 
-test("IDX-UI-008 D90/D94: every copyable prompt in the guide and every lesson's question reaches the feature it promises", async () => {
+test("IDX-UI-008 every copyable prompt in the guide and every lesson's question reaches the feature it promises", async () => {
   const knownCities = ["Pasadena", "Irvine", "San Diego", "Hemet", "La Jolla", "Los Angeles", "Glendale"];
   const checked: string[] = [];
   for (const section of GUIDE_SECTIONS)
@@ -100,7 +100,7 @@ test("IDX-UI-008 D90/D94: every copyable prompt in the guide and every lesson's 
   }
 });
 
-test("IDX-UI-009 D95: where a lesson says how this assistant computes a figure, it says what the metric definition says", () => {
+test("IDX-UI-009 where a lesson says how this assistant computes a figure, it says what the metric definition says", () => {
   const notes = LESSONS.flatMap((l) => l.sections.flatMap((s) => s.blocks)).filter((b) => b.kind === "assistant").map((b) => (b.kind === "assistant" ? b.text : ""));
   const dom = notes.find((n) => /days from listing/.test(n));
   assert.ok(dom, "the days-on-market lesson states this assistant's rule");

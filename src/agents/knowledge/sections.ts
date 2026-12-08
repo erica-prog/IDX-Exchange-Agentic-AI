@@ -1,4 +1,4 @@
-// Whole sections of the reference documents (plan chat-ux-refresh, D141-D142). A broad question ("what are the
+// Whole sections of the reference documents. A broad question ("what are the
 // property types?") needs every passage of its section, and "tell me more" needs the passages not yet shown, so
 // both read the section from the chunk files the knowledge index is built from (knowledge/chunks), in document
 // order. The retriever ranks passages; this reads them, so no embedding call is made.
@@ -61,7 +61,7 @@ export function fieldPassage(field: string): KnowledgeHit | undefined {
   return load().find((h) => h.source === "trestle" && h.term === field);
 }
 
-/** Issues-3 D194: this assistant's schema notes on one table's columns ("schema:rets_property:…"), in file order. */
+/** This assistant's schema notes on one table's columns ("schema:rets_property:…"), in file order. */
 export function tableNotes(table: string): KnowledgeHit[] {
   return load().filter((h) => h.chunkId.startsWith(`schema:${table}:`));
 }
@@ -77,7 +77,7 @@ export function methodPassages(): KnowledgeHit[] {
 }
 
 /**
- * UI formatting F4: a table's column list from the schema notes, its passages ("columns of <table>": the intro, and the
+ * A table's column list from the schema notes, its passages ("columns of <table>": the intro, and the
  * list when it is a chunk of its own) joined in file order into one passage, as the california_sold notes already are.
  */
 export function columnsPassage(table: string): KnowledgeHit | undefined {

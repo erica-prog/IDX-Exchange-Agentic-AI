@@ -1,4 +1,4 @@
-// Dated market summaries for the knowledge index (ADR-0008, D22-A, slice S2).
+// Dated market summaries for the knowledge index.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -62,7 +62,7 @@ export function requestedFeatures(description: string): string[] {
  * The part of the message worth embedding: the request minus the opener.
  * Returns null when the message has no descriptive content.
  */
-/** A money amount in digits or words ("$1m", "900k", "a million"): a price, never a description (D101). */
+/** A money amount in digits or words ("$1m", "900k", "a million"): a price, never a description. */
 const MONEY_MENTION = /\$\s*\d|\b\d[\d,.]*\s*(?:k|thousand|m|mm|mil|million)\b|\b(?:a|one|two|three|four|five|half\s+a)\s+million\b/i;
 
 export function extractDescription(text: string, hasStructuredFilters: boolean, covered: ReadonlySet<string> = new Set()): string | null {

@@ -16,11 +16,11 @@ export type Intent =
   | "reference" // "#2", "the second one", "the Topanga one"
   | "refine" // "cheaper", "with a pool", "what about Glendale"
   | "explain" // "why?", "what is that based on?"
-  | "email" // "email me these listings", an address, "send", "cancel": the draft-and-approve workflow (ADR-0009)
+  | "email" // "email me these listings", an address, "send", "cancel": the draft-and-approve workflow
   | "close" // "bye", "that's all", "thanks": the closing message
   | "audio" // "audio on", "audio off", "read that to me": voice notes beside the written reply
-  | "primer" // "enable the primer always", "primer off": answer explanations from the primer first (D85)
-  | "knowledge" // "what does DOM mean?", "which column holds the HOA fee?", "how do you compute the trend?" (ADR-0008)
+  | "primer" // "enable the primer always", "primer off": answer explanations from the primer first
+  | "knowledge" // "what does DOM mean?", "which column holds the HOA fee?", "how do you compute the trend?"
   | "undo" // "never mind the pool", "go back"
   | "negotiate" // "can I offer less than asking?"
   | "recommend" // "recommend something like #2", "what else would I like?"
@@ -72,9 +72,9 @@ export interface MarketQuestion {
   depth: "quick" | "analysis" | "brief";
   targetPrice?: number;
   sqft?: number;
-  /** D63: comparable sales for one home ("yes" after the negotiating picture), chosen by the same rules. */
+  /** Comparable sales for one home ("yes" after the negotiating picture), chosen by the same rules. */
   subject?: CompSubject & { label: string };
-  /** D192: cities named past the comparison limit, in the order named, so the reply can say they were left out. */
+  /** Cities named past the comparison limit, in the order named, so the reply can say they were left out. */
   leftOutCities?: string[];
 }
 
@@ -97,23 +97,23 @@ export interface KnowledgeAsk {
   metric?: string;
   /** True when the term came from the conversation focus rather than the message. */
   deictic?: boolean;
-  /** "Tell me more" after a definition: the full passages, not the short answer (D81). */
+  /** "Tell me more" after a definition: the full passages, not the short answer. */
   full?: boolean;
-  /** Search only these sources ("primer" in primer mode, D84-D85). */
+  /** Search only these sources ("primer" in primer mode). */
   sources?: string[];
-  /** D84: the web's "Ask the primer": primer passages only, and say so when the primer does not cover it. */
+  /** The web's "Ask the primer": primer passages only, and say so when the primer does not cover it. */
   strict?: boolean;
-  /** D85: the primer turned on by the user: the primer first, then every source when it has nothing. */
+  /** The primer turned on by the user: the primer first, then every source when it has nothing. */
   preferPrimer?: boolean;
-  /** D141: a broad question about a whole primer section ("primer:9"): every passage of it, in order. */
+  /** A broad question about a whole primer section ("primer:9"): every passage of it, in order. */
   section?: string;
   /** F4: a table's whole column list, read from the schema notes' "columns of <table>" passage instead of ranked. */
   columns?: { table: string; named: boolean };
-  /** Issues-3 D194: one column by its exact name, answered from its own sources (no retriever call). */
+  /** One column by its exact name, answered from its own sources (no retriever call). */
   field?: { name: string; table: string };
-  /** Issues-3 D197: the city in focus (never named in the message) whose figure for `metric` the reply offers. */
+  /** The city in focus (never named in the message) whose figure for `metric` the reply offers. */
   figure?: { city: string };
-  /** D142: passages already shown for this question, so "tell me more" adds only new ones. Ids, or "<id>#full". */
+  /** Passages already shown for this question, so "tell me more" adds only new ones. Ids, or "<id>#full". */
   seen?: string[];
 }
 
@@ -141,17 +141,17 @@ export interface Interpretation {
   pivot?: boolean;
   /** A question outside what this assistant has data for, or a request it does not handle yet. */
   outOfScope?: "weather" | "alerts";
-  /** "Who is the listing agent?": the business contact of the home in view, from the listing feed (D55). */
+  /** "Who is the listing agent?": the business contact of the home in view, from the listing feed. */
   agentContact?: boolean;
   /** "Where is it?": where the home in view is. */
   homeLocation?: boolean;
-  /** "I want to buy this house": the home's details with the next steps toward buying (D56). */
+  /** "I want to buy this house": the home's details with the next steps toward buying. */
   purchase?: boolean;
   /** A place name that is not in the sales data, with close spellings. */
   unknownCity?: { raw: string; suggestions: string[] };
   /** "$3,000 a month": converted to an estimated purchase price by the search agent. */
   monthlyBudget?: number | null;
-  /** How the message's price was read (D98, D99); "stated" makes the search reply say it read the price as "around". */
+  /** How the message's price was read; "stated" makes the search reply say it read the price as "around". */
   priceMeaning?: "around" | "exact" | "stated" | null;
   /** "I'm buying" / "I'm renting". */
   transaction?: "buy" | "rent" | null;
@@ -173,15 +173,15 @@ export interface Interpretation {
   soldListings?: boolean;
   /** Recommendation feedback: "more like #1, less like #3", "not this one", "same city only", "why #3?". */
   feedback?: { like: Reference[]; dislike: Reference[]; sameCityOnly?: boolean; explain?: Reference };
-  /** A step of the email workflow (ADR-0009). The address travels here and nowhere else. */
+  /** A step of the email workflow. The address travels here and nowhere else. */
   email?: EmailAsk;
   /** How firmly the conversation is closing: "bye" ends it, "thanks" only gets the closing message. */
   close?: "hard" | "soft";
   /** The user's choice about voice notes ("audio on", "audio off", "read that to me", "is audio on?"). */
   audio?: "on" | "off" | "once" | "status";
-  /** D85: offer (describe it and ask), on, off, decline (a "no" to the offer), about. */
+  /** Offer (describe it and ask), on, off, decline (a "no" to the offer), about. */
   primer?: "offer" | "on" | "off" | "decline" | "about";
-  /** A definitional question (ADR-0008): the term asked about, or none when "what does that mean?" found nothing in focus. */
+  /** A definitional question: the term asked about, or none when "what does that mean?" found nothing in focus. */
   knowledge?: KnowledgeAsk;
   reasoning: string;
 }

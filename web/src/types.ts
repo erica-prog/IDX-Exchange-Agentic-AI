@@ -20,14 +20,14 @@ export interface Home {
   baths: number | null;
   sqft: number | null;
   description: string;
-  /** Live replies: the home's number in the agent's list. Never shown on the web (D173); cards act by `id`. */
+  /** Live replies: the home's number in the agent's list. Never shown on the web; cards act by `id`. */
   position?: number;
   pageId?: string;
   /** Live replies: "asking price" or "sale price". */
   priceLabel?: string;
   /** Live replies: the home's first MLS photo. */
   photoUrl?: string;
-  /** Live replies (D155): card facts, each absent when the record does not have it. */
+  /** Live replies: card facts, each absent when the record does not have it. */
   zip?: string;
   kind?: "condo" | "townhouse" | "house" | "other";
   hoa?: number;
@@ -35,13 +35,13 @@ export interface Home {
   yearBuilt?: number;
   daysOnMarket?: number;
   closeDate?: string;
-  /** Live replies (D154): the map pin, when the record has coordinates. */
+  /** Live replies: the map pin, when the record has coordinates. */
   lat?: number;
   lng?: number;
-  /** Live replies (D173): a matched sale's difference from the home it was matched to. */
+  /** Live replies: a matched sale's difference from the home it was matched to. */
   note?: string;
 }
-/** The home a user message acted on (D173): the bubble shows its thumbnail and "<street>, <city>", not "#N". */
+/** The home a user message acted on: the bubble shows its thumbnail and "<street>, <city>", not "#N". */
 export interface MessageHome {
   id: string;
   name: string;
@@ -63,14 +63,14 @@ export interface ListingDescriptionData {
   preview: string;
   full: string;
 }
-// The answer as components (D138). Mirrors src/presentation/reply-view.ts, the server's definition; the client
+// The answer as components. Mirrors src/presentation/reply-view.ts, the server's definition; the client
 // checks every field before drawing it (client.ts) and saved chats are checked again on load (store.ts).
 /** A whole primer section as cards: "5 property types in this primer". */
 export interface SectionCardsView {
   kind: "sectionCards";
   title: string;
   intro: string;
-  /** How many items the document itself lists; never a claim about every MLS category (AC-C3). */
+  /** How many items the document itself lists; never a claim about every MLS category. */
   count: number;
   cards: Array<{
     name: string;
@@ -125,7 +125,7 @@ export interface MarketPanelView {
   kpis: MarketKpi[];
   /** Complete months only (the partial last month and thin edge months are left out), oldest first. */
   months: MarketMonth[];
-  /** The mean of complete months, recent vs prior (AC-C8): never a change in the median. */
+  /** The mean of complete months, recent vs prior: never a change in the median. */
   meanChange?: { direction: "up" | "down" | "flat"; pct: number; recentLabel: string; priorLabel: string; recentAvg: number; priorAvg: number; recentSales: number; priorSales: number };
   /** "My read", marked as the assistant's interpretation. */
   read?: string;
@@ -136,7 +136,7 @@ export interface MarketPanelView {
   chartUnavailable?: boolean;
 }
 
-/** One home, sold or for sale (D156): the same facts as the details text, grouped as the detail prototype shows them. */
+/** One home, sold or for sale: the same facts as the details text, in groups. */
 export interface HomeDetailView {
   kind: "homeDetail";
   id: string;
@@ -154,11 +154,11 @@ export interface HomeDetailView {
   kpis: MarketKpi[];
   timeline: Array<{ label: string; value: string }>;
   groups: Array<{ title: string; rows: Array<{ label: string; value: string }> }>;
-  /** The listing and buyer agents and offices from the closed record: names only, never contact details (D56). */
+  /** The listing and buyer agents and offices from the closed record: names only, never contact details. */
   representation: Array<{ label: string; value: string }>;
-  /** Feed coordinates, for the map (D151); absent when the record has none. */
+  /** Feed coordinates, for the map; absent when the record has none. */
   location?: { lat: number; lng: number };
-  /** Issues-3 D199: address, community, ZIP, county, school district, shown when the map cannot load. */
+  /** Address, community, ZIP, county, school district, shown when the map cannot load. */
   locationFacts?: Array<{ label: string; value: string }>;
   /** A note the text gives beside the facts (a relisting). */
   note?: string;
@@ -181,7 +181,7 @@ export interface ReferencePassage {
 }
 
 /**
- * Every answer from the reference material in one frame (Issues-2 D163-D168): a primer answer as a lesson card;
+ * Every answer from the reference material in one frame: a primer answer as a lesson card;
  * Trestle fields, schema notes, this assistant's methods and saved summaries with their own header; and the
  * "not covered" notices.
  */
@@ -189,7 +189,7 @@ export interface ReferenceAnswerView {
   kind: "referenceAnswer";
   origin: "primer" | "trestle" | "schema" | "method" | "summary" | "notice";
   title: string;
-  /** Issues-3 D195: the column a field card explains, for its "Copy name" button. */
+  /** The column a field card explains, for its "Copy name" button. */
   column?: { name: string; table: string };
   header: string;
   badge: string;
@@ -203,12 +203,12 @@ export interface ReferenceAnswerView {
   visual?: LessonVisual;
   callouts: Array<{ label: string; text: string; tone: "assistant" | "note" | "document" }>;
   takeaway?: string;
-  /** Issues-3 D197: the named city's figure under the definition. */
+  /** The named city's figure under the definition. */
   figure?: ReferenceFigure;
   source: string;
 }
 
-/** Issues-3 D197: one city's figure for the metric a definition card explains (heading, KPIs, period, source). */
+/** One city's figure for the metric a definition card explains (heading, KPIs, period, source). */
 export interface ReferenceFigure {
   heading: string;
   kpis: MarketKpi[];
@@ -217,7 +217,7 @@ export interface ReferenceFigure {
   source: string;
 }
 
-/** One labelled fact of a brief: a bold label with its value indented under it, and short sub-notes (D176). */
+/** One labelled fact of a brief: a bold label with its value indented under it, and short sub-notes. */
 export interface BriefRow {
   label: string;
   /** Empty when the row is a stacked list (`items`) instead of one value. */
@@ -228,22 +228,22 @@ export interface BriefRow {
   notes?: string[];
 }
 
-/** A card of rows. `strength` and `alert` tint it (D185); its title always says what it is, so colour is never alone. */
+/** A card of rows. `strength` and `alert` tint it; its title always says what it is, so colour is never alone. */
 export interface BriefCard {
   title: string;
   tone?: "strength" | "alert";
   rows: BriefRow[];
 }
 
-/** A group of short names drawn as chips, such as a table's columns with their types (D181; explained on click with `chipTable`, D195). */
+/** A group of short names drawn as chips, such as a table's columns with their types (explained on click with `chipTable`). */
 export interface BriefChipGroup {
   title: string;
   items: Array<{ name: string; type?: string }>;
 }
 
 /**
- * The generic structured answer of the UI formatting plan (D175): a one-sentence lead, up to four KPIs, cards of
- * labelled rows, chip groups, cautions that must stay visible, and one visible source caption (D177). Agents build it
+ * The generic structured answer: a one-sentence lead, up to four KPIs, cards of
+ * labelled rows, chip groups, cautions that must stay visible, and one visible source caption. Agents build it
  * from the same values as their text; method notes stay in the reply's provenance ("Where this came from").
  */
 export interface BriefView {
@@ -255,7 +255,7 @@ export interface BriefView {
   kpis: MarketKpi[];
   cards: BriefCard[];
   chips?: BriefChipGroup[];
-  /** Issues-3 D195-D196: the chips are this table's columns: each explains its column, with a filter and a cap. */
+  /** The chips are this table's columns: each explains its column, with a filter and a cap. */
   chipTable?: string;
   /** Cautions the reader needs beside the figures (a small sample), never method or formulas. */
   notes?: string[];
@@ -264,7 +264,7 @@ export interface BriefView {
 }
 
 /**
- * UI formatting F5 (D179): Help on the web, as grouped example buttons. Each button sends its example as the next
+ * Help on the web, as grouped example buttons. Each button sends its example as the next
  * message; the note names what each home's card offers, since those asks have no example of their own on the web.
  */
 export interface ExamplesView {
@@ -277,7 +277,7 @@ export interface ExamplesView {
 
 export type ReplyView = SectionCardsView | MetricCompareView | MarketPanelView | HomeDetailView | ReferenceAnswerView | BriefView | ExamplesView;
 
-/** A button under an answer that sends `message` as the next turn (D139); on a result page, bound to one listing (D173). */
+/** A button under an answer that sends `message` as the next turn; on a result page, bound to one listing. */
 export interface ReplyAction {
   label: string;
   message: string;
@@ -289,7 +289,7 @@ export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
-  /** A user message sent from a card or a card-bound button (D173). */
+  /** A user message sent from a card or a card-bound button. */
   home?: MessageHome;
   sources?: SourceCard[];
   homes?: Home[];
@@ -309,7 +309,7 @@ export interface ChatMessage {
   actions?: ReplyAction[];
   /** Live replies: the answer as components, drawn in place of `text`; Copy copies a brief as drawn (copy-text.ts). */
   view?: ReplyView;
-  /** F7 (D182): search and sold cards the visitor hid from this list, in this browser only. */
+  /** Search and sold cards the visitor hid from this list, in this browser only. */
   hiddenHomes?: string[];
   /** F7: the visitor removed the map card from this home's details. */
   mapRemoved?: boolean;
@@ -319,7 +319,7 @@ export interface Conversation {
   title: string;
   updatedAt: number;
   messages: ChatMessage[];
-  /** "Ask the primer" is selected for this conversation until Clear (D84). */
+  /** "Ask the primer" is selected for this conversation until Clear. */
   primer?: boolean;
 }
 export interface DemoScenario {

@@ -2,9 +2,9 @@
 // Both are built by code from what the assistant already said or computed:
 // listings from the selected homes and the report from the market agent's
 // own figures (its CityFacts). No model writes
-// either (ADR-0009, D41, D45).
+// either.
 //
-// The HTML follows the Figma design "IDXExchange-email-listing-design" (frame 4:2) and Gmail's rules (D67-D73):
+// The HTML follows the email design and Gmail's rules:
 // nested tables only, every style inline, no flexbox or grid, explicit image sizes, and under Gmail's 102 KB
 // clipping limit. The <style> block only tightens padding on narrow screens; the layout works without it.
 
@@ -29,7 +29,7 @@ export function escapeHtml(text: string): string {
 }
 
 
-// --- Design tokens (Figma frame 4:2) -------------------------------------------------------------------------
+// --- Design tokens -------------------------------------------------------------------------
 
 const INK = "#212426";
 const MUTED = "#5c6166";
@@ -139,7 +139,7 @@ function reportChatNote(city: string): string {
 const REPORT_DATA_NOTE = "Every figure comes from closed residential sales (sale prices, not asking prices). It describes what sold in the period shown; it is not a forecast or advice.";
 const REPORT_REQUEST_NOTE = "This report was requested in a chat with the IDX Exchange assistant and sent to the address the person gave; if you did not expect it, you can ignore it.";
 
-// Report components (the KPI strip, table and callout) use a light slate palette on top of the Figma frame.
+// Report components (the KPI strip, table and callout) use a light slate palette on top of the listing design.
 const CARD_BG = "#f8fafc";
 const CARD_BORDER = "#e2e8f0";
 const FAINT = "#94a3b8";
@@ -222,7 +222,7 @@ function reportMonths(c: CityFacts, dataThrough: string): ReportMonth[] {
   }));
 }
 
-/** The reading (D59), with the numbers just shown; or why there is none. */
+/** The reading, with the numbers just shown; or why there is none. */
 function reportRead(c: CityFacts): string {
   if (c.n < LOW_VOLUME_SALES) return `Not enough sales in ${c.city} to call it either way (${c.n} ${plural(c.n, "sale", "sales")}).`;
   return marketRead(c, true) ?? `Not enough evidence to call ${c.city} either way: fewer than three of the four market signals are available.`;

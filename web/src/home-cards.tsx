@@ -1,5 +1,5 @@
 import type { ResultPage, ResultType } from "../../src/presentation/result-page.js";
-// Result cards (plan chat-ux-refresh, W4-W5, AC-W7, AC-W13, AC-W14): the photo, or an illustration labelled as one;
+// Result cards: the photo, or an illustration labelled as one;
 // price first with the home's own price per sq ft; Sold with its date, or Active; the address with city and ZIP; beds,
 // baths and size; chips for the HOA fee, year built and days on market when the record has them; and a save heart.
 // Four per turn, the rest shown in place. The card's main area stays one button that opens the home.
@@ -38,7 +38,7 @@ function hoaChip(h: Home): string | null {
   return null;
 }
 
-/** The listing photo, or the illustration when there is none or the link no longer loads (D150). */
+/** The listing photo, or the illustration when there is none or the link no longer loads. */
 export function HomeImage({ home, bare = false }: { home: Pick<Home, "id" | "name" | "city" | "photoUrl" | "kind">; bare?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (!home.photoUrl || failed) return <HomeArt id={home.id} kind={home.kind} bare={bare} />;
@@ -75,9 +75,9 @@ export function HomeCards({
   onNext: () => void;
   onFilter: (type: ResultType) => void;
   onSimilar: (home: Home) => void;
-  /** A recommendation card's Hide button (D173): drops that listing from the list, as "not #N" does on WhatsApp. */
+  /** A recommendation card's Hide button: drops that listing from the list, as "not #N" does on WhatsApp. */
   onHide?: (home: Home) => void;
-  /** F7 (D182): search and sold cards hidden from this list in this browser, and the controls that change it. */
+  /** Search and sold cards hidden from this list in this browser, and the controls that change it. */
   hiddenIds?: readonly string[];
   onDismiss?: (home: Home) => void;
   onRestore?: () => void;
@@ -90,7 +90,7 @@ export function HomeCards({
   const [all, setAll] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>());
-  // A recommendation list hides on the server (D173); search and sold lists hide here, for this list only (D182).
+  // A recommendation list hides on the server; search and sold lists hide here, for this list only.
   const local = resultPage?.mode !== "recommend" && onDismiss ? homes.filter((h) => !hiddenIds?.includes(h.id)) : homes;
   const dismissed = homes.length - local.length;
   const shown = resultPage || all ? local : local.slice(0, CARDS_PER_TURN);
@@ -165,7 +165,7 @@ export function HomeCards({
                     </span>
                   ) : null}
                   {h.note ? <small className="home-note">{h.note}</small> : null}
-                  {/* D173: no "#N" on the web; a card is named by its address and every button carries its listing. */}
+                  {/* No "#N" on the web; a card is named by its address and every button carries its listing. */}
                   <small className="price-kind">{status === "Sold" ? "Sale price · not for sale" : h.priceLabel ?? "sample asking price"}</small>
                   <span className="home-open">{status === "Sold" ? "View sale details" : "View details"}</span>
                 </button>

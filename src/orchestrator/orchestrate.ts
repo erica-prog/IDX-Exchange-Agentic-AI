@@ -80,19 +80,19 @@ export interface OrchestratorDeps {
   byMls?: (mlsNumber: string) => Promise<ActiveListing | null>;
   knownCities?: () => Promise<string[]>;
   asOf?: () => Promise<string | null>;
-  /** Active listings statewide and in a city: a city with none pivots to its sales (ADR-0007). */
+  /** Active listings statewide and in a city: a city with none pivots to its sales. */
   coverage?: (city: string | null) => Promise<ListingCoverage>;
-  /** Closed sales as homes: search, "#2" details, and ids (ADR-0007). */
+  /** Closed sales as homes: search, "#2" details, and ids. */
   sold?: SoldDeps;
   /** The latest earlier sale of active listings, for "Last sold ..." notes. */
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
-  /** The listing agent's business contact for an active listing (D55). */
+  /** The listing agent's business contact for an active listing. */
   agentContact?: (listingId: string) => Promise<ListingAgentContact | null>;
-  /** Retrieval over the knowledge index for definitional questions (ADR-0008). */
+  /** Retrieval over the knowledge index for definitional questions. */
   knowledge?: KnowledgeFn;
   /** The inbound message was a voice note: answer aloud too unless the user turned audio off. */
   voiceInput?: boolean;
-  /** D84: the web's "Ask the primer" is selected for this message: answer from the primer only. */
+  /** The web's "Ask the primer" is selected for this message: answer from the primer only. */
   primerOnly?: boolean;
   webGrid?: boolean;
   resultAction?: ResultAction;
@@ -114,10 +114,10 @@ export interface TurnResult {
   /** Ordered photo URLs of the home opened in this reply; never diagnostic text. */
   listingPhotos?: { title: string; urls: string[] };
   listingDescription?: { preview: string; full: string };
-  /** The closing invitation (D139). `reply` already ends with its text for WhatsApp; the web chat drops that
+  /** The closing invitation. `reply` already ends with its text for WhatsApp; the web chat drops that
    * paragraph and shows the actions as buttons. */
   followUp?: FollowUp;
-  /** The same answer as components for the web chat (D138); WhatsApp sends `reply`. */
+  /** The same answer as components for the web chat; WhatsApp sends `reply`. */
   view?: ReplyView;
   /** What `reply` says after the answer itself (a set-aside email step, a pointer to an earlier conversation), so a
    * surface that draws `view` in place of the text still shows it. */
@@ -160,7 +160,7 @@ function tracedDeps(deps: OrchestratorDeps, calls: ToolCall[]): OrchestratorDeps
     agentContact: traced("listing_agent", deps.agentContact ?? getListingAgentContact, (listingId) => ({ listingId }), calls, (c) => ({ found: c != null })),
     byIds: traced("listings_by_id", deps.byIds ?? getActiveListingsByIds, (ids) => ({ ids: [...ids] }), calls),
     byMls: traced("listing_by_mls", deps.byMls ?? getActiveListingByMls, (mlsNumber) => ({ mlsNumber }), calls, (l) => ({ found: l != null })),
-    // The question text never lands in the trace; the chunk ids and scores do (AC-K12).
+    // The question text never lands in the trace; the chunk ids and scores do.
     knowledge: traced(
       "knowledge_search",
       deps.knowledge ?? runKnowledgeSearch,
@@ -209,11 +209,11 @@ type Outcome = { reply: AgentReply; agent: string };
 interface TurnIdentity {
   owner: string;
   now: number;
-  /** WhatsApp or web chat, from the raw ID; never logged (D69). */
+  /** WhatsApp or web chat, from the raw ID; never logged. */
   channel: Channel;
 }
 
-/** D140 (answer first, ADR-0005): a first message that asks something gets the answer without the introduction. */
+/** A first message that asks something gets the answer without the introduction. */
 const ANSWERS_DIRECTLY = new Set<Intent>(["search", "sold_search", "describe", "hybrid", "market", "comps", "price_check", "knowledge", "negotiate", "recommend", "mixed"]);
 
 const WELCOME_HELP = "Type help anytime for examples.";
@@ -231,7 +231,7 @@ function plain(reply: string, summary: string, extra: Partial<AgentReply> = {}):
 }
 
 /**
- * UI formatting F5 (D179): a typed hint inside a reply. WhatsApp keeps the sentence; the web replaces it with `web`
+ * A typed hint inside a reply. WhatsApp keeps the sentence; the web replaces it with `web`
  * (or nothing) and offers the actions as buttons.
  */
 function hinted(text: string, actions: ReplyAction[], web?: string, base?: FollowUp): { followUp: FollowUp } {
@@ -377,7 +377,7 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
     const reply = await marketAgent(session, comps, deps.market);
     return { reply: { ...reply, reply: `Here are the recent sales behind those numbers.\n\n${reply.reply}` }, agent: "market-analytics" };
   }
-  // A matched list ("sales most like ...") is complete: paging on would mix in sales that don't match (D63).
+  // A matched list ("sales most like ...") is complete: paging on would mix in sales that don't match.
   if (focus.market?.subject) {
     return {
       reply: plain(`Those are all the sales that match ${focus.market.subject.label} by the rules shown.`, "no more matching comps", {
@@ -390,10 +390,10 @@ async function handleContinue(session: UserSession, interp: Interpretation, deps
 }
 
 /**
- * The sold homes behind a recent-sales list, for the web's cards (Issues-2 D172): the "#N" lines of the reply name
+ * The sold homes behind a recent-sales list, for the web's cards: the "#N" lines of the reply name
  * positions in the focus, and those sales are read by their IDs (parameterized, at most 50). Only when every line
- * found its sale do the cards replace the lines. A matched list ("sales most like ...") is drawn as cards too
- * (D173), each with its difference from the home as a note. Returns how many cards were set.
+ * found its sale do the cards replace the lines. A matched list ("sales most like ...") is drawn as cards too,
+ * each with its difference from the home as a note. Returns how many cards were set.
  */
 async function recentSalesCards(reply: AgentReply, deps: OrchestratorDeps): Promise<number> {
   const focus = reply.focus;
@@ -412,7 +412,7 @@ const COMPS_PAGE = 5;
 
 /**
  * The next five older sales after a recent-sales list: typed "more" on WhatsApp, "Show more homes" on the web
- * (Issues-2 D172). The same type or bedroom filter as the list; the window and the data's end are named.
+ *. The same type or bedroom filter as the list; the window and the data's end are named.
  */
 async function olderComps(focus: Focus, deps: OrchestratorDeps): Promise<AgentReply> {
   const shown = focus.itemIds.length;
@@ -444,7 +444,7 @@ async function resolveTarget(session: UserSession, interp: Interpretation, deps:
     const resolution = resolveReference(interp.reference, listingsFocus(session), shown);
     if (resolution.kind === "one") return { listing: resolution.listing, position: resolution.position };
     if (resolution.kind === "ambiguous") {
-      // F5 review: the numbered candidates are WhatsApp's; the web offers each as a card button instead.
+      // The numbered candidates are WhatsApp's; the web offers each as a card button instead.
       const list = describeCandidates(resolution.candidates);
       return { ambiguous: { ask: `Which one did you mean?\n${list}`, hint: list, web: "Choose one below.", homes: resolution.candidates.map((c) => c.listing) } };
     }
@@ -515,7 +515,7 @@ async function homesForListingEmail(session: UserSession, interp: Interpretation
   return { listings: out, unmatched };
 }
 
-/** D56's next steps as typed asks; on the web they are buttons (F5). */
+/** The next steps after a home's details, as typed asks; on the web they are buttons. */
 const BUYING_HINT = 'Here you can ask "can I offer less?" for the negotiating picture, "similar sales" for what homes like it sold for, "who is the listing agent?" for the agent\'s business contact, or "email me this listing" to keep the details.';
 const BUYING_ACTIONS: ReplyAction[] = [
   { label: "Can I offer less?", message: "can I offer less?" },
@@ -524,7 +524,7 @@ const BUYING_ACTIONS: ReplyAction[] = [
   { label: "Email me this listing", message: "email me this listing" },
 ];
 
-/** D56: what to do next when someone says they want to buy this home. Nothing here acts on their behalf. */
+/** What to do next when someone says they want to buy this home. Nothing here acts on their behalf. */
 function buyingSteps(home: ActiveListing, asOf: string | null): string {
   return [
     `*Buying ${home.address || `MLS# ${home.displayId}`}, ${home.city}*`,
@@ -532,7 +532,7 @@ function buyingSteps(home: ActiveListing, asOf: string | null): string {
   ].join("\n");
 }
 
-/** What a sold home invites (D139): homes for sale like it, or what homes like it sold for. */
+/** What a sold home invites: homes for sale like it, or what homes like it sold for. */
 const SOLD_HOME_FOLLOW_UP = followUp('Say "more like this" for homes like it that are for sale, or "similar sales" for what homes like it sold for.', [
   { label: "Homes for sale like it", message: "more like this" },
   { label: "Similar sales", message: "similar sales" },
@@ -595,13 +595,13 @@ async function soldDetails(listing: ActiveListing, position: number | undefined,
     reply: {
       reply: `${formatSoldHomeDetails(details, position, relisted)}\n\nSource: MLS closed sale (sale price); data through ${formatDateLabel(dataThrough)}.`,
       followUp: soldDetailFollowUp({ listingId: listing.listingId, address: details.address, displayId: details.displayId, city: details.city }),
-      // D156: the same sale as the detail view for the web.
-      // Clash review F1: the web draws the view in place of the text, so the view carries the text's source line.
+      // The same sale as the detail view for the web.
+      // The web draws the view in place of the text, so the view carries the text's source line.
       view: { ...soldDetailView(details, relisted), source: `MLS closed sale (sale price); data through ${formatDateLabel(dataThrough)}.` },
       summary: `details for ${position ? `#${position} ` : ""}(${homeLabel(details)})`,
       provenance: [
         "The latest recorded sale of this home: sale and list prices, dates, home facts, location, and the listing and buyer offices as reported to the MLS.",
-        // AC-W17: the two figures the web tiles derive, stated with how they are computed.
+        // The two figures the web tiles derive, stated with how they are computed.
         ...(details.listPrice ? [`Sale price minus final list price: ${details.closePrice >= details.listPrice ? "+" : "−"}${money(Math.abs(details.closePrice - details.listPrice))}.`] : []),
         ...(details.sqft ? [`Price per square foot: ${money(Math.round(details.closePrice / details.sqft))} (sale price ÷ living area).`] : []),
       ],
@@ -672,7 +672,7 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
   }
   const dataThrough = await (deps.market?.dataThrough ?? getSoldDataThrough)();
   const window = windowEndingAt(dataThrough, 12);
-  // D63: the nearest qualified sales (1 mile, then 2, then the city), each with how it differs from this home.
+  // The nearest qualified sales (1 mile, then 2, then the city), each with how it differs from this home.
   const subject: CompSubject = {
     city: details.city,
     type: details.type,
@@ -726,7 +726,7 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
       impliedText = { value, ppsf, sqft: subject.sqft! };
     }
     if (!set.enough) compFacts.push(`That is too few to judge the asking price.`);
-    // D64: sales after the asking price was set show later prices, not what the seller priced against.
+    // Sales after the asking price was set show later prices, not what the seller priced against.
     const laterCount = priceDate ? comps.filter((c) => c.closeDate > priceDate).length : 0;
     const since = formatDateLabel(priceDate) ?? "";
     if (allAfter(comps, priceDate)) {
@@ -745,7 +745,7 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
     compFacts.push(`Across ${details.city}, sellers got ${cityRatio}% of the final list price on average (${stats.soldCount.toLocaleString("en-US")} sales${span}).`);
   }
 
-  // No lean either way without enough close comparables (D63); with them, the comparables decide the direction
+  // No lean either way without enough close comparables; with them, the comparables decide the direction
   // and the other facts only strengthen or soften it.
   const aboveComps = set.enough && high != null && details.price > high;
   const belowRange = set.enough && low != null && details.price < low;
@@ -824,7 +824,7 @@ async function handleNegotiate(session: UserSession, interp: Interpretation, dep
     sourceLine,
   ].join("\n\n");
   // The web draws the brief and offers the closing question as buttons; the text above, closing question included,
-  // is what WhatsApp sends (D178). The follow-up names that line so the web's text (kept for Copy) drops it.
+  // is what WhatsApp sends. The follow-up names that line so the web's text (kept for Copy) drops it.
   const actions = comps.length
     ? [
         { label: `See the ${comps.length} comparable ${comps.length === 1 ? "sale" : "sales"}`, message: "yes", once: true as const },
@@ -921,7 +921,7 @@ async function handleUndo(session: UserSession, interp: Interpretation, deps: Or
     const similarFocus = session.discourse.focus?.kind === "listings" && session.discourse.focus.mode === "sold" ? session.discourse.focus.similar : undefined;
     const inComparison = similarFocus != null && session.discourse.focus?.filters?.[field] != null;
     if (session[field] == null && !inComparison) return { reply: plain(`There was no ${field === "maxPrice" ? "budget cap" : field} to drop.`, "nothing to drop"), agent: "orchestrator" };
-    // After a stated price the band's two sides came from it together, so dropping the budget drops both (review F8).
+    // After a stated price the band's two sides came from it together, so dropping the budget drops both.
     const band = (field === "maxPrice" || field === "minPrice") && session.priceTarget != null ? { minPrice: null, maxPrice: null, priceTarget: null } : {};
     const cleared = { [field]: null, ...band, ...(field === "maxPrice" ? { noMaxPrice: true } : {}) };
     const restored: UserSession = { ...session, ...cleared };
@@ -971,7 +971,7 @@ function describePrior(p: PriorConversation): string {
 const RESUME_HINT = 'Say "pick up where we left off" to resume the most recent one.';
 const AUDIO_ON: ReplyAction = { label: "Audio on", message: "audio on" };
 const AUDIO_OFF: ReplyAction = { label: "Audio off", message: "audio off" };
-/** The fallback's examples: buttons on the web (F5). */
+/** The fallback's examples: buttons on the web. */
 const UNKNOWN_HINT = 'I can find homes ("condos in Irvine under $1M"), describe a market ("how\'s the market in Pasadena?"), or show recent sales. Say "help" for more.';
 const UNKNOWN_ACTIONS: ReplyAction[] = [
   { label: "Condos in Irvine under $1M", message: "condos in Irvine under $1M" },
@@ -979,7 +979,7 @@ const UNKNOWN_ACTIONS: ReplyAction[] = [
   { label: "What sold recently in Pasadena?", message: "what sold recently in Pasadena?" },
   { label: "Help", message: "help" },
 ];
-/** The returning visitor's line: its typed asks are buttons on the web (F5). */
+/** The returning visitor's line: its typed asks are buttons on the web. */
 export const PRIOR_HINT_ASK = 'Say "pick up where we left off" to continue, or "what did we talk about" for a recap.';
 const PRIOR_HINT_ACTIONS: ReplyAction[] = [{ label: "Pick up where we left off", message: "pick up where we left off" }, { label: "Recap", message: "what did we talk about" }];
 
@@ -1042,11 +1042,11 @@ async function handleResume(session: UserSession, interp: Interpretation, deps: 
 // Dispatch
 // ---------------------------------------------------------------------------
 
-/** The questions whose "Did you mean …?" for a place I don't know can be answered with yes or a button (Issues-3 D201). */
+/** The questions whose "Did you mean …?" for a place I don't know can be answered with yes or a button. */
 const SPELLING_INTENTS: ReadonlySet<Intent> = new Set<Intent>(["search", "sold_search", "market", "comps", "price_check"]);
 
 /**
- * Issues-3 D201: a reply that asked "Did you mean Hemet?" stores the request with the suggested city in place (its other
+ * A reply that asked "Did you mean Hemet?" stores the request with the suggested city in place (its other
  * filters kept), so "yes" or the web's "Yes, search Hemet" button runs it. With several suggestions the request is stored
  * as asked, a plain yes asks which, and the web shows one button per city (the message with that city in place of the
  * misspelling). The reply's text is unchanged on every channel: the buttons carry no closing line.
@@ -1090,7 +1090,7 @@ function withSpellingConfirmation(interp: Interpretation, outcome: Outcome): Out
 
 async function dispatch(session: UserSession, interp: Interpretation, deps: OrchestratorDeps, who: TurnIdentity): Promise<Outcome> {
   if (interp.needsConfirmation && "price" in interp.needsConfirmation) {
-    // D100: "a million door home". Yes searches around that price; no searches without it (the budget question follows).
+    // "a million door home". Yes searches around that price; no searches without it (the budget question follows).
     const price = interp.needsConfirmation.price;
     const band = priceBand(price);
     const stored: Interpretation = {
@@ -1143,11 +1143,11 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
   if (interp.confirmation === "no" && (interp.intent === "market" || interp.intent === "comps" || interp.intent === "price_check") && !interp.market?.scope.cities.length) {
     return { reply: plain('Which California city should I look at? For example "Glendale".', "asked which city after a declined suggestion", { pendingQuestion: "city" }), agent: "market-analytics" };
   }
-  // Issues-3 D201: "no" to a suggested spelling of a search's city asks for the city, as the market questions above do.
+  // "no" to a suggested spelling of a search's city asks for the city, as the market questions above do.
   if (interp.confirmation === "no" && (interp.intent === "search" || interp.intent === "sold_search") && !interp.filters.city) {
     return { reply: plain('Which California city should I look at? For example "Glendale".', "asked which city after a declined spelling", { pendingQuestion: interp.intent === "sold_search" ? "sold_city" : "city" }), agent: "orchestrator" };
   }
-  // D201: a plain "yes" to several suggested spellings cannot pick one, so it asks which (each city is a button on the web).
+  // A plain "yes" to several suggested spellings cannot pick one, so it asks which (each city is a button on the web).
   const unresolved = interp.unknownCity;
   if (interp.confirmation === "yes" && unresolved && unresolved.suggestions.length > 1 && !interp.filters.city && !interp.market?.scope.cities.length) {
     const names = unresolved.suggestions;
@@ -1215,7 +1215,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
       return { reply: await agentFor("email")!.run(session, interp, { ...deps, email: { ...who, shown, ...(picked ? { listings: picked.listings, unmatched: picked.unmatched } : {}) } }), agent: "emailDraftAgent" };
     }
     case "close":
-      // "Bye" ends the conversation; "thanks" only gets the closing message (D44).
+      // "Bye" ends the conversation; "thanks" only gets the closing message.
       return { reply: plain(CLOSING_THANKS, "said goodbye", interp.close === "hard" ? { endsConversation: true } : {}), agent: "orchestrator" };
     case "primer":
       return primerReply(session, interp.primer ?? "about");
@@ -1260,7 +1260,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
         const through = (market.facts as MarketFacts | undefined)?.window?.dataThrough;
         const heading = city ? `In ${city}${through ? `, sales through ${formatDateLabel(through) ?? through}` : ", from closed sales"}` : "";
         const header = heading ? `*${heading}*\n` : "";
-        // Issues-3 D197: the web keeps the definition card and draws the figure under it, from the market's own brief
+        // The web keeps the definition card and draws the figure under it, from the market's own brief
         // (its KPIs, period and source line). Review M1: the heading is the city alone, since the data date is not the
         // last sale's; the period and source give the dates. Without a one-city brief the web shows the text, as before.
         const brief = market.view?.kind === "brief" ? market.view : undefined;
@@ -1280,7 +1280,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
             provenance: [...definition.provenance, ...market.provenance],
             pendingQuestion: market.pendingQuestion ?? null,
             facts: market.facts,
-            // One closing line (AC-C7): the figure's, since "tell me more" does not follow a mixed answer.
+            // One closing line: the figure's, since "tell me more" does not follow a mixed answer.
             ...(market.followUp ? { followUp: market.followUp } : {}),
           },
           agent: "mixed",
@@ -1353,7 +1353,7 @@ async function dispatch(session: UserSession, interp: Interpretation, deps: Orch
   }
 }
 
-/** D55: the listing agent's business contact for the home in question, from the listing feed. Never spoken or emailed. */
+/** The listing agent's business contact for the home in question, from the listing feed. Never spoken or emailed. */
 async function handleAgentContact(session: UserSession, interp: Interpretation, deps: OrchestratorDeps): Promise<Outcome> {
   const named = await shownHomeByAddress(session, interp.resolvedText, deps).catch(() => null);
   const target = named ? { listing: named.listing } : await resolveTarget(session, interp, deps);
@@ -1422,7 +1422,7 @@ async function outOfScopeReply(session: UserSession, kind: NonNullable<Interpret
   }
 }
 
-/** D85: what the primer is, shown before anyone turns it on. */
+/** What the primer is, shown before anyone turns it on. */
 export const PRIMER_DESCRIPTION = [
   "*The Real Estate Data Analyst Primer*",
   "A reference guide to real-estate data, written for analysts. Its 11 sections cover where MLS data comes from, the transaction lifecycle, list price vs. close price, commissions and agent fields, home financing basics, listings vs. sold data, MLS status codes, days on market, property types, the analytics workflow, and the analyst mindset. It explains terms and methods; it holds no data about any home or market.",
@@ -1457,8 +1457,8 @@ function primerReply(session: UserSession, action: NonNullable<Interpretation["p
 const PRIMER_KEEPS = new Set(["explain", "reset", "help", "close", "email", "audio", "primer"]);
 
 /**
- * D84: with "Ask the primer" selected, every question is a primer question, and the reply says when the primer does
- * not cover it. D85: with the primer turned on, a definition question searches the primer first.
+ * With "Ask the primer" selected, every question is a primer question, and the reply says when the primer does
+ * not cover it. With the primer turned on, a definition question searches the primer first.
  */
 export function withPrimer(interp: Interpretation, message: string, only: boolean, preferred: boolean): Interpretation {
   if (only) {
@@ -1484,10 +1484,10 @@ function resultContext(session: UserSession, action: PageAction, message: string
     else delete filters.type;
   }
   const card = "home" in action;
-  // Issues-2 D172: a page of recent sales is a market answer, not a search. Its controls page or filter the sales
+  // A page of recent sales is a market answer, not a search. Its controls page or filter the sales
   // themselves and never touch the search filters; its cards open a sale like a sold search's cards.
   const sales = original.kind === "comps";
-  // D173: recommendations are not a search either: paging them never rewrites the search filters, and a matched or
+  // Recommendations are not a search either: paging them never rewrites the search filters, and a matched or
   // recommended list has no type filter to apply.
   const recommend = original.kind === "listings" && original.mode === "recommend";
   if (action.kind === "filter" && (recommend || (sales && original.market?.subject))) throw new ResultPageExpired();
@@ -1510,7 +1510,7 @@ function resultContext(session: UserSession, action: PageAction, message: string
       pendingConfirmation: undefined,
     },
   };
-  // D173: a card's Hide, Why and Can-I-offer-less are the typed asks for that home's place on the page it was shown
+  // A card's Hide, Why and Can-I-offer-less are the typed asks for that home's place on the page it was shown
   // on ("not #3"), read against that page, so they reach the right listing after paging or another search.
   const position = "home" in action ? original.itemIds.indexOf(action.home) + 1 : 0;
   const ask = action.kind === "hide" ? `not #${position}` : action.kind === "why" ? `why #${position}?` : action.kind === "negotiate" ? `can I offer less on #${position}?` : action.kind === "sales" ? `similar sales to #${position}` : undefined;
@@ -1541,7 +1541,7 @@ function resultContext(session: UserSession, action: PageAction, message: string
   };
 }
 
-/** Issues-3 D198: the typed ask each details button stands for. The market summary names the home's own city. */
+/** The typed ask each details button stands for. The market summary names the home's own city. */
 const HOME_ASKS_TYPED: Record<DetailAsk, (home: ActiveListing) => string> = {
   similar: () => "more like this",
   negotiate: () => "can I offer less?",
@@ -1555,7 +1555,7 @@ async function boundHome(id: string, deps: OrchestratorDeps): Promise<ActiveList
   return found ?? null;
 }
 
-/** D170: a Saved Homes button names its home by ID. "Email me listing" is the listing-email request for it. */
+/** A Saved Homes button names its home by ID. "Email me listing" is the listing-email request for it. */
 function savedHomeInterpretation(action: SavedHomeAction, message: string): Interpretation {
   const base = { ...emptyInterpretation(message), confidence: 1, resolvedText: action.email ? "email me this listing" : message };
   return action.email
@@ -1599,10 +1599,10 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const homeAsk = deps.resultAction?.kind === "homeAsk" ? deps.resultAction : undefined;
   const control = deps.resultAction && deps.resultAction.kind !== "openHome" && deps.resultAction.kind !== "homeAsk" ? resultContext(session, deps.resultAction, message) : undefined;
   if (control) session = control.context;
-  // A Saved Homes button (D170): that home is the subject of this turn, by its ID; the visible message is not parsed.
+  // A Saved Homes button: that home is the subject of this turn, by its ID; the visible message is not parsed.
   if (saved) session = { ...session, discourse: { ...session.discourse, lastReferencedId: saved.home, pendingQuestion: undefined, pendingConfirmation: undefined } };
-  // Issues-3 D198: a button on a home's details. The home is read again by its ID and becomes the subject of this turn;
-  // the typed ask the button stands for is classified in place of its label, as a card's Hide or Why is (D173).
+  // A button on a home's details. The home is read again by its ID and becomes the subject of this turn;
+  // the typed ask the button stands for is classified in place of its label, as a card's Hide or Why is.
   const bound = homeAsk ? await boundHome(homeAsk.home, deps) : undefined;
   if (bound) session = { ...session, discourse: { ...session.discourse, lastReferencedId: bound.listingId, pendingQuestion: undefined, pendingConfirmation: undefined } };
   const typed = control?.ask ?? (homeAsk && bound ? HOME_ASKS_TYPED[homeAsk.ask](bound) : undefined);
@@ -1617,7 +1617,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const step = session.conversationStep + 1;
   const owner = hashUser(userId);
 
-  // An address read-back or an email preview is good for the next message only (ADR-0009). This message is about
+  // An address read-back or an email preview is good for the next message only. This message is about
   // something else, so the draft is cancelled before anything runs: a later "yes" or "send" finds nothing waiting.
   let aside: string | null = null;
   let asideHint: (InlineHint & { actions: ReplyAction[] }) | undefined;
@@ -1650,7 +1650,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
     return { reply, ...(speakReset ? { spoken: toSpoken(reply) } : {}), provenance: [], interpretation: interp, session, agent: "orchestrator", trace };
   }
 
-  // D84-D85: the primer as the source. The web's "Ask the primer" answers from it only; the saved setting prefers it.
+  // The primer as the source. The web's "Ask the primer" answers from it only; the saved setting prefers it.
   interp = withPrimer(interp, message, deps.primerOnly === true, session.prefs?.primer === "on");
 
   let outcome: Outcome;
@@ -1658,11 +1658,11 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   let newOnPage: number | undefined;
   try {
     if (control?.browse && control.recommend) {
-      // D173: "Show more homes" on recommendations is "more": the next page of the same ranking.
+      // "Show more homes" on recommendations is "more": the next page of the same ranking.
       const shown = await shownListings(session, deps);
       outcome = { reply: await recommendationAgent(session, blank(interp), { ...deps.recommendation, byIds: deps.byIds, asOf: deps.asOf, lastSales: deps.lastSales, dataThrough: deps.sold?.dataThrough, shown, page: control.page }), agent: "recommendation" };
     } else if (control?.browse && control.sales) {
-      // D172: "Show more homes" on recent sales is "more" (older sales); a type pill re-asks for that type's sales.
+      // "Show more homes" on recent sales is "more" (older sales); a type pill re-asks for that type's sales.
       if (control.kind === "next") {
         outcome = { reply: await olderComps(control.focus, deps), agent: "market-analytics" };
       } else {
@@ -1709,7 +1709,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   const { reply, agent } = outcome;
   const hint = ["smalltalk", "help", "unknown", "continue"].includes(interp.intent) && !interp.confirmation ? priorHint(session) : null;
   // A new conversation gets one short introduction, on its first reply only.
-  // Help and smalltalk include it already; a direct question is answered without it (D140).
+  // Help and smalltalk include it already; a direct question is answered without it.
   // A Saved Homes button is not a greeting: it answers straight away, even as a chat's first turn.
   const welcome = !saved && !homeAsk && session.conversationStep === 0 && !session.discourse.prior.length && !["help", "smalltalk"].includes(interp.intent) && !ANSWERS_DIRECTLY.has(interp.intent) ? WELCOME : null;
   const previousFocus = session.discourse.focus;
@@ -1728,7 +1728,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
           ? { slot: reply.pendingQuestion, askedTurn: step }
           : undefined,
     pendingConfirmation: keepsConfirmation ? reply.confirm : undefined,
-    // The primer offer is answered by the next message only (D85).
+    // The primer offer is answered by the next message only.
     primerOffered: interp.intent === "primer" && interp.primer === "offer" && session.prefs?.primer !== "on" ? true : undefined,
     // An opened listing stops being "the subject" as soon as a new list or snapshot takes the focus.
     lastReferencedId: reply.referencedId ?? (reply.focus ? undefined : discourseFromReply.lastReferencedId),
@@ -1742,9 +1742,9 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   if (reply.confirm) discourse.lastIntent = reply.confirm.interpretation.intent;
   const { discourse: _ignored, ...otherChanges } = reply.sessionChanges ?? {};
   void _ignored;
-  // Issues-2 D172: on the web a list of recent sales is drawn as sold cards on a result page, like a sold search.
+  // On the web a list of recent sales is drawn as sold cards on a result page, like a sold search.
   const salesCards = deps.webGrid && ok ? await recentSalesCards(reply, deps) : 0;
-  // D173: a recommendation list is a result page too, so its cards carry the listing's ID, never a number.
+  // A recommendation list is a result page too, so its cards carry the listing's ID, never a number.
   const recommended = deps.webGrid && ok && agent === "recommendation" && reply.focus?.kind === "listings" && reply.focus.mode === "recommend" && (reply.results?.length ?? 0) > 0;
   const gridFocus = deps.webGrid && ok && (((agent === "property-search" || agent === "propertySearchAgent") && reply.focus?.kind === "listings"
     && (reply.focus.mode === "sold" || reply.focus.mode === "search")) || salesCards > 0 || recommended) ? reply.focus : undefined;
@@ -1764,7 +1764,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
 
   const narrated = await narrateIfEnabled(reply.reply, { agent, interpretation: interp, session: final, llm: deps.llm, facts: reply.facts });
 
-  // Voice notes (plan D31-A, D33): the script is built from the reply that is actually sent, so every spoken
+  // Voice notes: the script is built from the reply that is actually sent, so every spoken
   // figure is a written one. Spoken when the user chose audio, or sent a voice note and has not turned audio off.
   const emailAfter = final.discourse.email;
   const voice = voiceEnabled() && ok;
@@ -1823,7 +1823,7 @@ export async function orchestrate(userId: string, message: string, rawDeps: Orch
   // The follow-up closes the answer itself, after any narration, so a rewrite can never drop or reword it.
   // F5: the returning visitor's line asks by typed words; on the web its asks are buttons.
   const withPrior = ok && hint ? withInlineHint(reply.followUp, { text: PRIOR_HINT_ASK }, PRIOR_HINT_ACTIONS, { reserve: true }) : reply.followUp;
-  // F5 review: the welcome's "Type help anytime" is a Help button on the web.
+  // The welcome's "Type help anytime" is a Help button on the web.
   const withHelp = ok && (welcome || narrated.text.includes(WELCOME_HELP)) ? withInlineHint(withPrior, { text: WELCOME_HELP }, withPrior?.actions.some((a) => a.message === "help") ? [] : [{ label: "Help", message: "help" }], { aside: true }) : withPrior;
   // F5: typed asks inside the answer's notes (how a price was read, a sales-only flag) become buttons on the web.
   const notes = ok ? noteHints(interp, narrated.text) : [];

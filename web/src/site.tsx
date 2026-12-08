@@ -1,4 +1,4 @@
-// The website's shared header and footer (D92): the landing page, the primer, and the prompt guide use the same
+// The website's shared header and footer: the landing page, the primer, and the prompt guide use the same
 // navigation, with a Guides menu that opens the two guides. The chat has its own sidebar instead.
 
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -112,7 +112,7 @@ export function SiteHeader({ current, onLanding = false }: { current?: "guides";
     { href: `${base}#how-it-works`, label: "How it works" },
   ];
   return (
-    // "Back to top" in the footer leads here, on every page that has this header (D108).
+    // "Back to top" in the footer leads here, on every page that has this header.
     <header className="landing-header" id="top">
       <div className="landing-nav-shell">
         <Brand />
@@ -168,7 +168,7 @@ export function SiteHeader({ current, onLanding = false }: { current?: "guides";
   );
 }
 
-/** The website footer, the same on the landing page and every guide page (D105-D107). */
+/** The website footer, the same on the landing page and every guide page. */
 export function SiteFooter() {
   return (
     <footer className="site-footer">

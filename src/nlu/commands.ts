@@ -23,11 +23,11 @@ export function findEmailAddress(text: string): string | null {
   return match ? match[0].replace(/[.,;:]+$/, "") : null;
 }
 
-// Email requests in two parts (D74): does the message ask for something to be delivered by email, and what?
-// Delivery always needs an email word or an address (D77): "sent over" or "share" alone is not email.
+// Email requests in two parts: does the message ask for something to be delivered by email, and what?
+// Delivery always needs an email word or an address: "sent over" or "share" alone is not email.
 const MAIL_ADDRESS = String.raw`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`;
 const SEND_VERB = String.raw`(?:send|forward|share|deliver|shoot)`;
-/** The things a market report is called (D75). "Market" alone counts: "email me how the market is doing". */
+/** The things a market report is called. "Market" alone counts: "email me how the market is doing". */
 const REPORT_WORD = String.raw`(?:report|analysis|breakdown|snapshot|overview|stats|statistics|numbers|figures|data|insights?|market)`;
 export const EMAIL_REQUEST = new RegExp(
   [
@@ -56,11 +56,11 @@ export const EMAIL_ALERT =
   /\b(?:e-?mail|notify|alert|text|ping|tell|let)\s+(?:me|us)\s+(?:know\s+)?(?:when(?:ever)?|if|once|as\s+soon\s+as)\b|\b(?:set\s+up|create|turn\s+on|sign\s+(?:me\s+)?up\s+for)\s+(?:an?\s+)?(?:e-?mail\s+)?alerts?\b|\be-?mail\s+alerts?\b/i;
 /** The report words that outweigh a listing word ("email me the home price analysis" is a report). */
 export const STRONG_REPORT = /\b(?:report|analysis|breakdown|snapshot|overview|stats|statistics|insights?)\b/i;
-/** What to send: a market report (D75). Checked only on a message that asks for email. */
+/** What to send: a market report. Checked only on a message that asks for email. */
 export const EMAIL_REPORT = new RegExp(String.raw`\b${REPORT_WORD}\b`, "i");
-/** The removed conversation summary (D75): a summary or recap that is not of a market. */
+/** The removed conversation summary: a summary or recap that is not of a market. */
 export const EMAIL_SUMMARY = /\b(?:summary|recap|conversation|chat|transcript|notes)\b/i;
-/** The approval. It always contains the word "send": a bare "yes" approves nothing (ADR-0009). */
+/** The approval. It always contains the word "send": a bare "yes" approves nothing. */
 export const EMAIL_SEND = /^\s*(?:(?:yes|yeah|yep|ok(?:ay)?|sure|please|looks\s+good)[,.!]?\s+)?(?:please\s+)?send(?:\s+(?:it|that|the\s+(?:e-?mail|summary|report)))?(?:\s+(?:now|please))?\s*[.!]*$/i;
 export const EMAIL_CANCEL = /^\s*(?:cancel(?:\s+(?:it|that|the\s+e-?mail))?|(?:do\s+not|don'?t)\s+send(?:\s+(?:it|that|anything))?|never\s*mind|stop|discard(?:\s+it)?)\s*(?:please)?\s*[.!]*$/i;
 /** A whole message that cancels the email by name ("cancel the email", "don't email me a summary"): understood at any point, and never part of a longer question. */
@@ -180,7 +180,7 @@ export function parseFeedback(message: string): { like: Reference[]; dislike: Re
 }
 
 /**
- * Issues-3 U3: "is it a good price?", "is this a fair price?", "is the price reasonable?" with no price named. About the
+ * "is it a good price?", "is this a fair price?", "is the price reasonable?" with no price named. About the
  * home in view this is its negotiating picture (asking price against comparable sales); the router checks the focus.
  */
 export const HOME_PRICE_QUESTION =

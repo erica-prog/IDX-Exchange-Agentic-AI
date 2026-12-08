@@ -1,4 +1,4 @@
-"""Offline evaluation of knowledge retrieval against the golden set (D20).
+"""Offline evaluation of knowledge retrieval against the golden set.
 
   npm run eval:knowledge            # hit@3, MRR, abstention for the production retriever and the prescribed pipeline
   ... -- --no-mmr                   # production without diversification
@@ -8,7 +8,7 @@ Golden file: eval/knowledge/golden.jsonl (see its header). Query embeddings
 come from the on-disk query cache after the first run. The reference pipeline
 is scored over data/embeddings/knowledge-reference.json (`npm run
 index:knowledge -- --reference`): a hit when a top-k window contains the
-case's needle. Exit 1 when the production retriever misses AC-K11.
+case's needle. Exit 1 when the production retriever misses.
 """
 
 from __future__ import annotations

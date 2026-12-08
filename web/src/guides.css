@@ -1,5 +1,5 @@
 /* The guide pages: Primer overview, lessons, User prompt guide, the Guides menu, and the shared footer
- * (Figma "Web - improvements"). Colours and sizes follow the design; type uses the site's DM Sans. */
+ *. Colours and sizes follow the design; type uses the site's DM Sans. */
 .site-page {
   --guide-ink: var(--ink);
   --guide-muted: var(--ink-2);
@@ -19,7 +19,7 @@
 }
 
 /* Guides menu in the header */
-/* A flex box, so the Guides button lines up with the nav links instead of sitting on the page's taller line (D104). */
+/* A flex box, so the Guides button lines up with the nav links instead of sitting on the page's taller line. */
 .guides-menu {
   position: relative;
   display: flex;
@@ -39,7 +39,7 @@
 .guides-trigger:hover,
 .guides-trigger[aria-expanded="true"] {
   color: var(--ink);
-  /* Like the links beside it: the text darkens, with no box behind it (D103). */
+  /* Like the links beside it: the text darkens, with no box behind it. */
   background: none;
 }
 .guides-trigger.is-current {
@@ -676,7 +676,7 @@
   line-height: 15px;
   color: var(--guide-muted);
 }
-/* The sidebar's rows (D115-D118), as in the primer's lesson list: the guide links and the sections are full-width
+/* The sidebar's rows, as in the primer's lesson list: the guide links and the sections are full-width
    rows set 12px to the left, so their text lines up with the labels. Hover and keyboard focus are grey; green marks
    only where you are (this guide, the section being read). */
 .guide-nav-guides,
@@ -1013,7 +1013,7 @@
   color: var(--guide-muted);
 }
 
-/* The site footer, shared by the landing page and every guide page (D105-D107). Its shell matches the header's
+/* The site footer, shared by the landing page and every guide page. Its shell matches the header's
    width and padding at every breakpoint, so the two logos line up. */
 .site-footer {
   border-top: 1px solid var(--border-subtle);
@@ -1153,7 +1153,7 @@
     position: static;
     margin-bottom: 40px;
   }
-  /* Tablets (D134): two columns instead of one, so the width is used. The logo stays under the header's logo with
+  /* Tablets: two columns instead of one, so the width is used. The logo stays under the header's logo with
      the tagline below it; the links sit on the logo's row at the right edge, like "Back to top" below them. */
   .site-footer-main {
     grid-template-columns: auto minmax(0, 1fr);
@@ -1186,7 +1186,7 @@
   .site-footer-shell {
     padding: 28px 22px 22px;
   }
-  /* Phones (D135): one centered column, like the closing call to action above it; the links wrap. */
+  /* Phones: one centered column, like the closing call to action above it; the links wrap. */
   .site-footer-main {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
@@ -1260,7 +1260,7 @@
   }
 }
 
-/* AC-W2 (plan chat-ux-refresh, D149): 44px hit areas for the site's navigation and controls. Links inside a
+/* 44px hit areas for the site's navigation and controls. Links inside a
    sentence keep their size (WCAG 2.5.8 exempts inline links); everything that stands alone as a control grows. */
 .landing-desktop-nav > a,
 .landing-desktop-nav button,

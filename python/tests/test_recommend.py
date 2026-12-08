@@ -98,7 +98,7 @@ class SeedTest(unittest.TestCase):
 
 
 class SoldSeedTest(unittest.TestCase):
-    """ADR-0007: a sold home seeds recommendations on structured facts only."""
+    """A sold home seeds recommendations on structured facts only."""
 
     def test_IDX_REC_014_structured_profile_scores_price_beds_place_size_and_type_without_semantics(self):
         twin = score_breakdown({**TARGET, "L_Type_": "Condominium"}, {**TARGET, "L_Type_": "Condominium"}, 0.9, STRUCTURED_PROFILE)

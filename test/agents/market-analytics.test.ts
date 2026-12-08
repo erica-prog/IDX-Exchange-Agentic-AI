@@ -129,7 +129,7 @@ describe("trend reading", () => {
 });
 
 describe("formatMarketSummary", () => {
-  test("IDX-MKT-039 AC-C8: the price move is named as a change in the mean of complete months, with both means and both sample sizes, never as a median change", () => {
+  test("IDX-MKT-039 the price move is named as a change in the mean of complete months, with both means and both sample sizes, never as a median change", () => {
     const reading = summarizeTrend(SAN_DIEGO_TREND)!;
     assert.ok(reading.priorAvg && reading.recentSales && reading.priorSales);
     const sentence = trendSentence(reading);
@@ -317,7 +317,7 @@ describe("data-anchored windows and builders", () => {
 });
 
 describe("facts and renderers", () => {
-  test("IDX-MKT-010 the market label needs agreeing closed-sale signals (D59)", () => {
+  test("IDX-MKT-010 the market label needs agreeing closed-sale signals", () => {
     // Pasadena-like: every signal at the seller end.
     assert.equal(verdictFor({ soldCount: 441, listToClosePct: 103.2, medianDaysOnMarket: 12, overAskingPct: 55.1, priceCutPct: 16.6 }), "seller");
     // Palm Desert-like: every signal at the buyer end.
@@ -350,7 +350,7 @@ describe("facts and renderers", () => {
     };
     const text = renderSnapshot(facts);
     assert.match(text, /Half the sales landed between \$900,000 and \$1,900,000/);
-    // D189: the sale-to-list sentence gives the over-asking share once, in whole percent.
+    // The sale-to-list sentence gives the over-asking share once, in whole percent.
     assert.match(text, /Sellers got 103\.2% of the final list price on average; 61% of sales closed above asking/);
     assert.doesNotMatch(text, /61\.2%|of sales closed above the asking price/);
     assert.match(text, /\*Month by month\*/);
@@ -395,7 +395,7 @@ describe("facts and renderers", () => {
     assert.match(text, /Days on market \(median\): Glendale 9 days \| Pasadena 12 days/);
   });
 
-  test("IDX-MKT-038 D139: market renderers carry no typed hint; marketFollowUp gives the closing line and its buttons by kind", () => {
+  test("IDX-MKT-038 market renderers carry no typed hint; marketFollowUp gives the closing line and its buttons by kind", () => {
     const base = { requestedMetrics: [], window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false }, segmentLabel: null, flags: [] };
     const pasadena = cityFactsFrom(fakeStats("Pasadena"), null);
     const brief: MarketFacts = { ...base, kind: "snapshot", depth: "brief", cities: [pasadena] };
@@ -405,7 +405,7 @@ describe("facts and renderers", () => {
     const comparison: MarketFacts = { ...base, kind: "comparison", depth: "quick", cities: [cityFactsFrom(fakeStats("Glendale"), null), pasadena] };
     assert.doesNotMatch(renderComparison(comparison), /Say "/);
     assert.deepEqual(marketFollowUp(comparison), { text: 'Say "why?" for how these are computed, or ask me to compare up to five cities at once.', actions: [], web: "You can compare up to five cities in one question." });
-    // UI formatting F5 (D179): the full analysis keeps its "Try ..." line on WhatsApp; the web replaces it with a sentence and buttons.
+    // The full analysis keeps its "Try ..." line on WhatsApp; the web replaces it with a sentence and buttons.
     assert.deepEqual(marketFollowUp({ ...base, kind: "snapshot", depth: "analysis", cities: [pasadena] }), {
       text: "",
       actions: [{ label: "Recent sales in Pasadena", message: "what sold recently in Pasadena" }, { label: "Homes for sale in Pasadena", message: "homes in Pasadena" }],
@@ -414,7 +414,7 @@ describe("facts and renderers", () => {
     assert.equal(marketFollowUp({ ...base, kind: "comps", depth: "quick", cities: [pasadena], comps: [] }), undefined, "no sales, nothing to open");
   });
 
-  test("IDX-MKT-040 D138/D144/D145: the snapshot panel puts the scope first, rounds as the text does, charts complete months only, and keeps the mean change apart from the median", () => {
+  test("IDX-MKT-040 the snapshot panel puts the scope first, rounds as the text does, charts complete months only, and keeps the mean change apart from the median", () => {
     // A thin first month (10 sales) and the partial month the data ends in (Aug, through the 14th) are left out.
     const trend = { dataThrough: "2026-08-14", months: [month("2026-03", 10, 1_400_000), month("2026-04", 100, 1_500_000), month("2026-05", 100, 1_520_000), month("2026-06", 100, 1_600_000), month("2026-07", 100, 1_640_000), month("2026-08", 40, 1_700_000)] };
     const c = cityFactsFrom(fakeStats("Pasadena", { quickSalePct: 44.7, overAskingPct: 55.1, priceCutPct: 16.6 }), trend);
@@ -438,7 +438,7 @@ describe("facts and renderers", () => {
     assert.deepEqual(marketPanelView({ ...facts, cities: [cityFactsFrom(fakeStats("Pasadena", { avgPricePerSqft: null as unknown as number }), null)] })!.kpis[0]!.detail, "Average $1,659,955", "a missing figure is left out, not shown as zero");
   });
 
-  test("IDX-MKT-041 review of C3/W3: a flat mean is stated in full, thin and partial months are never charted, the median rule matches the trend, segments give the true reason, and the narrator may quote the means", () => {
+  test("IDX-MKT-041 a flat mean is stated in full, thin and partial months are never charted, the median rule matches the trend, segments give the true reason, and the narrator may quote the means", () => {
     // Flat: both means and both sample sizes, "about level", never a median change.
     const flat = trendSentence({ direction: "flat", changePct: 1.2, recentLabel: "Jun-Jul", priorLabel: "Apr-May", recentAvg: 1_012_000, priorAvg: 1_000_000, recentSales: 190, priorSales: 180 });
     assert.equal(flat, "The average (mean) sale price was about level (within 1.2%): $1,012,000 in Jun-Jul (190 sales) versus $1,000,000 in Apr-May (180 sales). Complete months only; this compares averages of the homes that sold, not the median, and not the value of any one home.");
@@ -565,7 +565,7 @@ describe("facts and renderers", () => {
   });
 });
 
-describe("market reading, supply, and comparables (D59-D64, review of 2026-11-22)", () => {
+describe("market reading, supply, and comparables (review of 2026-11-22)", () => {
   const snapshotOf = (stats: MarketStats, requested: string[] = [], depth: MarketFacts["depth"] = "quick"): MarketFacts => ({
     kind: "snapshot", requestedMetrics: requested as MarketFacts["requestedMetrics"], depth,
     window: { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false },
@@ -739,13 +739,13 @@ describe("live MySQL market v2 (skipped when the database is unreachable)", asyn
   });
 });
 
-describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)", () => {
+describe("Comparison and snapshot briefs", () => {
   const window = { ...WINDOW, label: "the last 12 months", dataThrough: "2026-08-14", explicit: false };
   const TREND = { dataThrough: "2026-08-14", months: [month("2026-04", 100, 1_500_000), month("2026-05", 100, 1_520_000), month("2026-06", 100, 1_600_000), month("2026-07", 100, 1_640_000)] };
   /** Every string a brief draws, to check it carries no pipe-separated row. */
   const drawn = (v: BriefView) => [v.title, v.lead, ...v.kpis.flatMap((k) => [k.label, k.value, k.detail ?? ""]), ...v.cards.flatMap((c) => [c.title, ...c.rows.flatMap((r) => [r.label, r.value, ...(r.notes ?? [])])]), ...(v.notes ?? []), v.source].join("\n");
 
-  test("IDX-MKT-042 AC-U9: a city comparison is a brief of one card per city and a Difference card, built from the text's own figures; the reading leads, marked as mine; the trend is a change in the mean with its sample sizes; thin, mixed, zero-base and sales-volume cases stay honest; a city with no sales keeps the text", () => {
+  test("IDX-MKT-042 a city comparison is a brief of one card per city and a Difference card, built from the text's own figures; the reading leads, marked as mine; the trend is a change in the mean with its sample sizes; thin, mixed, zero-base and sales-volume cases stay honest; a city with no sales keeps the text", () => {
     const glendale = cityFactsFrom(fakeStats("Glendale", { avgPricePerSqft: 745, avgDaysOnMarket: 27, medianDaysOnMarket: 9, listToClosePct: 98, overAskingPct: 20, priceCutPct: 40, quickSalePct: 30 }), null);
     const pasadena = cityFactsFrom(fakeStats("Pasadena"), TREND);
     const facts: MarketFacts = { kind: "comparison", requestedMetrics: [], depth: "quick", window, segmentLabel: null, cities: [glendale, pasadena], flags: [] };
@@ -811,7 +811,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.equal(marketBriefView(empty), null);
   });
 
-  test("IDX-MKT-043 AC-U9, AC-U10: a snapshot of named figures is a brief of KPIs with the text's values and qualifiers; the trend's caveats stay as notes; the general snapshot keeps the panel; analysis, a missing trend or too many cautions keep the text", () => {
+  test("IDX-MKT-043 a snapshot of named figures is a brief of KPIs with the text's values and qualifiers; the trend's caveats stay as notes; the general snapshot keeps the panel; analysis, a missing trend or too many cautions keep the text", () => {
     const c = cityFactsFrom(fakeStats("Walnut", { soldCount: 86, listToClosePct: 99.5, overAskingPct: 37, priceCutPct: 20 }), null);
     const ratio: MarketFacts = { kind: "snapshot", requestedMetrics: ["sale_to_list"], depth: "quick", window, segmentLabel: null, cities: [c], flags: [] };
     const text = renderSnapshot(ratio);
@@ -833,7 +833,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.ok(trendText.includes(`was ${t.direction} ${Math.abs(t.changePct).toFixed(1)}%: ${trendView.kpis[0]!.detail!.split(" vs ")[0]} versus ${trendView.kpis[0]!.detail!.split(" vs ")[1]}`), trendView.kpis[0]!.detail);
     assert.equal(trendView.notes?.[0], "This compares averages of the homes that sold in complete months, not the median and not the value of any one home.");
     assert.ok(trendText.includes(trendView.notes![1]!), "the composition caveat, word for word");
-    // A long paragraph on the web is gone: the brief has no string over 240 characters (AC-U10).
+    // A long paragraph on the web is gone: the brief has no string over 240 characters.
     assert.ok(drawn(trendView).split("\n").every((line) => line.length <= 240));
 
     // A flat average: the text's caution ends with a typed ask; the brief keeps the caution without it.
@@ -856,7 +856,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.ok(renderSnapshot({ ...ratio, requestedMetrics: ["median_price"], cities: [thin] }).includes("(only 3 sales, so treat median sale price as a rough guide)"));
   });
 
-  test("IDX-MKT-044 AC-U9: condos vs houses is a brief of one card per type and the combined line, with the text's counts, medians and mean changes, and the mix-shift caution", () => {
+  test("IDX-MKT-044 condos vs houses is a brief of one card per type and the combined line, with the text's counts, medians and mean changes, and the mix-shift caution", () => {
     const condos = { ...cityFactsFrom(fakeStats("Irvine", { soldCount: 403, quantiles: { min: 300_000, p25: 900_000, p50: 1_210_000, p75: 1_500_000, max: 3_000_000 }, avgDaysOnMarket: 42 }), null, [], "Condos"), momentum: { recentLabel: "Jun-Jul", priorLabel: "Apr-May", avgPrice: [1_300_000, 1_255_800] as [number, number], dom: [40, 44] as [number, number], saleToList: [98, 98] as [number, number], sales: [200, 203] as [number, number] }, share: { prior: 50, recent: 50.1 } };
     const houses = { ...cityFactsFrom(fakeStats("Irvine", { soldCount: 321, quantiles: { min: 900_000, p25: 1_600_000, p50: 2_168_000, p75: 2_900_000, max: 9_000_000 }, avgDaysOnMarket: 33 }), null, [], "Single-family homes"), momentum: { recentLabel: "Jun-Jul", priorLabel: "Apr-May", avgPrice: [2_000_000, 2_028_000] as [number, number], dom: [30, 35] as [number, number], saleToList: [99, 99] as [number, number], sales: [160, 161] as [number, number] } };
     const combined = { ...cityFactsFrom(fakeStats("Irvine", { soldCount: 794, quantiles: { min: 300_000, p25: 1_000_000, p50: 1_486_500, p75: 2_000_000, max: 9_000_000 } }), null), momentum: null };
@@ -883,7 +883,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.match(view.source, /^Source: MLS closed residential sales in Irvine \(sale prices, not asking prices\)/);
   });
 
-  test("IDX-MKT-046 D192: a comparison of more cities than it holds names the ones left out on both channels; five cities close without inviting more; a title past 120 characters falls back to a count", () => {
+  test("IDX-MKT-046 a comparison of more cities than it holds names the ones left out on both channels; five cities close without inviting more; a title past 120 characters falls back to a count", () => {
     const five = ["Arcadia", "Burbank", "Glendale", "Pasadena", "Pomona"].map((c) => cityFactsFrom(fakeStats(c), null));
     const facts: MarketFacts = { kind: "comparison", requestedMetrics: ["dom"], depth: "quick", window, segmentLabel: null, cities: five, flags: [], leftOutCities: ["Claremont", "Upland"] };
     assert.match(renderComparison(facts), /\n\nI compared the first five cities you named; ask about Claremont and Upland separately\.$/);
@@ -896,7 +896,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.equal(marketBriefView({ ...facts, cities: long, leftOutCities: undefined })!.title, "5 cities compared");
   });
 
-  test("IDX-MKT-045 D186-D191: the WhatsApp market text says a percentage gap in points, never prints Infinity or a difference against a thin city, calls the trend an average sale price change that is 'about level' inside its band, names the final list price, gives the over-asking share once in whole percent, reconciles a reading with a price change that disagrees, and shows no condo-vs-house change under the trend's 20-sale floor", () => {
+  test("IDX-MKT-045 the WhatsApp market text says a percentage gap in points, never prints Infinity or a difference against a thin city, calls the trend an average sale price change that is 'about level' inside its band, names the final list price, gives the over-asking share once in whole percent, reconciles a reading with a price change that disagrees, and shows no condo-vs-house change under the trend's 20-sale floor", () => {
     const glendale = cityFactsFrom(fakeStats("Glendale", { avgPricePerSqft: 745, medianDaysOnMarket: 9, listToClosePct: 98 }), null);
     const flatTrend = { dataThrough: "2026-08-14", months: ["2026-04", "2026-05", "2026-06", "2026-07"].map((m, i) => month(m, 100, 1_500_000 - i * 2_000)) };
     const pasadena = cityFactsFrom(fakeStats("Pasadena"), flatTrend);
@@ -907,7 +907,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     assert.match(text, /Average sale price change: Glendale n\/a \| Pasadena about level \(within 0\.\d%\)/, "D187: no 'Price trend', no signed figure inside the band");
     assert.doesNotMatch(text, /Price trend|[+-]\d+\.\d%/);
 
-    // D186: a zero base and a thin city give no difference at all.
+    // A zero base and a thin city give no difference at all.
     const zero = renderComparison({ ...facts, requestedMetrics: ["over_asking_share"], cities: [glendale, cityFactsFrom(fakeStats("Pasadena", { overAskingPct: 0 }), null)] });
     assert.doesNotMatch(zero, /Infinity|NaN/);
     assert.match(zero, /\(Glendale higher by 61\.2 points\)/, "a points gap needs no non-zero base");
@@ -916,14 +916,14 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     const thin = renderComparison({ ...facts, cities: [cityFactsFrom(fakeStats("Bradbury", { soldCount: 3 }), null), pasadena] });
     assert.doesNotMatch(thin, /higher by|lower by|about the same/, "no difference against 3 sales");
 
-    // D190: a seller's reading beside a falling average is reconciled, with the months it compares.
+    // A seller's reading beside a falling average is reconciled, with the months it compares.
     const falling = cityFactsFrom(fakeStats("Pasadena"), { dataThrough: "2026-08-14", months: ["2026-04", "2026-05", "2026-06", "2026-07"].map((m, i) => month(m, 100, 1_600_000 - i * 60_000)) });
     assert.ok(falling.verdict === "seller" || falling.verdict === "leans_seller", String(falling.verdict));
     const tension = renderComparison({ ...facts, cities: [glendale, falling] });
     assert.match(tension, /In Pasadena, though, the average sale price fell \d+\.\d% \(Jun-Jul vs Apr-May\); that can reflect which homes sold, not lost value\./);
     assert.doesNotMatch(text, /though, the average/, "agreeing signals get no sentence");
 
-    // D188, D189: the final list price, and the over-asking share once, in whole percent.
+    // The final list price, and the over-asking share once, in whole percent.
     const ratio: MarketFacts = { kind: "snapshot", requestedMetrics: ["sale_to_list", "over_asking_share"], depth: "quick", window, segmentLabel: null, cities: [pasadena], flags: [] };
     const ratioText = renderSnapshot(ratio);
     assert.match(ratioText, /Sellers got 103\.2% of the final list price on average; 61% of sales closed above asking/);
@@ -936,7 +936,7 @@ describe("UI formatting F6: comparison and snapshot briefs (D175, D176, AC-U9)",
     const noRatio = cityFactsFrom(fakeStats("Pasadena", { listToClosePct: null }), null);
     assert.match(renderSnapshot({ ...ratio, cities: [noRatio] }), /61% of sales closed above the asking price/, "kept when sale-to-list has no figure");
 
-    // D191: condos vs houses gives each change its sample sizes, the flat band, and no figure under 10 sales.
+    // Condos vs houses gives each change its sample sizes, the flat band, and no figure under 10 sales.
     const momentum = (avg: [number, number], sales: [number, number]) => ({ recentLabel: "Jun-Jul", priorLabel: "Apr-May", avgPrice: avg, dom: [40, 40] as [number, number], saleToList: [98, 98] as [number, number], sales });
     const condos = { ...cityFactsFrom(fakeStats("Walnut", { soldCount: 7 }), null, [], "Condos"), momentum: momentum([900_000, 1_000_000], [3, 4]) };
     const houses = { ...cityFactsFrom(fakeStats("Walnut", { soldCount: 76 }), null, [], "Single-family homes"), momentum: momentum([1_300_000, 1_310_000], [33, 35]) };

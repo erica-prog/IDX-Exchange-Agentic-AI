@@ -79,7 +79,7 @@ function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, pag
     },
     details: async (id): Promise<ListingDetails | null> => ({ ...listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" }), remarks: "Wrapped in pines with iconic mountain design.", yearBuilt: 1978 }),
     byIds: async (ids) => ids.map((id) => listing(Number(id), { city: CITY_BY_ID[id] ?? searches.at(-1)?.filters.city ?? "Irvine" })),
-    // Sold-homes data (ADR-0007): every city has listings and nothing sold unless a test says otherwise.
+    // Sold-homes data: every city has listings and nothing sold unless a test says otherwise.
     coverage: async (city: string | null) => ({ city, inCity: 3, statewide: 100 }),
     lastSales: async () => new Map(),
     sold: { search: async (_f: unknown, _w: unknown, o: { page?: number; limit?: number }) => ({ homes: [], page: o.page ?? 1, limit: o.limit ?? 5 }), byIds: async () => [], details: async () => null, dataThrough: async () => "2026-08-14", dataFrom: async () => "2026-03-31" },
@@ -108,7 +108,7 @@ function harness(options: { resultsFor?: (filters: Partial<PropertyFilters>, pag
 
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
-describe("answer-first property search (D5-B)", () => {
+describe("answer-first property search", () => {
   test("IDX-CNV-001 a bare city gets one useful question (price or monthly budget) that is easy to skip", async () => {
     const h = harness();
     const turn = await orchestrate("u", "Need a house in Irvine", h);

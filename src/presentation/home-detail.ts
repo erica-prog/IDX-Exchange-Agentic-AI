@@ -1,8 +1,8 @@
-// The home detail view (plan chat-ux-refresh, D156, AC-W17): one home, sold or for sale, as the detail prototype
-// groups it. Built from the same record as the details text (formatSoldHomeDetails, formatListingDetails), with the
+// The home detail view: one home, sold or for sale, with its facts in groups.
+// Built from the same record as the details text (formatSoldHomeDetails, formatListingDetails), with the
 // same labels, so every figure here is one the text also states. Agent names and offices come from the closed
-// record or the active row (Issues-2 D171); no contact detail is ever included (D56). KPI comparisons with city
-// figures are left out (D156).
+// record or the active row; no contact detail is ever included. KPI comparisons with city
+// figures are left out.
 
 import { homeKindOf } from "./home-kind.js";
 import type { HomeDetailView, MarketKpi } from "./reply-view.js";
@@ -30,7 +30,7 @@ function ppsf(price: number, sqft: number | null): MarketKpi | null {
 }
 
 /**
- * Issues-3 D199 (AC-I6): where the home is, from the record alone, for the map card when the map cannot load. The City
+ * Where the home is, from the record alone, for the map card when the map cannot load. The City
  * field names a community, not always a city. No cross streets or transit: the data has none. Blank fields are left out.
  */
 export function locationFacts(address: string | null | undefined, city: string, zip: string | null | undefined, county: string | null | undefined, district: string | null | undefined): Array<{ label: string; value: string }> {
@@ -117,7 +117,7 @@ export function soldDetailView(home: SoldHomeDetails, relisted?: ActiveListing |
 
 /**
  * The change from the previous list price, when the feed's previous price differs from today's asking price. An equal
- * previous price is no change (Issues-2 AC-D3), and the active feed has no original list price, so none is claimed.
+ * previous price is no change, and the active feed has no original list price, so none is claimed.
  */
 export function listPriceChange(details: Pick<ListingDetails, "price" | "previousPrice" | "priceChangedAt">): { previous: number; direction: "Reduced" | "Raised"; amount: number; date: string | null } | null {
   const previous = details.previousPrice;
@@ -127,7 +127,7 @@ export function listPriceChange(details: Pick<ListingDetails, "price" | "previou
 
 /**
  * A home for sale: asking price, days on market, price per sq ft and HOA; its listing history; the same groups as a
- * sale (Issues-2 D171) wherever the listing has the value. Pool, view and fireplace are "Yes" or "Not listed" (the
+ * sale wherever the listing has the value. Pool, view and fireplace are "Yes" or "Not listed" (the
  * feed's blank is unknown, not "no"); new construction shows only when recorded as yes.
  */
 export function activeDetailView(details: ListingDetails, lastSale: LastSale | null): HomeDetailView {

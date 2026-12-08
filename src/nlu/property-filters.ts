@@ -21,7 +21,7 @@ export interface PropertyFilters {
   garage: "True" | null;
   /** "less than $3M" / "below $3M" exclude the boundary; "under", "up to", "at most" include it. */
   maxPriceExclusive: boolean | null;
-  /** The price the user stated (D98): "around $1M" or "costs $1M" searches a band around it, "exactly $1M" that price.
+  /** The price the user stated: "around $1M" or "costs $1M" searches a band around it, "exactly $1M" that price.
    * The search itself uses minPrice and maxPrice; this only lets the heading say what was asked. */
   priceTarget: number | null;
   /** "listed in the last two weeks" -> 14. */
@@ -50,9 +50,9 @@ export interface ParsedPropertyQuery extends PropertyFilters {
   monthlyBudget: number | null;
   /** "I'm buying" / "I'm renting": only sales are covered, so rent is explained, not searched. */
   transaction: "buy" | "rent" | null;
-  /** How a stated price was read (D98, D99): "around", "exactly", or a bare statement ("costs $1M") read as around. */
+  /** How a stated price was read: "around", "exactly", or a bare statement ("costs $1M") read as around. */
   priceMeaning: "around" | "exact" | "stated" | null;
-  /** A price followed by a word that is not "dollar" ("a million door home", D100): asked about, never searched. */
+  /** A price followed by a word that is not "dollar" ("a million door home"): asked about, never searched. */
   unclearPrice: number | null;
 }
 
@@ -108,7 +108,7 @@ const PRICE_RANGE_PATTERN = new RegExp(
   String.raw`(?:\bbetween\s*` + MONEY + String.raw`|\$([\d,.]+)\s*(k|thousand|m|mm|mil|million)?)\s*(?:and|to|-)\s*` + MONEY + NOT_SIZE,
   "i",
 );
-// A price, never a bare number (D97): "$1m", "$950,000", "1.2 million", "900k". A year or a count has no "$" and no
+// A price, never a bare number: "$1m", "$950,000", "1.2 million", "900k". A year or a count has no "$" and no
 // magnitude, so "built around 1990" and "about 3 beds" stay what they are.
 const MAGNITUDE = String.raw`(?:k|thousand|m|mm|mil|million)`;
 const PRICE = String.raw`(?:\$\s*([\d,.]+)\s*(${MAGNITUDE})?|([\d,.]+)\s*(${MAGNITUDE}))(?![\w])`;
@@ -124,7 +124,7 @@ const MAX_PRICE_HAVE_PATTERN = new RegExp(
   "i",
 );
 const MAX_PRICE_POSTFIX_PATTERN = new RegExp(PRICE + String.raw`\s*(?:or\s+(?:less|under|below|lower|cheaper)|max(?:imum)?\b|tops\b|at\s+(?:the\s+)?most|to\s+spend\b)`, "i");
-/** Money that is not a home's price (review F2): a down payment, income, or savings. Removed before prices are read. */
+/** Money that is not a home's price: a down payment, income, or savings. Removed before prices are read. */
 const NOT_A_HOME_PRICE_PATTERN = new RegExp(
   String.raw`\b(?:make|making|earn|earning|income\s+(?:of|is)|salary\s+(?:of|is)|saved|savings\s+of|down\s+payment\s+of|put\s+down)\s+` + PRICE +
     String.raw`|` + PRICE + String.raw`\s*(?:down(?:\s+payment)?|deposit|(?:a|per)\s+(?:year|yr)|annually|yearly|salary|income|in\s+savings|saved)\b`,
@@ -138,7 +138,7 @@ const AROUND_PRICE_PATTERN = new RegExp(
 );
 /** "exactly $1m", "precisely 950k", "right at $1.2m". */
 const EXACT_PRICE_PATTERN = new RegExp(String.raw`\b(?:exactly|precisely|right\s+at)\s*(?:at\s+|for\s+)?` + PRICE + NOT_SIZE, "i");
-/** A price stated without a ceiling or "around" (D99): "costs $1m", "a home that is $1m", "priced at 900k", "a $1m home",
+/** A price stated without a ceiling or "around": "costs $1m", "a home that is $1m", "priced at 900k", "a $1m home",
  * "a million-dollar home", or any amount written with "$". */
 const STATED_PRICE_PATTERNS = [
   new RegExp(String.raw`^\s*(?:it'?s\s+|about\s+)?` + PRICE + String.raw`\s*[.!]?\s*$`, "i"),
@@ -151,7 +151,7 @@ const STATED_PRICE_PATTERNS = [
 /** "a million door home": an amount, then one word that is not "dollar", then a home. */
 const UNCLEAR_PRICE_PATTERN = new RegExp(String.raw`(?:\$\s*([\d,.]+)\s*(${MAGNITUDE})?|([\d,.]+)\s*(${MAGNITUDE}))\s+([a-z]+)\s+` + HOME_NOUN + String.raw`\b`, "i");
 const NOT_A_PRICE_WORD = /^(?:dollars?|bucks|usd|sq|sqft|square|acres?|beds?|bedrooms?|baths?|bathrooms?|bd|ba|story|storey|car|unit|units|year|years|plus|or|and|to|in|for|with)$/i;
-/** "door", "doller", "dolar", "dollr": close to "dollar" (review F4); "luxury", "family", "dream" are not. */
+/** "door", "doller", "dolar", "dollr": close to "dollar"; "luxury", "family", "dream" are not. */
 function nearDollar(word: string): boolean {
   const w = word.toLowerCase();
   return w.startsWith("d") && Math.min(editDistance(w, "dollar"), editDistance(w, "dollars")) <= 3;
@@ -173,7 +173,7 @@ function editDistance(a: string, b: string): number {
 
 /** Below this a "price" is something else (a fee, a deposit): home prices in the data start well above it. */
 const MIN_HOME_PRICE = 10_000;
-/** "around $1M" searches $900,000 to $1,100,000 (D102). */
+/** "around $1M" searches $900,000 to $1,100,000. */
 export const AROUND_BAND = 0.1;
 
 /** A price match from PRICE, whichever of its two forms matched. */
@@ -203,7 +203,7 @@ export function priceBand(target: number): { minPrice: number; maxPrice: number 
 }
 
 const WORD_COUNTS: Record<string, number> = { a: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
-/** Amounts in words become digits (D97): "a million" -> "1 million", "half a million" -> "500 thousand",
+/** Amounts in words become digits: "a million" -> "1 million", "half a million" -> "500 thousand",
  * "a million and a half" -> "1.5 million", "two hundred thousand" -> "200 thousand". */
 export function normalizeAmounts(text: string): string {
   return text
@@ -417,12 +417,12 @@ export async function parsePropertyQuery(
       priceOf(queryWithoutHoa.match(MAX_PRICE_EXTRA_PATTERN)) ??
       priceOf(queryWithoutHoa.match(MAX_PRICE_HAVE_PATTERN)) ??
       priceOf(queryWithoutHoa.match(MAX_PRICE_POSTFIX_PATTERN));
-  // D98: a ceiling, a range, or a floor decides the price on its own. Otherwise "exactly" searches that price,
-  // "around" a band, and a bare statement ("costs $1M") the same band, said out loud by the search reply (D99).
+  // A ceiling, a range, or a floor decides the price on its own. Otherwise "exactly" searches that price,
+  // "around" a band, and a bare statement ("costs $1M") the same band, said out loud by the search reply.
   const explicit = range != null || ceiling != null || minPrice != null || noMaxPrice;
   const exact = explicit ? null : priceOf(queryWithoutHoa.match(EXACT_PRICE_PATTERN));
   const around = explicit || exact != null ? null : aroundPrice(queryWithoutHoa);
-  // D100: "a million door home" has an amount nobody can place; it is asked about, not guessed.
+  // "a million door home" has an amount nobody can place; it is asked about, not guessed.
   const unclearMatch = explicit || exact != null || around != null ? null : queryWithoutHoa.match(UNCLEAR_PRICE_PATTERN);
   const unclearPrice = unclearMatch && !NOT_A_PRICE_WORD.test(unclearMatch[5]!) && nearDollar(unclearMatch[5]!) ? priceOf(unclearMatch) : null;
   const stated = explicit || exact != null || around != null || unclearPrice != null ? null : statedPrice(queryWithoutHoa);

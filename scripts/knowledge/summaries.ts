@@ -1,4 +1,4 @@
-// Generates the dated market summaries the knowledge index cites (D22-A).
+// Generates the dated market summaries the knowledge index cites.
 // Usage: npx tsx scripts/knowledge/summaries.ts [--cities "Pasadena,Glendale"] [--check]
 //   --check  only report which saved summaries are stale against the sales data
 // Writes knowledge/summaries/<city>-<YYYY-MM-DD>.md and removes that city's

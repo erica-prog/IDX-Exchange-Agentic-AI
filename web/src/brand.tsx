@@ -1,8 +1,8 @@
 import { useId } from "react";
 
 /**
- * The interlocking diamonds with the brand gradient (spec 6.5, plan chat-ux-refresh D149): the left link runs
- * coral to gold, the right link yellow-green through teal to sky blue. One mark for every page (AC-W11).
+ * The interlocking diamonds with the brand gradient (spec 6.5): the left link runs
+ * coral to gold, the right link yellow-green through teal to sky blue. One mark for every page.
  * Each instance gets its own gradient ids, so several marks on one page never share or clash.
  */
 export function BrandMark({ size = 42 }: { size?: number }) {

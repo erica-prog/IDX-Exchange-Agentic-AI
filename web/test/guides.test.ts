@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("IDX-UI-022 D92: the Guides menu opens both guides from the landing page, closes on Escape, and the phone menu lists them", async ({ page }) => {
+test("IDX-UI-022 the Guides menu opens both guides from the landing page, closes on Escape, and the phone menu lists them", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   const trigger = page.getByRole("button", { name: "Guides" });
@@ -24,7 +24,7 @@ test("IDX-UI-022 D92: the Guides menu opens both guides from the landing page, c
   await expect(page).toHaveURL(/\/guides\/prompts$/);
 });
 
-test("IDX-UI-023 D89: the primer overview lists the eleven lessons; a lesson leads to the next and back to the overview", async ({ page }) => {
+test("IDX-UI-023 the primer overview lists the eleven lessons; a lesson leads to the next and back to the overview", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/primer");
   await expect(page.locator(".path-lesson")).toHaveCount(11);
@@ -49,7 +49,7 @@ test("IDX-UI-023 D89: the primer overview lists the eleven lessons; a lesson lea
   await expect(page).toHaveURL(/\/primer$/);
 });
 
-test("IDX-UI-024 D94: Ask the primer on a lesson opens a new chat with the primer selected and the question waiting, not sent", async ({ page }) => {
+test("IDX-UI-024 Ask the primer on a lesson opens a new chat with the primer selected and the question waiting, not sent", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/primer/days-on-market");
   await expect(page.getByText("IN THIS ASSISTANT’S NUMBERS")).toBeVisible();
@@ -63,7 +63,7 @@ test("IDX-UI-024 D94: Ask the primer on a lesson opens a new chat with the prime
   await expect(page.getByRole("textbox", { name: "Ask about homes or the market" })).toHaveValue("");
 });
 
-test("IDX-UI-025 D90: the prompt guide's sections are linked from its navigation and Copy puts the prompt on the clipboard", async ({ page, context }) => {
+test("IDX-UI-025 the prompt guide's sections are linked from its navigation and Copy puts the prompt on the clipboard", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/guides/prompts");
@@ -77,7 +77,7 @@ test("IDX-UI-025 D90: the prompt guide's sections are linked from its navigation
   await copy.click();
   await expect(copy).toHaveText("Copied");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("What is the transaction lifecycle?");
-  // The page shows the guide's date under its closing links (the longer "Source: ..." wording was never shipped).
+  // The page shows the guide's date under its closing links.
   await expect(page.locator(".guide-continue").getByText("Updated December 7, 2026")).toBeVisible();
 });
 
@@ -100,7 +100,7 @@ test("IDX-UI-099 the prompt guide covers the card buttons, saved homes, city ran
   await expect(main).toContainText("“Where is it?”");
 });
 
-test("IDX-UI-026 D93/D88: the chat sidebar links to the primer (a card, or a book on the rail), and the guide pages fit a phone", async ({ page }) => {
+test("IDX-UI-026 the chat sidebar links to the primer (a card, or a book on the rail), and the guide pages fit a phone", async ({ page }) => {
   await page.setViewportSize({ width: 1080, height: 760 });
   await page.goto("/chat");
   const card = page.getByRole("link", { name: /Data primer/ });

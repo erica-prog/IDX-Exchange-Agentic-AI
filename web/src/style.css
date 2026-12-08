@@ -1,5 +1,5 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap");
-/* Design tokens (plan chat-ux-refresh, D149): the spec's 60-30-10 system with the 2 Dec review's contrast fixes.
+/* Design tokens: the spec's 60-30-10 system with the 2 Dec review's contrast fixes.
    Every text pair is checked by IDX-UI-043; pale tints are surfaces, never text colours. */
 :root {
   --canvas: #ffffff;
@@ -97,7 +97,7 @@ button {
     color 150ms var(--ease),
     border-color 150ms var(--ease);
 }
-/* AC-W10: the operating system's reduced-motion setting turns off transitions, animation and smooth scrolling. */
+/* The operating system's reduced-motion setting turns off transitions, animation and smooth scrolling. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -108,7 +108,7 @@ button {
     scroll-behavior: auto !important;
   }
 }
-/* The chat's grey hover, kept to the chat and the landing page's chat preview (D103): every page shares this
+/* The chat's grey hover, kept to the chat and the landing page's chat preview: every page shares this
    stylesheet, and the website's own buttons (Guides, the phone menu, Copy) have their own hovers.
    :where() keeps the specificity this rule always had, so the chat's own hover rules still win as before. */
 :where(.app-shell, .product-window) button:hover:not(:disabled) {
@@ -461,7 +461,7 @@ button {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* D173: a message sent from a card shows the home, by photo and address. */
+/* A message sent from a card shows the home, by photo and address. */
 .user-bubble.with-home {
   display: flex;
   align-items: center;
@@ -746,7 +746,7 @@ button {
 .composer {
   max-width: 700px;
   margin: auto;
-  /* An essential input boundary: 3:1 or more against the page (AC-W1). */
+  /* An essential input boundary: 3:1 or more against the page. */
   border: 1px solid var(--border-control);
   box-shadow: 0 3px 14px #43434307;
   border-radius: 13px;
@@ -1195,7 +1195,7 @@ button {
   font-size: 12px;
 }
 
-/* Sidebar toggle (Figma "Web - toggle sidebar design", D86): 254px expanded, a 72px icon rail collapsed. */
+/* Sidebar toggle: 254px expanded, a 72px icon rail collapsed. */
 @media (min-width: 761px) {
   .sidebar {
     position: relative;
@@ -1288,7 +1288,7 @@ button {
   justify-content: center;
 }
 
-/* "Ask the primer" (D84): a toggle in the composer, and the source chip above it while selected. */
+/* "Ask the primer": a toggle in the composer, and the source chip above it while selected. */
 .primer-toggle {
   height: 30px;
   margin-left: 10px;
@@ -1346,7 +1346,7 @@ button {
   color: var(--accent-text);
 }
 
-/* "Data primer · Read the guide" (D93, Figma "Data primer / Read guide entry"): under the conversations, a book
+/* "Data primer · Read the guide": under the conversations, a book
  * icon on the collapsed rail. The list no longer takes all the height, so the card sits right below it. */
 .chat-list {
   flex: 0 1 auto;
@@ -1457,7 +1457,7 @@ button {
 .photo-gallery-thumbnails img { display: block; width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; border-radius: 0; background: transparent; }
 .photo-gallery-thumbnails .photo-unavailable { min-height: 0; height: 100%; background: var(--brand); color: var(--ink-3); font-size: 12px; }
 .photo-gallery-count { flex-shrink: 0; margin: 0; color: var(--ink-3); font-size: 14px; }
-/* The counter, and how many of the listing's photos the MLS no longer has (D110). */
+/* The counter, and how many of the listing's photos the MLS no longer has. */
 .photo-gallery-meta { flex-shrink: 0; margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 280px; text-align: right; }
 .photo-gallery-missing { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
 .photo-gallery button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
@@ -1489,7 +1489,7 @@ button {
 .listing-description-toggle:hover:not(:disabled) { background: transparent; color: var(--ink); }
 .listing-description-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 
-/* AC-W2 (plan chat-ux-refresh, D149): every control has at least a 44 by 44px hit area. The visible shape can
+/* Every control has at least a 44 by 44px hit area. The visible shape can
    stay smaller where the layout needs it; the box that takes the click cannot. */
 .icon-button,
 .sidebar-toggle,
@@ -1521,7 +1521,7 @@ details.sources > summary {
   line-height: 1.6;
   max-width: 68ch;
 }
-/* Follow-up buttons (D139): native buttons, a visible boundary, the brand colour on hover and focus. */
+/* Follow-up buttons: native buttons, a visible boundary, the brand colour on hover and focus. */
 .reply-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1544,7 +1544,7 @@ details.sources > summary {
   color: var(--canvas);
 }
 
-/* Answers as components (plan chat-ux-refresh, D138, W2-W3). Token colours only; text never wears the series
+/* Answers as components. Token colours only; text never wears the series
    colour; every control is at least 44px. */
 .answer-view {
   margin: 4px 0 8px;
@@ -1903,7 +1903,7 @@ details.sources > summary {
   }
 }
 
-/* Result cards and Saved Homes (plan chat-ux-refresh, W4). */
+/* Result cards and Saved Homes. */
 .homes {
   border-top: 0;
   margin: 16px 0;
@@ -2029,7 +2029,7 @@ details.sources > summary {
   top: 22px;
   right: 22px;
 }
-/* F7 (D182): what a visitor hid or removed, said in a line with a way back. */
+/* What a visitor hid or removed, said in a line with a way back. */
 .hidden-homes {
   margin: 12px 0 0;
   color: var(--ink-2);
@@ -2059,7 +2059,7 @@ details.sources > summary {
   border-color: var(--ink-2);
   color: var(--ink);
 }
-/* D173: a recommendation card's Hide button, beside the save heart. */
+/* A recommendation card's Hide button, beside the save heart. */
 .hide-home {
   position: absolute;
   top: 10px;
@@ -2118,7 +2118,7 @@ details.sources > summary {
   top: 0;
   right: 0;
   bottom: 0;
-  /* Issues-2 D170: 100vw counts the page's scrollbar, which cut the card's right edge off; 100% is the visible width.
+  /* 100vw counts the page's scrollbar, which cut the card's right edge off; 100% is the visible width.
      Top and bottom 0 keep it inside the visible area, and the bottom padding clears a phone's home indicator. */
   width: min(420px, 100%);
   background: var(--canvas);
@@ -2208,7 +2208,7 @@ details.sources > summary {
   background: var(--canvas);
   color: var(--ink);
 }
-/* D170: View details is the main action, Email me listing the second, Remove a quiet text action. */
+/* View details is the main action, Email me listing the second, Remove a quiet text action. */
 .saved-actions .saved-open {
   background: var(--brand);
   border-color: var(--brand);
@@ -2276,7 +2276,7 @@ details.sources > summary {
   color: var(--ink-3);
 }
 
-/* Illustrations and richer cards (plan chat-ux-refresh, W5, D150, D155). */
+/* Illustrations and richer cards. */
 .home-media {
   position: relative;
   display: block;
@@ -2374,7 +2374,7 @@ details.sources > summary {
   min-width: 0;
 }
 
-/* Home detail view (plan chat-ux-refresh, W6, D156). */
+/* Home detail view. */
 .home-detail .home-art {
   border-radius: 12px;
   margin: 8px 0 16px;
@@ -2402,7 +2402,7 @@ details.sources > summary {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px;
 }
-/* UI formatting plan F0 (D175-D176, D185): the spec's indentation token and the generic brief. */
+/* The spec's indentation token and the generic brief. */
 .spec-indented-group {
   margin: 4px 0 0 3px;
   padding-left: 14px;
@@ -2436,7 +2436,7 @@ details.sources > summary {
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px;
 }
-/* F1: four KPIs never leave an orphan. A strip of four when the answer is wide, two by two otherwise (AC-U1). */
+/* Four KPIs never leave an orphan. A strip of four when the answer is wide, two by two otherwise. */
 .brief-view {
   container-type: inline-size;
 }
@@ -2540,7 +2540,7 @@ details.sources > summary {
 .brief-source {
   margin-top: 14px;
 }
-/* Issues-3 D196: the schema explorer's filter, above the groups, and each long group's "Show all" toggle. */
+/* The schema explorer's filter, above the groups, and each long group's "Show all" toggle. */
 .brief-filter {
   grid-column: 1 / -1;
   display: grid;
@@ -2602,7 +2602,7 @@ details.sources > summary {
   font-size: 0.8125rem;
   color: var(--ink-2);
 }
-/* Issues-3 D197: the named city's figure under a definition card: its own heading, period, KPIs and source. */
+/* The named city's figure under a definition card: its own heading, period, KPIs and source. */
 .ref-figure {
   margin-top: 16px;
   padding-top: 14px;
@@ -2619,7 +2619,7 @@ details.sources > summary {
 .ref-figure .kpi-grid {
   margin: 0;
 }
-/* RichReply's label rows (D175): a "Label: value" line in a text answer. */
+/* RichReply's label rows: a "Label: value" line in a text answer. */
 .text-rows {
   margin: 0 0 12px;
   display: grid;
@@ -2671,7 +2671,7 @@ details.sources > summary {
   color: var(--ink-2);
 }
 
-/* Maps (plan chat-ux-refresh, W7, D151-D154). */
+/* Maps. */
 .map-card {
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
@@ -2721,7 +2721,7 @@ details.sources > summary {
   display: inline-flex;
   align-items: center;
 }
-/* Issues-3 D199: the map that could not load becomes the home's location from its record, label over value, with one
+/* The map that could not load becomes the home's location from its record, label over value, with one
    secondary link to Google Maps. */
 .location-facts {
   display: grid;
@@ -2814,7 +2814,7 @@ details.sources > summary {
   color: var(--ink-2);
 }
 
-/* "Email me this listing" card on an opened home for sale (D157). */
+/* "Email me this listing" card on an opened home for sale. */
 .email-card {
   display: flex;
   align-items: center;
@@ -2846,7 +2846,7 @@ details.sources > summary {
   background: var(--brand-hover);
 }
 
-/* The lesson card (Issues-2 D163-D168, R3): every reference answer in one frame. The stepper, table and list are the
+/* The lesson card: every reference answer in one frame. The stepper, table and list are the
    lesson page's own blocks (lesson-blocks.css), tightened for a chat bubble. Callout colours are theme tokens,
    checked by IDX-UI-057. */
 .reference-answer {

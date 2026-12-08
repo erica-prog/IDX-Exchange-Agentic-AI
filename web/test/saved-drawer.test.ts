@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Issues-2 S1 (docs/plans/issues-2-parity-plan.md, D170, AC-S1 to AC-S4): the Saved Homes drawer shows each home's
+// The Saved Homes drawer shows each home's
 // photo at 16:10 (the illustration when there is none or it fails), offers View details, Email me listing (active
 // homes only) and Remove, and its footer note is never cut off. The browser tests run on the scripted demo, which
 // answers the drawer's actions like the live server's openHome action (demo homes demo-1 to demo-9).
@@ -39,12 +39,12 @@ async function seed(page: Page, homes: unknown[]) {
   await page.goto("/chat");
 }
 
-test("IDX-UI-062 AC-S1/S2/S3, D170: a saved home shows its photo at 16:10 (the illustration when there is none or it fails), View details opens it in the chat, Email me listing (active only) starts the email, and Remove stays", async ({ page }) => {
+test("IDX-UI-062 a saved home shows its photo at 16:10 (the illustration when there is none or it fails), View details opens it in the chat, Email me listing (active only) starts the email, and Remove stays", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seed(page, [
     saved(1, { photo: "https://photos.example.test/ok.png" }),
     saved(2, { photo: "https://photos.example.test/broken.png", kind: "townhouse" }),
-    saved(3), // saved before D170: no photo field
+    saved(3), // an older entry: no photo field
     saved(4, { status: "Sold", priceLabel: "sale price" }),
   ]);
   await page.getByRole("button", { name: /^Saved \(4\)$/ }).click();
@@ -80,7 +80,7 @@ test("IDX-UI-062 AC-S1/S2/S3, D170: a saved home shows its photo at 16:10 (the i
   await expect(page.getByRole("dialog", { name: /Saved homes/ }).locator(".saved-item")).toHaveCount(3);
 });
 
-test("IDX-UI-063 AC-S4: with a long shortlist the footer note ends inside the drawer with room below it, and no card is cut off at the right, on a 375px phone and on a desktop with a scrollbar", async ({ page }) => {
+test("IDX-UI-063 with a long shortlist the footer note ends inside the drawer with room below it, and no card is cut off at the right, on a 375px phone and on a desktop with a scrollbar", async ({ page }) => {
   await seed(page, Array.from({ length: 8 }, (_, i) => saved(i + 1, { photo: "https://photos.example.test/ok.png" })));
   for (const size of [{ width: 375, height: 812 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(size);

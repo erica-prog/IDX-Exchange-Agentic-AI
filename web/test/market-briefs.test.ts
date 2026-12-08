@@ -1,4 +1,4 @@
-// UI formatting F6 (D175, D176, AC-U9, AC-U14): a city comparison draws as city cards side by side, not pipe rows.
+// A city comparison draws as city cards side by side, not pipe rows.
 // The fixture is the brief the server built for "compare Irvine and Pasadena" (MySQL, 2026-12-06).
 import { expect, test, type Page } from "@playwright/test";
 
@@ -34,7 +34,7 @@ async function seed(page: Page, messages: unknown[]) {
   await page.getByRole("button", { name: /^Compare/ }).first().click();
 }
 
-test("IDX-UI-082 AC-U9, AC-U14: a city comparison draws the reading as its lead, one card per city side by side with tabular values, a Difference card, the source and the closing sentence under it, with no pipe rows; at 375px the cards stack without sideways scroll", async ({ page, context }) => {
+test("IDX-UI-082 a city comparison draws the reading as its lead, one card per city side by side with tabular values, a Difference card, the source and the closing sentence under it, with no pipe rows; at 375px the cards stack without sideways scroll", async ({ page, context }) => {
   const messages = [
     { id: "u", role: "user", text: "compare Irvine and Pasadena" },
     { id: "a", role: "assistant", live: true, text: TEXT, view: compare, after: "You can compare up to five cities in one question." },

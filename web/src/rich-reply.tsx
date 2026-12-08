@@ -16,7 +16,7 @@ function inline(text: string): ReactNode {
   ));
 }
 
-// UI formatting plan D175: a whole line "Label: value" is a labelled fact. The label is short (at most 40 characters),
+// A whole line "Label: value" is a labelled fact. The label is short (at most 40 characters),
 // starts with a capital, and has no period, asterisk or colon of its own, so a time ("10:30"), a link ("https://…") or
 // a sentence is never taken for one. A value of two sentences or more than 200 characters is prose ("Note: …. …"), and
 // stays a paragraph. The label may be bold either side of the colon ("*Pool:* Yes", "**Pool**: Yes").
@@ -33,7 +33,7 @@ export function labelRow(line: string): { label: string; value: string } | undef
 
 type Block = { kind: "paragraph" | "list"; lines: string[] } | { kind: "rows"; rows: Array<{ label: string; value: string }> } | { kind: "rule" } | { kind: "source"; line: string };
 
-// D177: the source line is the answer's caption, kept visible and word for word, not a labelled fact.
+// The source line is the answer's caption, kept visible and word for word, not a labelled fact.
 const SOURCE = /^Source:\s/;
 
 /**

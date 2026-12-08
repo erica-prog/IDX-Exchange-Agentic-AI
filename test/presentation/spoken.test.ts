@@ -1,4 +1,4 @@
-// The spoken version of a reply (plan D31-A): every agent's written reply can be spoken, with the same
+// The spoken version of a reply: every agent's written reply can be spoken, with the same
 // figures, no markup or internal ids, no agent names or links, and a bounded length.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";

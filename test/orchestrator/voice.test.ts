@@ -1,4 +1,4 @@
-// Voice notes beside the written reply (plan D31-A, D33): the user is asked once, chooses in plain words,
+// Voice notes beside the written reply: the user is asked once, chooses in plain words,
 // and the choice is kept; a voice note is answered aloud; nothing spoken differs from what is written.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";

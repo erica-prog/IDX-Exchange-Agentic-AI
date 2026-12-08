@@ -50,7 +50,7 @@ export function formatPropertyCard(listing: ActiveListing): string {
 type DomFields = Pick<ActiveListing, "daysOnMarket" | "onMarketDate" | "updatedAt"> & { cumulativeDaysOnMarket?: number | null };
 
 /**
- * D65: the feed's day count is a snapshot taken when the row was last refreshed, not a count to today. The
+ * The feed's day count is a snapshot taken when the row was last refreshed, not a count to today. The
  * total across relistings is used when it is higher; a count of 0 on a row refreshed after the listing date
  * is a reset, not a fact, and is not printed.
  */
@@ -126,7 +126,7 @@ export function formatListingsForWhatsApp(listings: ActiveListing[], options: { 
 }
 
 // ---------------------------------------------------------------------------
-// Sold homes (ADR-0007): the sale leads every card, so a sold home never reads as one for sale.
+// Sold homes: the sale leads every card, so a sold home never reads as one for sale.
 // ---------------------------------------------------------------------------
 
 export function percentOfList(closePrice: number, listPrice: number | null): string | null {
@@ -165,7 +165,7 @@ export function yesNo(value: boolean | null): string {
 
 /**
  * A lot area worth stating: none over one square mile (640 acres). The feed has rows where acreage was keyed into the
- * square-feet field (a 950 sq ft cabin on "18,490 acres"); leaving such a lot out says nothing false (Issues-2 D171).
+ * square-feet field (a 950 sq ft cabin on "18,490 acres"); leaving such a lot out says nothing false.
  */
 export const MAX_LOT_SQFT = 640 * 43_560;
 export function plausibleLot(sqft: number | null | undefined): number | null {
@@ -194,7 +194,7 @@ export function mapLink(latitude: number | null, longitude: number | null): stri
 export const LEVEL_LABELS: Record<string, string> = { One: "one level", Two: "two levels", ThreeOrMore: "three or more levels", MultiSplit: "split level", "One,Two": "one and two levels" };
 
 /**
- * The grouped details card for a sale (D11-A): Sale, Home, Location, Representation.
+ * The grouped details card for a sale: Sale, Home, Location, Representation.
  * Blank fields are omitted. Pool and view always show yes, no, or not reported; the rarer
  * flags (fireplace, new construction, basement, waterfront) show only when recorded.
  */
@@ -258,7 +258,7 @@ export function formatSoldHomeDetails(home: SoldHomeDetails, position?: number, 
   ].join("\n");
 }
 
-/** What an opened sale invites (D139): a closing line on WhatsApp, buttons on the web. */
+/** What an opened sale invites: a closing line on WhatsApp, buttons on the web. */
 export const SOLD_DETAIL_FOLLOW_UP = followUp('Say **"more like this"** for homes for sale like it, **"similar sales"** for what homes like it sold for, or **"how\'s the market there"** for the numbers.', [
   { label: "Homes for sale like it", message: "more like this" },
   { label: "Similar sales", message: "similar sales" },
@@ -274,7 +274,7 @@ export interface DetailSubject {
 }
 
 /**
- * Issues-3 D198 (AC-I5): the buttons on one home's details name the home and carry its ID, so the bubble shows the home
+ * The buttons on one home's details name the home and carry its ID, so the bubble shows the home
  * and the ask reaches it whatever the conversation has moved to. The closing line WhatsApp shows is unchanged.
  */
 export function boundDetailFollowUp(base: FollowUp, home: DetailSubject, status: "Active" | "Sold", asks: ReadonlyArray<readonly [DetailAsk, (street: string) => string]>): FollowUp {
@@ -354,7 +354,7 @@ export function formatListingDetails(listing: ListingDetails, position?: number,
   const remarks = listingDescription(listing)?.preview ?? "No description from the listing agent.";
   const lot = lotSize(listing.lotSqft, listing.lotAcres, "sqft");
   const agent = [listing.listAgent, listing.listOffice ? `(${listing.listOffice})` : null].filter(Boolean).join(" ");
-  // Issues-2 D171: the same facts as the detail view. A blank fireplace or new-construction flag is left out, never "no".
+  // The same facts as the detail view. A blank fireplace or new-construction flag is left out, never "no".
   const facts = [
     [listing.yearBuilt ? `Built ${listing.yearBuilt}` : null, listing.newConstruction ? "New construction" : null].filter(Boolean).join(", ") || null,
     listing.mainLevelBedrooms && listing.beds ? `${listing.mainLevelBedrooms} of ${listing.beds} bedrooms on the main level` : null,
@@ -385,7 +385,7 @@ export function formatListingDetails(listing: ListingDetails, position?: number,
   ].join("\n");
 }
 
-/** What an open active listing invites (D139): a closing line on WhatsApp, buttons on the web. */
+/** What an open active listing invites: a closing line on WhatsApp, buttons on the web. */
 export const DETAIL_FOLLOW_UP = followUp('Say "more like this" for similar homes, "can I offer less?" for the negotiating picture, or "how\'s the market there" for the numbers.', [
   { label: "More like this", message: "more like this" },
   { label: "Can I offer less?", message: "can I offer less?" },

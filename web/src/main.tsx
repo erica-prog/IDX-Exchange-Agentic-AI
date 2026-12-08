@@ -44,7 +44,7 @@ import { BrandMark } from "./brand.js";
 
 const uid = () => crypto.randomUUID();
 
-/** The chip a user bubble shows for a card action (D173). */
+/** The chip a user bubble shows for a card action. */
 function chip(h: Home, action: string): MessageHome {
   return { id: h.id, name: h.name, city: h.city, action, ...(h.photoUrl ? { photoUrl: h.photoUrl } : {}), ...(h.kind ? { kind: h.kind } : {}) };
 }
@@ -52,11 +52,11 @@ function savedChip(h: SavedHome, action: string): MessageHome {
   return { id: h.id, name: h.name, city: h.city, action, ...(h.photo ? { photoUrl: h.photo } : {}), ...(h.kind ? { kind: h.kind } : {}) };
 }
 const ACTION_WORDS: Partial<Record<ResultAction["kind"], string>> = { why: "Why this home?", negotiate: "Can I offer less?", hide: "Hide this home" };
-/** Issues-3 D198: what the bubble says a details button did, beside the home's photo and address. */
+/** What the bubble says a details button did, beside the home's photo and address. */
 const DETAIL_WORDS = { similar: "More like this", negotiate: "Can I offer less?", sales: "Sales like it", market: "Market summary" } as const;
 /**
  * A follow-up button bound to one card's listing shows that home in the bubble too. A button on one home's details
- * (Issues-3 D198) takes the home from that details view and its photo.
+ * takes the home from that details view and its photo.
  */
 function actionChip(a: ReplyAction, m: Pick<ChatMessage, "homes" | "view" | "photo">): MessageHome | undefined {
   const bound = a.resultAction && "home" in a.resultAction ? a.resultAction : undefined;
@@ -82,7 +82,7 @@ function initial() {
     };
   }
 }
-/** The sidebar's collapsed state, remembered in this browser (D86). Storage can be missing; the default is expanded. */
+/** The sidebar's collapsed state, remembered in this browser. Storage can be missing; the default is expanded. */
 const SIDEBAR_KEY = "idx-sidebar-collapsed";
 function readCollapsed(): boolean {
   try {
@@ -130,7 +130,7 @@ function App() {
       return !v;
     });
   }
-  // "Ask the primer" for a chat not started yet; a started chat keeps its own setting (D84).
+  // "Ask the primer" for a chat not started yet; a started chat keeps its own setting.
   const [newPrimer, setNewPrimer] = useState(link?.primer ?? false);
   const [chats, setChats] = useState<Conversation[]>(loaded.chats);
   const [activeId, setActiveId] = useState<string | null>(
@@ -141,7 +141,7 @@ function App() {
   const [searching, setSearching] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [warning, setWarning] = useState(loaded.warning);
-  // Saved Homes (D147): kept in this browser, with the drawer's trigger remembered so focus returns to it.
+  // Saved Homes: kept in this browser, with the drawer's trigger remembered so focus returns to it.
   const [saved, setSaved] = useState<SavedHome[]>(() => {
     try {
       return loadSaved(window.localStorage);
@@ -204,7 +204,7 @@ function App() {
     }
   }, [chats]);
   useEffect(() => {
-    // AC-W10: a script's smooth scroll ignores the CSS rule, so the preference is read here too.
+    // A script's smooth scroll ignores the CSS rule, so the preference is read here too.
     // Inline paging/filtering keeps the visitor at the cards they are reading rather than scrolling to the bottom.
     const still = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     bottom.current?.scrollIntoView({ behavior: still ? "auto" : "smooth" });
@@ -635,7 +635,7 @@ function App() {
             onClose={closeSaved}
             onRemove={(id) => updateSaved(saved.filter((s) => s.id !== id))}
             busy={busy}
-            // D170: by the home's ID, not a result page, because the shortlist outlives the server's pages.
+            // By the home's ID, not a result page, because the shortlist outlives the server's pages.
             onOpen={(h) => {
               closeSaved();
               void send(`View details for ${h.name}`, { kind: "openHome", home: h.id, status: h.status }, savedChip(h, h.status === "Sold" ? "View sale details" : "View details"));
@@ -705,7 +705,7 @@ function App() {
                 >
                   {m.role === "user" ? (
                     m.home ? (
-                      // D173: the home the visitor acted on, by its photo and address, never "#N".
+                      // The home the visitor acted on, by its photo and address, never "#N".
                       <div className="user-bubble with-home">
                         <span className="bubble-thumb" aria-hidden="true">
                           <HomeImage home={m.home} bare />
@@ -730,7 +730,7 @@ function App() {
                       </div>
                       {m.photo ? <ListingPhoto photo={m.photo} /> : null}
                       {m.view ? (
-                        // D138: the answer as components; its text stays for Copy.
+                        // The answer as components; its text stays for Copy.
                         <AnswerView
                           view={m.view}
                           onSend={(message) => void send(message)}
@@ -768,7 +768,7 @@ function App() {
                           busy={busy}
                           isSaved={(id) => saved.some((s) => s.id === id)}
                           onToggleSave={(home) => updateSaved(toggleSaved(saved, home))}
-                          // D173: every card click carries the listing's ID: by its result page, or by ID alone (as Saved Homes does).
+                          // Every card click carries the listing's ID: by its result page, or by ID alone (as Saved Homes does).
                           onOpen={(h) => {
                             const label = homeStatus(h) === "Sold" ? "View sale details" : "View details";
                             void send(`View details for ${h.name}`, h.pageId ? { kind: "open", page: h.pageId, home: h.id } : { kind: "openHome", home: h.id, status: homeStatus(h) }, chip(h, label));

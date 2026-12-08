@@ -1,4 +1,4 @@
-// The primer overview and its lesson pages (Figma "Primer overview" and "MLS fundamentals"; D88, D89, D94, D95).
+// The primer overview and its lesson pages (and "MLS fundamentals").
 
 import { Fragment } from "react";
 import { GROUPS, LESSONS, PRIMER_TITLE, TRESTLE_TITLE, groupOf, lessonBySlug, pad, type Block, type Lesson } from "./content/primer.js";
@@ -77,7 +77,7 @@ export function PrimerOverview() {
   );
 }
 
-/** One lesson block. The chat's lesson card draws its stepper, table and list with this too (Issues-2 R3), marking
+/** One lesson block. The chat's lesson card draws its stepper, table and list with this too, marking
  * the stage an answer is about with `current`. */
 export function BlockView({ block, current }: { block: Block; current?: number }) {
   switch (block.kind) {

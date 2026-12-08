@@ -1,4 +1,4 @@
-// The web chat server (D47 to D53): the browser reaches the same orchestrator as WhatsApp, a visitor is a
+// The web chat server: the browser reaches the same orchestrator as WhatsApp, a visitor is a
 // server-set cookie, each chat is its own conversation, and requests from other sites are refused.
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -113,7 +113,7 @@ describe("web chat server", () => {
     assert.match(last.reply.error ?? "", /Too many messages/);
   });
 
-  test("IDX-WEB-016 D139: the closing hint leaves the web text and its actions come back as buttons; WhatsApp keeps the line", () => {
+  test("IDX-WEB-016 the closing hint leaves the web text and its actions come back as buttons; WhatsApp keeps the line", () => {
     const followUp = { text: 'Say "#2" for a sale\'s details, "more" for older sales.', actions: [{ label: "Older sales", message: "more" }] };
     const reply = `*Recent sales in Pasadena*\n#1 7 Sample Ave\n\n${followUp.text}`;
     const web = toWebReply({ reply, provenance: [], followUp });
@@ -126,7 +126,7 @@ describe("web chat server", () => {
     assert.equal(toWebReply({ reply, provenance: [] }).text, reply);
   });
 
-  test("IDX-WEB-017 D138: a reply's view reaches the page unchanged beside its text; a reply without one has none", () => {
+  test("IDX-WEB-017 a reply's view reaches the page unchanged beside its text; a reply without one has none", () => {
     const view = { kind: "metricCompare" as const, title: "Days on market", lead: "Lead.", assistant: { title: "Assistant calculation", badge: "Used for assistant statistics", text: "Rule." }, document: { title: "Primer definition", badge: "Primer, section 8", text: "Definition." }, note: "Note." };
     const web = toWebReply({ reply: "*Days on market*\nRule.", provenance: ["Primer, section 8."], view });
     assert.deepEqual(web.view, view);
@@ -134,7 +134,7 @@ describe("web chat server", () => {
     assert.equal(toWebReply({ reply: "Plain.", provenance: [] }).view, undefined);
   });
 
-  test("IDX-WEB-019 review F1: when a view replaces the text, what the text said after the answer (a set-aside email step) is still shown under it", () => {
+  test("IDX-WEB-019 when a view replaces the text, what the text said after the answer (a set-aside email step) is still shown under it", () => {
     const view = { kind: "metricCompare" as const, title: "Days on market", lead: "Lead.", assistant: { title: "A", badge: "B", text: "Rule." }, document: { title: "C", badge: "D", text: "Definition." }, note: "Note." };
     const aside = "I haven't sent the Irvine market report. Say \"email me a market report for Irvine\" to see it again.";
     const web = toWebReply({ reply: `*Days on market*\nRule.\n\n${aside}`, provenance: [], view, trailing: aside });
@@ -143,7 +143,7 @@ describe("web chat server", () => {
     assert.equal(toWebReply({ reply: `Plain.\n\n${aside}`, provenance: [], trailing: aside }).after, undefined, "without a view the text already carries it");
   });
 
-  test("IDX-WEB-020 review F8/F10: a hint no button can carry becomes a plain sentence on the web, and a combined reply keeps both invitations", () => {
+  test("IDX-WEB-020 a hint no button can carry becomes a plain sentence on the web, and a combined reply keeps both invitations", () => {
     const hint = followUp('Say "why?" for how these are computed, or name a third city.', [], "Name a third city to add it to the comparison.");
     const web = toWebReply({ reply: `*Irvine vs Pasadena*\nRows.\n\n${hint.text}`, provenance: [], followUp: hint });
     assert.equal(web.text, "*Irvine vs Pasadena*\nRows.\n\nName a third city to add it to the comparison.");
@@ -154,7 +154,7 @@ describe("web chat server", () => {
     assert.equal(mergeFollowUps(undefined, undefined), undefined);
   });
 
-  test("IDX-WEB-021 D150/D155: each card carries its ZIP, illustration type, HOA as recorded (fee, none, or not reported, never $0), days on market, and for a sold home its close date and year built", () => {
+  test("IDX-WEB-021 each card carries its ZIP, illustration type, HOA as recorded (fee, none, or not reported, never $0), days on market, and for a sold home its close date and year built", () => {
     const base = listing(1, "Pasadena");
     const fee = { ...base, listingId: "a", zip: "91105", type: "Condominium", hoa: 908, hasHoa: true };
     const none = { ...base, listingId: "b", type: "Townhouse", hoa: null, hasHoa: false };
@@ -171,7 +171,7 @@ describe("web chat server", () => {
     assert.ok(!JSON.stringify(homes).includes('"hoa":0'), "no $0 HOA");
   });
 
-  test("IDX-WEB-022 D152/D154: /api/config gives the Maps key only when one is set; the page sends its origin as referrer while the API keeps none; homes carry their pins", async () => {
+  test("IDX-WEB-022 /api/config gives the Maps key only when one is set; the page sends its origin as referrer while the API keeps none; homes carry their pins", async () => {
     const none = await fetch(`${base}/api/config`);
     assert.deepEqual(await none.json(), { maps: null });
     assert.equal(none.headers.get("referrer-policy"), "no-referrer");
@@ -203,7 +203,7 @@ describe("web chat server", () => {
     const detail = toWebReply({ reply: "#2 *19 Rippling, Irvine*\n$2,999,000 | 5bd/3ba\nPhoto (1 of 6, from the MLS feed; links can expire): https://media.example.com/a/b.jpg\n\nRemarks.", provenance: [] });
     assert.deepEqual(detail.photo, { url: "https://media.example.com/a/b.jpg", alt: "Listing photo of 19 Rippling, Irvine", count: 6 });
     assert.ok(!detail.text.includes("https://"), "the long link is not shown as text");
-    // D112: the server cannot know how many of the feed's photos still exist, so the text gives no count; the page's caption does.
+    // The server cannot know how many of the feed's photos still exist, so the text gives no count; the page's caption does.
     assert.match(detail.text, /The listing’s first MLS photo is shown above\./);
     assert.doesNotMatch(detail.text, /Photo 1 of 6/);
     assert.equal(toWebReply({ reply: "*Home*\nPhoto (1 of 2, from the MLS feed; links can expire): http://insecure.example/x.jpg", provenance: [] }).photo, undefined, "only an https link becomes a picture");
@@ -218,7 +218,7 @@ describe("web chat server", () => {
     const reply = toWebReply({ reply: "*Homes*\n\n#1 *1 Sample Ave*\nfacts\n\n#2 *2 Sample Ave*\nfacts\n\n#3 *3 Sample Ave*\nfacts", shown: [withPhoto, insecure, none], provenance: [] });
     assert.deepEqual(reply.homes?.map((h) => [h.address, h.photoUrl]), [["1 Sample Ave", "https://media.example.com/1/first.jpg"], ["2 Sample Ave", undefined], ["3 Sample Ave", undefined]]);
   });
-  test("IDX-WEB-008 D84: 'source: primer' on a message turns on primer-only answers for that message; any other value is ignored", async () => {
+  test("IDX-WEB-008 'source: primer' on a message turns on primer-only answers for that message; any other value is ignored", async () => {
     const seen: Array<boolean | undefined> = [];
     const probe = createWebServer({ deps, turn: async (_user, _message, d) => { seen.push(d.primerOnly); return { reply: "ok", provenance: [] } as never; } });
     await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
@@ -250,7 +250,7 @@ describe("web chat server", () => {
     assert.equal(other.reply.photo, undefined, "a home without a photo never inherits the previous gallery");
   });
 
-  test("IDX-WEB-018 D139: through the web API a page of homes and an opened home carry no typed hints, only buttons", async () => {
+  test("IDX-WEB-018 through the web API a page of homes and an opened home carry no typed hints, only buttons", async () => {
     // Type and budget given, so nothing is left to ask and the reply ends with the generic invitation.
     const first = await post({ conversationId: CHAT_B, message: "condos in Hemet under 600k" });
     const visible = (r: WebReply) => [r.text, r.after ?? ""].join("\n");
@@ -259,7 +259,7 @@ describe("web chat server", () => {
     assert.deepEqual(first.reply.actions?.map((a) => a.message), ["what sold here", "how's the market there"], "the invitations are buttons");
     const detail = await post({ conversationId: CHAT_B, message: "#1" }, { Cookie: first.cookie! });
     assert.doesNotMatch(visible(detail.reply), /Say "/);
-    // Issues-3 D198: the details buttons name the home and carry its ID.
+    // The details buttons name the home and carry its ID.
     assert.ok(detail.reply.actions?.some((a) => a.message === "More like 1 Sample Ave" && a.resultAction?.kind === "homeAsk"));
   });
 
@@ -270,7 +270,7 @@ describe("web chat server", () => {
     assert.ok(detail.reply.description!.full.endsWith("The final sentence remains available."));
     assert.ok(detail.reply.description!.full.length > detail.reply.description!.preview.length);
     assert.ok(!detail.reply.text.includes("A spacious home"), "the description isn't duplicated above the control");
-    // D139: the "more like this" hint is buttons on the web, not text under the description.
+    // The "more like this" hint is buttons on the web, not text under the description.
     assert.doesNotMatch(detail.reply.after!, /Say "/);
     assert.deepEqual(detail.reply.actions?.map((a) => a.message), ["More like 2 Sample Ave", "Can I offer less on 2 Sample Ave?", "Hemet market summary"], "Issues-3 D198: bound to the home");
     assert.match(detail.reply.after!, /Source: active MLS listing/);
@@ -358,7 +358,7 @@ describe("web chat server", () => {
     }
   });
 
-  test("IDX-WEB-023 D162: web searches emit resultPage, page twice inline, filter by type preserving city/budget/scope, reopen earlier cards after another search, run per-card More like this without hard sold caps, and keep WhatsApp typed follow-ups", async () => {
+  test("IDX-WEB-023 web searches emit resultPage, page twice inline, filter by type preserving city/budget/scope, reopen earlier cards after another search, run per-card More like this without hard sold caps, and keep WhatsApp typed follow-ups", async () => {
     const types = ["SingleFamilyResidence", "Condominium", "Townhouse"] as const;
     const pool: ActiveListing[] = Array.from({ length: 9 }, (_, i) => ({
       ...listing(i + 1, "Hemet"),
@@ -537,9 +537,9 @@ describe("web chat server", () => {
 });
 
 
-// Issues-2 S1 (docs/plans/issues-2-parity-plan.md, D170, AC-S2/AC-S3): the Saved Homes drawer opens and emails a home
+// The Saved Homes drawer opens and emails a home
 // by its ID, with no result page, because the shortlist outlives the server's pages.
-describe("Saved Homes actions (Issues-2 S1)", () => {
+describe("Saved Homes actions", () => {
   const soldHome = { ...listing(101, "Pasadena"), status: "sold", listingId: "sold:101", listingKey: 101, closePrice: 870_000, listPrice: 860_000, originalListPrice: 860_000, closeDate: "2026-08-10", yearBuilt: 2005, lotSqft: null, levels: "One", garageSpaces: 2 } as unknown as SoldHome;
   let gone = "";
   const lookedUp: string[][] = [];
@@ -577,7 +577,7 @@ describe("Saved Homes actions (Issues-2 S1)", () => {
     lookedUp.length = 0;
   });
 
-  test("IDX-WEB-025 AC-S2: 'View details' from Saved Homes opens that home by its ID in a fresh chat (no result page), reads it again from the feed, opens a closed sale's record, and says plainly when a listing is gone", async () => {
+  test("IDX-WEB-025 'View details' from Saved Homes opens that home by its ID in a fresh chat (no result page), reads it again from the feed, opens a closed sale's record, and says plainly when a listing is gone", async () => {
     const open = await send({ conversationId: CHAT_A, message: "View details for 3 Sample Ave", resultAction: { kind: "openHome", home: "3", status: "Active" } });
     assert.equal(open.status, 200);
     assert.equal(open.reply.view?.kind, "homeDetail");
@@ -595,7 +595,7 @@ describe("Saved Homes actions (Issues-2 S1)", () => {
     assert.equal(vanished.reply.view, undefined);
   });
 
-  test("IDX-WEB-032 Issues-3 D198: a details button posts its home by ID and is answered about that home; a malformed or page-bound home ask is refused", async () => {
+  test("IDX-WEB-032 a details button posts its home by ID and is answered about that home; a malformed or page-bound home ask is refused", async () => {
     const offer = await send({ conversationId: CHAT_A, message: "Sales like 3 Sample Ave", resultAction: { kind: "homeAsk", ask: "sales", home: "3", status: "Active" } });
     assert.equal(offer.status, 200);
     assert.ok(lookedUp.length && lookedUp.every((ids) => ids.length === 1 && ids[0] === "3"), "the home is read again by its ID, and only it");
@@ -613,7 +613,7 @@ describe("Saved Homes actions (Issues-2 S1)", () => {
     }
   });
 
-  test("IDX-WEB-026 AC-S3, ADR-0009: 'Email me listing' from Saved Homes asks for the address, reads it back, previews, and sends only on 'send'; a gone or sold home has no listing to email; malformed actions are refused", async () => {
+  test("IDX-WEB-026 'Email me listing' from Saved Homes asks for the address, reads it back, previews, and sends only on 'send'; a gone or sold home has no listing to email; malformed actions are refused", async () => {
     const outbox = new MemoryOutbox();
     const transport = { sent: [] as Array<{ to: string; subject: string; text?: string }>, async sendMail(m: { to: string; subject: string; html: string; text?: string }) { this.sent.push(m); return {}; } };
     useOutbox(outbox);
@@ -658,7 +658,7 @@ describe("Saved Homes actions (Issues-2 S1)", () => {
   });
 });
 
-describe("Recent sales as cards (Issues-2 G1)", () => {
+describe("Recent sales as cards", () => {
   const sale = (n: number) => ({ listingKey: 200 + n, address: `${n} Sold St`, city: "Pasadena", closeDate: `2026-08-${String(14 - n).padStart(2, "0")}`, closePrice: 900_000 + n * 1_000, listPrice: 899_000, livingArea: 1_400, beds: 3, baths: 2, daysOnMarket: 12, pricePerSqft: 643 + n });
   // Odd sales are condos, so the type pill has something to filter.
   const isCondo = (key: number) => key % 2 === 1;
@@ -713,7 +713,7 @@ describe("Recent sales as cards (Issues-2 G1)", () => {
 
   const SOURCE = /^Source: MLS closed sales \(sale prices, not asking prices\), closed Aug \d+, 2026( to Aug \d+, 2026)?; newest first from the sales of Aug 14, 2025 to Aug 14, 2026; data through Aug 14, 2026\. These homes sold; they are not for sale\.$/;
 
-  test("IDX-WEB-027 AC-G1/G2, D172: recent sales and older sales come back as sold cards on a result page, with the source line under them, no 'Open sale #N', a type pill that filters the sales, and cards that open the sale", async () => {
+  test("IDX-WEB-027 recent sales and older sales come back as sold cards on a result page, with the source line under them, no 'Open sale #N', a type pill that filters the sales, and cards that open the sale", async () => {
     const first = await send({ conversationId: CHAT_A, message: "what sold recently in Pasadena" });
     assert.equal(first.status, 200);
     assert.equal(first.reply.text, "*Recent sales in Pasadena*");
@@ -744,7 +744,7 @@ describe("Recent sales as cards (Issues-2 G1)", () => {
     assert.match(opened.reply.text, /2 Sold St, Pasadena\*\* \(sold, not for sale\)/);
   });
 
-  test("IDX-WEB-028 D172: the cards replace the lines only when every sale is found; WhatsApp keeps the numbered text, now with its source line; a sales page's controls leave the search filters alone", async () => {
+  test("IDX-WEB-028 the cards replace the lines only when every sale is found; WhatsApp keeps the numbered text, now with its source line; a sales page's controls leave the search filters alone", async () => {
     missing = "sold:203";
     const partial = await send({ conversationId: CHAT_B, message: "what sold recently in Pasadena" });
     assert.equal(partial.reply.homes, undefined);
@@ -774,7 +774,7 @@ describe("Recent sales as cards (Issues-2 G1)", () => {
   });
 });
 
-describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
+describe("Homes by identity, not #N, on the web", () => {
   // Odd listings are in San Jacinto, even ones in Hemet, so "Same city only" has a city to name.
   const city = (id: string) => (Number(id) % 2 ? "San Jacinto" : "Hemet");
   const requests: RecommendRequest[] = [];
@@ -809,10 +809,10 @@ describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
     process.env.IDX_VOICE = "off";
     requests.length = 0;
   });
-  /** AC-N1: every string the page would draw, the source lines aside (they are the agent's method notes). */
+  /** Every string the page would draw, the source lines aside (they are the agent's method notes). */
   const drawn = (r: WebReply) => JSON.stringify({ ...r, sourceLines: undefined });
 
-  test("IDX-WEB-029 AC-N1/N2, D173: recommendations come back as a result page of cards with no '#N' anywhere; the numbered buttons are bound to a listing and named by its address; Show more pages them", async () => {
+  test("IDX-WEB-029 recommendations come back as a result page of cards with no '#N' anywhere; the numbered buttons are bound to a listing and named by its address; Show more pages them", async () => {
     const search = await send({ conversationId: CHAT_A, message: "homes in Hemet under 600k" });
     const recs = await send({ conversationId: CHAT_A, message: "more like #1" }, search.cookie);
     assert.equal(recs.status, 200);
@@ -840,7 +840,7 @@ describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
     assert.doesNotMatch(drawn(why.reply), /#\d/);
   });
 
-  test("IDX-WEB-030 AC-N3, D173: Hide drops exactly that card's listing after paging and after another search; a filter on a ranked list is refused as expired; WhatsApp keeps its numbers (AC-N4)", async () => {
+  test("IDX-WEB-030 Hide drops exactly that card's listing after paging and after another search; a filter on a ranked list is refused as expired; WhatsApp keeps its numbers", async () => {
     const search = await send({ conversationId: CHAT_A, message: "homes in Hemet under 600k" });
     const recs = await send({ conversationId: CHAT_A, message: "more like #1" }, search.cookie);
     const more = await send({ conversationId: CHAT_A, message: "Show more homes", resultAction: { page: recs.reply.resultPage!.id, kind: "next" } }, recs.cookie);
@@ -862,7 +862,7 @@ describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
     const filtered = await send({ conversationId: CHAT_A, message: "Condo", resultAction: { page: late.reply.resultPage!.id, kind: "filter", type: "Condominium" } }, late.cookie);
     assert.equal(filtered.status, 409, "a ranked list has no type filter");
 
-    // AC-N4: WhatsApp keeps the numbered cards, the numbered hint, and "not #N" typing.
+    // WhatsApp keeps the numbered cards, the numbered hint, and "not #N" typing.
     const h = recDeps();
     await orchestrate("whatsapp:n1", "homes in Hemet under 600k", h);
     const text = await orchestrate("whatsapp:n1", "more like #1", h);
@@ -873,7 +873,7 @@ describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
     assert.match(typed.reply, /^Less like 12 Sample Ave\./);
   });
 
-  test("IDX-WEB-031 D173: on a result page a numbered button becomes a card-bound one or is left out; a matched list's difference becomes the card's note; without a page the buttons are the agent's own", () => {
+  test("IDX-WEB-031 on a result page a numbered button becomes a card-bound one or is left out; a matched list's difference becomes the card's note; without a page the buttons are the agent's own", () => {
     const page = { id: "33333333-cccc-4ccc-8ccc-cccccccccccc", type: null, more: false } as const;
     const homes = [{ id: "sold:7", position: 1, address: "7 Sold St" }, { id: "sold:8", position: 2, address: "8 Sold St" }] as WebHome[];
     const actions = [

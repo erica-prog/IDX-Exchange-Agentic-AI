@@ -1,4 +1,4 @@
-// The grounded rewrite of a knowledge reply (ADR-0008, D19-A, slice S6): sent only when every
+// The grounded rewrite of a knowledge reply: sent only when every
 // sentence cites a passage and every number appears in one; otherwise the template is sent.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
@@ -42,7 +42,7 @@ describe("knowledge narration with citation grounding", () => {
     assert.equal(outcome.outcome, "narrated");
     assert.match(outcome.text, /^DOM means days on market/);
     assert.match(outcome.text, /\n\[1\] From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)\.\n\[2\] How this assistant computes it \(its rule "Days on market, as this assistant counts it"\)\./);
-    // D139: the follow-up hint is the agent's, appended by the orchestrator after narration; the rewrite carries none.
+    // The follow-up hint is the agent's, appended by the orchestrator after narration; the rewrite carries none.
     assert.doesNotMatch(outcome.text, /Say "/);
     assert.deepEqual(outcome.usage, { calls: 1, inputTokens: 100, outputTokens: 20 });
     assert.match(llm.calls[0]?.system ?? "", /Answer using\nonly the context below/);
@@ -91,7 +91,7 @@ describe("knowledge narration with citation grounding", () => {
 });
 
 describe("knowledge narration: the review round of 2026-11-04", () => {
-  test("IDX-KB-046 the saved-document line survives a rewrite, the stale note stays out of it (D143), and the fallback log carries codes only", async () => {
+  test("IDX-KB-046 the saved-document line survives a rewrite, the stale note stays out of it, and the fallback log carries codes only", async () => {
     const summary = hit("summary:pasadena-2026-11-04", "summary", "This assistant's saved market summary", "Pasadena summary generated 2026-11-04, sales data through 2026-08-14", "Pasadena summary", "Pasadena sold for a median of $1,298,000 in 441 sales.", 0.57, 1);
     const facts: KnowledgeFacts = { kind: "knowledge", query: "what did your Pasadena summary say", hits: [summary], shown: [summary.chunkId], abstain: false, stale: ["schema_doc: docs/data-schema.md changed after the chunks were built"] };
     const narrated = await narrateKnowledge("template", facts, new StubLlm({ text: ["Pasadena's median was $1,298,000 across 441 sales [1]."] }));

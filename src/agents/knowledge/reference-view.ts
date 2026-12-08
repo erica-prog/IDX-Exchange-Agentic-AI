@@ -1,4 +1,4 @@
-// The web's one frame for answers from the reference material (Issues-2 D163-D166). The knowledge agent builds the
+// The web's one frame for answers from the reference material. The knowledge agent builds the
 // text as before (WhatsApp sends it unchanged) and passes the same passages here. What the view says comes from those
 // passages; the lesson header, stepper or table, notes and takeaway come from the Guides lesson the primer passage
 // belongs to (src/presentation/primer-lessons.ts, checked against the chunk files by the guide tests).
@@ -14,7 +14,7 @@ const unstar = (t: string) => t.replace(/\*([^*\n]+)\*/g, "$1").trim();
 
 /**
  * A passage's text as paragraphs and items. The primer keeps its bullets inline ("... are: • Inspection contingency —
- * buyer can cancel ..."), which the old page drew as one dense paragraph (issues-2, screenshot 4).
+ * buyer can cancel ..."), which would otherwise show as one dense paragraph.
  */
 export function splitPassage(text: string): { paragraphs: string[]; items?: Array<{ term?: string; text: string }> } {
   const parts = text.split(/\s*•\s+/);
@@ -125,7 +125,7 @@ export function referenceView(input: ReferenceInput): ReferenceAnswerView {
   };
 }
 
-/** "Not covered", "unavailable", "the primer doesn't cover that": a short notice in the same frame (D166, AC-R7). */
+/** "Not covered", "unavailable", "the primer doesn't cover that": a short notice in the same frame. */
 export function noticeView(kind: "not-covered" | "unavailable" | "primer-not-covered" | "nothing-more", text: string, hits: readonly KnowledgeHit[] = []): ReferenceAnswerView {
   const titles = { "not-covered": "Not in my reference material", unavailable: "Reference material unavailable", "primer-not-covered": "Not in the primer", "nothing-more": "That's everything on this" } as const;
   if (kind === "nothing-more") {

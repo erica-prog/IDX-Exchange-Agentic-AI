@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// Answers as components, result cards and Saved Homes (docs/plans/chat-ux-refresh-plan.md, W2-W4). The browser
+// Answers as components, result cards and Saved Homes. The browser
 // tests run on the scripted demo, which has no views, so each test opens a saved conversation whose replies carry
 // the views the live server sends (their shape is the server's, src/presentation/reply-view.ts). Buttons then send
 // messages to the demo client, which is enough to see what they send.
@@ -84,7 +84,7 @@ async function openSaved(page: Page, messages: unknown[]) {
   await page.getByRole("button", { name: /^Views/ }).first().click();
 }
 
-test("IDX-UI-046 AC-W3/W4/W6: the property types draw as one card per primer row, DOM as two cards side by side (stacked on a phone), and buttons send their message", async ({ page }) => {
+test("IDX-UI-046 the property types draw as one card per primer row, DOM as two cards side by side (stacked on a phone), and buttons send their message", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, [
     reply("types", "*Property Types*\nThe primer explains 5 property types.", { view: TYPES, actions: [{ label: "Compare condo and townhouse", message: "What's the difference between a condo and a townhouse?" }] }),
@@ -111,7 +111,7 @@ test("IDX-UI-046 AC-W3/W4/W6: the property types draw as one card per primer row
   await expect(page.locator(".user-bubble").last()).toHaveText("condos");
 });
 
-test("IDX-UI-047 AC-W5: the market panel puts the scope above the KPIs, its chart is inspectable by keyboard, the table matches, and the report action sends the email request", async ({ page }) => {
+test("IDX-UI-047 the market panel puts the scope above the KPIs, its chart is inspectable by keyboard, the table matches, and the report action sends the email request", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, [reply("market", "*Pasadena market snapshot*", { view: MARKET }), reply("thin", "*Thin*", { view: { ...MARKET, city: "Thin", title: "Thin market snapshot", months: [MARKET.months[0]] } })]);
   const panel = page.locator(".market-panel").first();
@@ -140,7 +140,7 @@ test("IDX-UI-047 AC-W5: the market panel puts the scope above the KPIs, its char
   await expect(page.locator(".user-bubble").last()).toHaveText("email me a market report for Pasadena");
 });
 
-test("IDX-UI-048 AC-W7/W8: four cards a turn with the rest shown in place, Sold and price type on each, and a Saved Homes drawer that persists, closes with Escape, and returns focus", async ({ page }) => {
+test("IDX-UI-048 four cards a turn with the rest shown in place, Sold and price type on each, and a Saved Homes drawer that persists, closes with Escape, and returns focus", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, [reply("homes", "*Homes that sold*", { homes: [1, 2, 3, 4, 5].map((n) => home(n)) })]);
   const cards = page.locator(".home-tile");
@@ -169,7 +169,7 @@ test("IDX-UI-048 AC-W7/W8: four cards a turn with the rest shown in place, Sold 
   await expect(page.getByRole("button", { name: /^Saved \(1\)$/ })).toBeFocused();
 });
 
-test("IDX-UI-049 AC-W13/AC-W14: a home without a photo, or whose photo link fails, shows the type's illustration labelled as one; cards show price per sq ft, the sold date, ZIP and the facts the record has", async ({ page }) => {
+test("IDX-UI-049 a home without a photo, or whose photo link fails, shows the type's illustration labelled as one; cards show price per sq ft, the sold date, ZIP and the facts the record has", async ({ page }) => {
   await page.route("https://photos.example.test/**", (route) =>
     route.request().url().endsWith("ok.png")
       ? route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64") })
@@ -220,7 +220,7 @@ const DETAIL = {
   source: "MLS closed sale (sale price); data through Aug 14, 2026.",
 };
 
-test("IDX-UI-050 AC-W17: the home detail draws the illustration, KPI tiles, timeline, bold-label specs and representation by name, with the email action only for a home for sale", async ({ page }) => {
+test("IDX-UI-050 the home detail draws the illustration, KPI tiles, timeline, bold-label specs and representation by name, with the email action only for a home for sale", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, [reply("sold", "**111 S De Lacey Avenue 417, Pasadena** (sold, not for sale)", { view: DETAIL }), reply("active", "Active home", { view: { ...DETAIL, id: "9", status: "Active", statusDate: undefined, hasPhoto: true, representation: [] } })]);
   const sold = page.locator(".home-detail").first();
@@ -265,7 +265,7 @@ const ACTIVE_DETAIL = {
   representation: [{ label: "Listing agent", value: "Grace Zhang (CBC Sales Corporation)" }],
 };
 
-test("IDX-UI-065 AC-D1/D3, D171: an active home's detail draws the same groups as a sale, the previous list price in its history, and the listing agent by name from the active listing", async ({ page }) => {
+test("IDX-UI-065 an active home's detail draws the same groups as a sale, the previous list price in its history, and the listing agent by name from the active listing", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, [reply("active", "*22058 Manarola, Walnut*", { view: ACTIVE_DETAIL })]);
   const detail = page.locator(".home-detail").first();
@@ -311,7 +311,7 @@ const MAPS_STUB = `
   window.__idxMapsReady && window.__idxMapsReady();
 `;
 
-test("IDX-UI-051 AC-W15/AC-W16/D161: nothing goes to Google before Show map; importLibrary, retries, real gmp-click events, keyboard pins, auth failures and fallback links all work", async ({ page }) => {
+test("IDX-UI-051 nothing goes to Google before Show map; importLibrary, retries, real gmp-click events, keyboard pins, auth failures and fallback links all work", async ({ page }) => {
   const google: string[] = [];
   page.on("request", (r) => {
     // Maps only: the site's fonts come from Google Fonts on every page, as they did before this change.
@@ -357,7 +357,7 @@ test("IDX-UI-051 AC-W15/AC-W16/D161: nothing goes to Google before Show map; imp
   await expect(card.getByRole("button", { name: "Show map" })).toBeVisible();
 });
 
-test("IDX-UI-053 D162: inline search pages twice without duplicates or extra bubbles, filters by property type and back to All types, updates open map pins, runs More like this, and opens a home from the first batch", async ({ page }) => {
+test("IDX-UI-053 inline search pages twice without duplicates or extra bubbles, filters by property type and back to All types, updates open map pins, runs More like this, and opens a home from the first batch", async ({ page }) => {
   await page.route("**/api/config", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ maps: { key: "AIzaTEST_key-0123456789abcdef", mapId: "testmap" } }) }));
   await page.route("https://maps.googleapis.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: MAPS_STUB }));
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -451,7 +451,7 @@ const MAPS_REJECTS_KEY = `
   setTimeout(() => window.gm_authFailure && window.gm_authFailure(), 50);
 `;
 
-test("IDX-UI-055 AC-W16: when Google rejects the key after drawing the map, the chat stays on screen and the card offers the Google Maps links", async ({ page }) => {
+test("IDX-UI-055 when Google rejects the key after drawing the map, the chat stays on screen and the card offers the Google Maps links", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/api/config", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ maps: { key: "AIzaTEST_key-0123456789abcdef", mapId: "testmap" } }) }));

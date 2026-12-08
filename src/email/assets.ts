@@ -1,10 +1,10 @@
-// Images carried inside the email rather than linked (D68): the web app is not reachable from the internet, so
+// Images carried inside the email rather than linked: the web app is not reachable from the internet, so
 // nothing can host them. The logo travels as an inline attachment and the HTML refers to it by content ID.
 
 import { fileURLToPath } from "node:url";
 
 export const LOGO_CID = "idx-logo";
-/** Figma's 2x export of the logo node (IDXExchange-email-listing-design, 4:7): opaque, shown at 197x83. */
+/** The logo exported at 2x from the email design: opaque, shown at 197x83. */
 export const LOGO_PATH = fileURLToPath(new URL("./assets/idx-exchange-logo-email.png", import.meta.url));
 
 export interface InlineAttachment {

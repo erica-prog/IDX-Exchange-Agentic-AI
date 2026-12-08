@@ -1,4 +1,4 @@
-// Issues-3 D197: a definition asked after a city snapshot is only the definition. The city's figure for that metric is
+// A definition asked after a city snapshot is only the definition. The city's figure for that metric is
 // offered instead: a button on the web, and the closing line on WhatsApp, both sending a message the router reads as a
 // market question for that one metric in that city (IDX-RTR-279 checks every metric).
 
@@ -29,7 +29,7 @@ export function figureAction(metric: string, city: string): ReplyAction {
 const WHY = /(?:,\s*)?(?:or\s+)?"why\?" for where it came from\.$/;
 
 /**
- * The definition's closing line with the figure in it, one line still (AC-C7): 'Say "Irvine days on market" for the
+ * The definition's closing line with the figure in it, one line still: 'Say "Irvine days on market" for the
  * figure in Irvine, or "why?" for where it came from.' The figure's button follows the definition's own buttons.
  */
 export function withFigureOffer(next: FollowUp | undefined, metric: string, city: string): FollowUp {

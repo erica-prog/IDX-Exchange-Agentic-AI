@@ -1,4 +1,4 @@
-// Issues-3 D194: the two tables' column names, read from the schema notes' "columns of <table>" passages in
+// The two tables' column names, read from the schema notes' "columns of <table>" passages in
 // knowledge/chunks/schema.jsonl (tracked and in the deployed image; knowledge/text is neither). A question naming a
 // column ("tell me more about LA1_UserLastName", a bare "BuyerAgentLastName") is recognised by its exact name and
 // answered from that column's own sources, never from the nearest field.
@@ -97,7 +97,7 @@ export function parseColumnQuestion(text: string, context?: string): ColumnQuest
 }
 
 /**
- * A column in both tables, with no table named or shown (review F1, F4): the table whose schema note explains it
+ * A column in both tables, with no table named or shown: the table whose schema note explains it
  * ("meaning"), and the sales table when both or neither do, since the market numbers come from it.
  */
 function preferred(found: ColumnName[]): ColumnName | undefined {

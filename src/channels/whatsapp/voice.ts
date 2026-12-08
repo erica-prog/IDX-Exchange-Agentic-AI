@@ -1,4 +1,4 @@
-// The voice-note side of a WhatsApp reply (plan D31-A, D33). IDX decides per
+// The voice-note side of a WhatsApp reply. IDX decides per
 // user whether a reply is also spoken, and supplies the spoken text itself in
 // a `[[tts:text]]` block at the end of its output. The gateway runs Auto-TTS
 // in "tagged" mode: it strips the block from the visible text and synthesizes

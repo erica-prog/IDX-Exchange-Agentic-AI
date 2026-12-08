@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
 
-// Issues-2 R3 (docs/plans/issues-2-parity-plan.md, AC-R1 to AC-R7, D163-D168): every reference answer draws as one
+// Every reference answer draws as one
 // lesson card. The views come from web/test/fixtures/reference-views.json, written by the server's own code in
 // test/orchestrator/reference-answers.test.ts (the web contract test there), so these are the cards the live server sends today.
 
@@ -29,7 +29,7 @@ async function openSaved(page: Page, names: string[]) {
   await page.getByRole("button", { name: /^Reference/ }).first().click();
 }
 
-test("IDX-UI-058 AC-R1/R4, D164/D168: 'What does days on market mean?' and 'what is DOM?' with the primer selected draw the same lesson card; only the order of the two definitions changes; Next and Open the full lesson work", async ({ page }) => {
+test("IDX-UI-058 'What does days on market mean?' and 'what is DOM?' with the primer selected draw the same lesson card; only the order of the two definitions changes; Next and Open the full lesson work", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, ["domOff", "domPrimer"]);
   const cards = page.locator(".reference-answer");
@@ -44,7 +44,7 @@ test("IDX-UI-058 AC-R1/R4, D164/D168: 'What does days on market mean?' and 'what
     await expect(card.locator(".ref-takeaway")).toContainText("Key takeaway");
     await expect(card.getByRole("link", { name: "Open the full lesson" })).toHaveAttribute("href", "/primer/days-on-market");
   }
-  // D164: the primer off puts this assistant's rule first; the primer selected puts the primer's definition first.
+  // The primer off puts this assistant's rule first; the primer selected puts the primer's definition first.
   await expect(cards.nth(0).locator(".compare-card .card-tag").first()).toHaveClass(/assistant/);
   await expect(cards.nth(1).locator(".compare-card .card-tag").first()).not.toHaveClass(/assistant/);
   await expect(cards.nth(0).locator(".rule-figures")).toContainText("Below 10");
@@ -55,7 +55,7 @@ test("IDX-UI-058 AC-R1/R4, D164/D168: 'What does days on market mean?' and 'what
   await expect(page.locator(".user-bubble").last()).toHaveText("What are the property types?");
 });
 
-test("IDX-UI-059 AC-R3/R5, D165: escrow marks stage 3 on the four-stage stepper, 'tell me more' is the same card marked continued with the contingencies as list items, and the property types are one card per type", async ({ page }) => {
+test("IDX-UI-059 escrow marks stage 3 on the four-stage stepper, 'tell me more' is the same card marked continued with the contingencies as list items, and the property types are one card per type", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, ["escrow", "more", "types"]);
   const escrow = page.locator(".reference-answer").nth(0);
@@ -73,7 +73,7 @@ test("IDX-UI-059 AC-R3/R5, D165: escrow marks stage 3 on the four-stage stepper,
   await expect(page.locator(".user-bubble").last()).toHaveText("condos");
 });
 
-test("IDX-UI-060 AC-R6/R7, D166/D167: a Trestle field and a saved summary use the same frame with their own header and no lesson links, the summary says it is not live, a notice is compact, and a phone shows no sideways scroll", async ({ page }) => {
+test("IDX-UI-060 a Trestle field and a saved summary use the same frame with their own header and no lesson links, the summary says it is not live, a notice is compact, and a phone shows no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openSaved(page, ["field", "summary", "primerNotCovered", "domOff"]);
   const [field, summary, notice] = [0, 1, 2].map((i) => page.locator(".reference-answer").nth(i));
@@ -94,7 +94,7 @@ test("IDX-UI-060 AC-R6/R7, D166/D167: a Trestle field and a saved summary use th
   expect(overflow, "no sideways scroll on a phone").toBeLessThanOrEqual(1);
 });
 
-test("IDX-UI-089 AC-I4, D197: 'what is DOM in Irvine?' draws the definition card with an 'In Irvine' block (the figure, the period, the source) and no snapshot text; the definition asked after a snapshot is the card alone with an 'Irvine days on market' button that sends that text; a phone shows no sideways scroll", async ({ page }) => {
+test("IDX-UI-089 'what is DOM in Irvine?' draws the definition card with an 'In Irvine' block (the figure, the period, the source) and no snapshot text; the definition asked after a snapshot is the card alone with an 'Irvine days on market' button that sends that text; a phone shows no sideways scroll", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   // The definition-only reply is the plain card plus the server's figure button (the knowledge suite pins the server side).
   FX.domFocus = { ...FX.domOff!, actions: [{ label: "Irvine days on market", message: "Irvine days on market" }] };

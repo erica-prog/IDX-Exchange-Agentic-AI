@@ -1,4 +1,4 @@
-// AC-W1 of docs/plans/chat-ux-refresh-plan.md (D149): the web theme's text and control colours meet WCAG AA.
+// The web theme's text and control colours meet WCAG AA.
 // The ratios are computed here with the WCAG 2 formula, an oracle independent of the stylesheet's own comments.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ function rootTokens(): Record<string, string> {
   return Object.fromEntries([...root.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{3,6})\s*;/g)].map((m) => [m[1]!, m[2]!]));
 }
 
-test("IDX-UI-043 AC-W1: every text token meets 4.5:1 on every surface, control boundaries meet 3:1, and no stylesheet sets a lighter text colour", () => {
+test("IDX-UI-043 every text token meets 4.5:1 on every surface, control boundaries meet 3:1, and no stylesheet sets a lighter text colour", () => {
   const t = rootTokens();
   for (const name of ["canvas", "canvas-2", "canvas-3", "border-subtle", "border-control", "ink", "ink-2", "ink-3", "brand", "accent-text", "focus", "positive-text", "danger"]) {
     assert.ok(t[name], `token --${name} is defined as a hex colour`);
@@ -64,7 +64,7 @@ test("IDX-UI-043 AC-W1: every text token meets 4.5:1 on every surface, control b
   }
 });
 
-// Issues-2 R3: the lesson card's call-outs. Each tone's label and body colour, read from the stylesheet's own rules
+// The lesson card's call-outs. Each tone's label and body colour, read from the stylesheet's own rules
 // and resolved through the theme tokens, against that tone's background.
 test("IDX-UI-057 the lesson card's call-outs (assistant, note, document) meet 4.5:1 for their label and their text", () => {
   const t = rootTokens();
@@ -89,7 +89,7 @@ test("IDX-UI-057 the lesson card's call-outs (assistant, note, document) meet 4.
   assert.ok(contrast(t["accent-text"]!, t["canvas-2"]!) >= 4.5, "the current stage's colour on the stepper");
 });
 
-test("IDX-UI-068 UI formatting D185, AC-U14: the brief's tinted cards, status pills and indentation rail use the tokens, and every text on a tint meets 4.5:1", () => {
+test("IDX-UI-068 the brief's tinted cards, status pills and indentation rail use the tokens, and every text on a tint meets 4.5:1", () => {
   const t = rootTokens();
   const css = readFileSync("web/src/style.css", "utf8");
   const body = (selector: string): string => {

@@ -1,4 +1,4 @@
-// Comparable sales for one home (D63, D64): the nearest closed sales like it, how each differs, and whether
+// Comparable sales for one home: the nearest closed sales like it, how each differs, and whether
 // there are enough of them to say anything about its asking price.
 
 import { getQualifiedComps, type CompSubject, type MarketWindow, type SoldComp } from "../../data/sold.js";
@@ -31,7 +31,7 @@ export function whereText(subject: CompSubject, radiusMiles: number | null): str
   return subject.latitude == null || subject.longitude == null ? `in ${subject.city}, since the listing has no map location` : `in ${subject.city}, since too few sold within 2 miles`;
 }
 
-/** The matching rules, one per item: the brief stacks them (UI formatting D176), the text joins them. */
+/** The matching rules, one per item: the brief stacks them, the text joins them. */
 export function criteriaParts(subject: CompSubject, radiusMiles: number | null): string[] {
   return [
     subject.type ? "same property type" : null,
@@ -96,7 +96,7 @@ export function impliedRange(subject: CompSubject, comps: SoldComp[]): { low: nu
   return { low: round(ppsfLow * subject.sqft), high: round(ppsfHigh * subject.sqft), ppsfLow, ppsfHigh };
 }
 
-/** "Apr 3 to Aug 1, 2026": the dates the sales actually closed (D62). */
+/** "Apr 3 to Aug 1, 2026": the dates the sales actually closed. */
 export function closedRange(comps: SoldComp[], format: (iso: string) => string): string | null {
   const dates = comps.map((c) => c.closeDate).filter(Boolean).sort();
   if (!dates.length) return null;
@@ -105,7 +105,7 @@ export function closedRange(comps: SoldComp[], format: (iso: string) => string):
   return first === last ? format(first) : `${format(first)} to ${format(last)}`;
 }
 
-/** D64: every sale closed after the date the asking price was set, so it shows later prices, not the seller's. */
+/** Every sale closed after the date the asking price was set, so it shows later prices, not the seller's. */
 export function allAfter(comps: SoldComp[], priceDate: string | null): boolean {
   return Boolean(priceDate) && comps.length > 0 && comps.every((c) => c.closeDate > priceDate!);
 }

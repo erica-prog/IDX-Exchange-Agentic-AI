@@ -20,7 +20,7 @@ export interface TrendReading {
   recentLabel: string;
   priorLabel: string;
   recentAvg: number;
-  /** AC-C8: the earlier mean and both sample sizes, so the comparison is stated in full. */
+  /** The earlier mean and both sample sizes, so the comparison is stated in full. */
   priorAvg?: number;
   recentSales?: number;
   priorSales?: number;

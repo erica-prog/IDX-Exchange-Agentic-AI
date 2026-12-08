@@ -1,5 +1,5 @@
 #!/bin/bash
-# Adds or replaces one person's sign-in for the team site (D128). Usage, from the repository root:
+# Adds or replaces one person's sign-in for the team site. Usage, from the repository root:
 #   scripts/deploy/add-user.sh <name>
 # Asks for the password twice (it is never shown, stored, or put on a command line) and writes
 # "<name> <bcrypt hash>" to deploy/users.caddy. Then reload Caddy: see deploy/README.md.

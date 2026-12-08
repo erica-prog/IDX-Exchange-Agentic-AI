@@ -1,8 +1,8 @@
 // The outbox: every email is a row that moves pending_approval -> approved ->
 // sending -> sent | failed (or cancelled). The draft id is the idempotency
 // key and each move is conditional on the state before it, so a duplicate
-// "send", a retry, or a crash between steps cannot produce a second email
-// (D40-A). Nothing is ever retried: a row left in `sending` means the
+// "send", a retry, or a crash between steps cannot produce a second email.
+// Nothing is ever retried: a row left in `sending` means the
 // outcome is unknown (a timeout, or a crash mid-send) and it stays that way.
 // Rows hold the recipient and both bodies because sending needs them; they
 // are purged after 30 days and never copied into a log.

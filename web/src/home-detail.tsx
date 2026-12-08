@@ -1,6 +1,6 @@
-// The home detail view (plan chat-ux-refresh, D156-D157, AC-W17): the detail prototype's layout drawn from the
+// The home detail view, drawn from the
 // reply's view: the illustration (or nothing, when the reply already shows the listing's photo above), KPI tiles,
-// the timeline, indented spec groups with bold labels, representation by name only, the map (W7), and the email
+// the timeline, indented spec groups with bold labels, representation by name only, the map, and the email
 // action through the assistant's preview-and-send step.
 
 import { useId, type ReactNode } from "react";
@@ -116,8 +116,8 @@ export function HomeDetail({
           </>
         ) : null)}
       {view.status === "Active" ? (
-        // D157: an easy way to email the selected home. It asks the assistant, which takes the address, shows a
-        // preview, and sends only after the visitor confirms (ADR-0009). Sold homes are not emailed (the email agent
+        // An easy way to email the selected home. It asks the assistant, which takes the address, shows a
+        // preview, and sends only after the visitor confirms. Sold homes are not emailed (the email agent
         // refuses closed sales), so the card appears for homes for sale only.
         <section className="email-card" aria-labelledby={`${titleId}-email`}>
           <div>

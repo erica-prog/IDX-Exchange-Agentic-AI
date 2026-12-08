@@ -1,17 +1,17 @@
-// UI formatting F4 (Intent D, D181): a table's columns as chips grouped by the schema notes' own domains, for the web.
+// A table's columns as chips grouped by the schema notes' own domains, for the web.
 // Built only from the notes' "columns of <table>" passage, the same one the text quotes, so the two never disagree;
 // when the passage does not parse into groups that add up to its stated total, no brief is made and the reference
 // card is drawn as before.
 
 import type { BriefChipGroup, BriefView } from "../../presentation/reply-view.js";
 
-/** D181's order: sale and listing, home, representation, location. */
+/** Group order: sale and listing, home, representation, location. */
 const ORDER = ["sale and listing", "home", "representation", "location"];
 /** The web validator's limit per group (web/src/view-check.ts). */
 const MAX_PER_GROUP = 80;
 
 // What each table holds, from the notes' "columns of <table>" intro passages, for a list passage that arrives without
-// its intro (the active-listings list is a chunk of its own; review F4).
+// its intro (the active-listings list is a chunk of its own).
 const HOLDS: Record<string, string> = { rets_property: "active listings (homes for sale)", california_sold: "closed sales (sold homes)" };
 const COUNT = ["no", "one", "two", "three", "four", "five", "six"];
 const COLUMN = /^([A-Za-z_][A-Za-z0-9_]*) \(([a-z]+)\)$/;

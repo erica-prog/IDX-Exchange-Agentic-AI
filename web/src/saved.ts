@@ -1,4 +1,4 @@
-// Saved Homes (plan chat-ux-refresh, D147): a shortlist kept in this browser only, like the conversations. It
+// Saved Homes: a shortlist kept in this browser only, like the conversations. It
 // holds what the card showed when the home was saved, with the date, so the drawer can say how old a price is.
 // Storage can be missing or full (private windows): every read and write is guarded and the page still works.
 
@@ -20,9 +20,9 @@ export interface SavedHome {
   sqft: number | null;
   /** ISO date the home was saved. */
   savedAt: string;
-  /** Which illustration the drawer shows when there is no photo, or it no longer loads (D150). */
+  /** Which illustration the drawer shows when there is no photo, or it no longer loads. */
   kind?: "condo" | "townhouse" | "house" | "other";
-  /** The card's first MLS photo (Issues-2 D170). Feed links expire, so the drawer falls back to the illustration. */
+  /** The card's first MLS photo. Feed links expire, so the drawer falls back to the illustration. */
   photo?: string;
 }
 
@@ -60,7 +60,7 @@ function valid(v: unknown): v is SavedHome {
     (h.status === "Active" || h.status === "Sold") && n(h.beds) && n(h.baths) && n(h.sqft) &&
     typeof h.savedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.savedAt) &&
     (h.kind === undefined || ["condo", "townhouse", "house", "other"].includes(String(h.kind))) &&
-    // Entries saved before D170 have no photo and still load.
+    // Older entries have no photo and still load.
     (h.photo === undefined || httpsUrl(h.photo))
   );
 }

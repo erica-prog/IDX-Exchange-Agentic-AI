@@ -1,5 +1,5 @@
 // The spoken version of a reply, for a voice note sent beside the written
-// one (docs/plans/guidance-documents-voice-plan.md, D31-A). Built from the
+// one. Built from the
 // written reply itself, deterministically: the same figures in the same
 // order, with the markup, list numbers, links, and internal ids a listener
 // cannot use taken out, cut to a short length at a sentence end. Works on the

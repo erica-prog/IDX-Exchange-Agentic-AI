@@ -1,6 +1,6 @@
 import type { HomeAskAction, PageAction } from "./result-page.js";
 
-// What a reply invites next (plan chat-ux-refresh, D139). An agent returns its follow-up hint apart from the
+// What a reply invites next. An agent returns its follow-up hint apart from the
 // answer: WhatsApp shows the hint as one closing line, the web chat shows the actions as buttons and leaves
 // the line out, so no answer body carries typed-command instructions on a surface that has buttons.
 
@@ -12,8 +12,8 @@ export interface ReplyAction {
    * once a newer reply exists, so an old one can never confirm a different question. */
   once?: true;
   /**
-   * F5 (D179): the button stands for a card's ask on the page the home was shown on ("Sales like 320 Bronze"); or, on
-   * one home's details (Issues-3 D198), the ask bound to that home by its ID.
+   * The button stands for a card's ask on the page the home was shown on ("Sales like 320 Bronze"); or, on
+   * one home's details, the ask bound to that home by its ID.
    */
   resultAction?: PageAction | HomeAskAction;
 }
@@ -25,10 +25,10 @@ export interface FollowUp {
   actions: ReplyAction[];
   /** What the web shows in place of the line when a button cannot carry the invitation (a plain sentence, no "Say"). */
   web?: string;
-  /** The line already sits inside the reply, before its source line (UI formatting D178: WhatsApp keeps its order), so
+  /** The line already sits inside the reply, before its source line (: WhatsApp keeps its order), so
    * it is not appended again; the web still takes it out of the text, buttons replacing it. */
   inReply?: true;
-  /** UI formatting F5 (D179): typed hints inside the reply's own text (a question's "or say "show me"…" sentence) that
+  /** Typed hints inside the reply's own text (a question's "or say "show me"…" sentence) that
    * the web replaces where they stand, by the plain sentence or by nothing; WhatsApp keeps them as written. */
   replace?: InlineHint[];
 }
@@ -46,8 +46,7 @@ export function followUp(text: string, actions: ReplyAction[] = [], web?: string
 /**
  * A follow-up whose line the agent placed inside the reply itself: a closing line before the source line, or the hint
  * sentence of a question ("…, or say "show me" to see a few options first."). WhatsApp keeps the reply as written; the
- * web takes the line out where it stands and puts `web` there, if given, with the actions as buttons (UI formatting F5,
- * D179).
+ * web takes the line out where it stands and puts `web` there, if given, with the actions as buttons (*).
  */
 export function inlineFollowUp(text: string, actions: ReplyAction[], web?: string): FollowUp {
   return { text, actions, inReply: true, ...(web ? { web } : {}) };
@@ -63,7 +62,7 @@ export function mergeFollowUps(...parts: Array<FollowUp | undefined>): FollowUp 
 }
 
 /**
- * F5 (D179): a typed hint that sits inside the reply, added to the reply's follow-up (or to none): its answer buttons
+ * A typed hint that sits inside the reply, added to the reply's follow-up (or to none): its answer buttons
  * come first, and the web replaces the hint's words with `web` (or nothing). The text channel is unchanged.
  */
 /** The buttons the page shows under one reply (web/src/client.ts MAX_ACTIONS). */

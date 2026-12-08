@@ -1,4 +1,4 @@
-// D150: which illustration a home without a photo gets, from a property type code in either table.
+// Which illustration a home without a photo gets, from a property type code in either table.
 
 export type HomeKind = "condo" | "townhouse" | "house" | "other";
 

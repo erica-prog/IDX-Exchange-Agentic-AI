@@ -1,4 +1,4 @@
-// What the CLI prints for the gateway: the written reply, then the spoken block (plan D31-A).
+// What the CLI prints for the gateway: the written reply, then the spoken block.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -11,7 +11,7 @@ import type { BriefCard, BriefRow, BriefView, MarketKpi, MarketMonth, MarketPane
 import { formatSoldComp } from "./property-cards.js";
 import { dateRange, formatDate, money, trendSentence } from "./market-summary.js";
 
-/** How each closed-sale signal reads in a sentence (D59). */
+/** How each closed-sale signal reads in a sentence. */
 function signalPhrase(sig: MarketSignal): string {
   const v = Math.round(sig.value * 10) / 10;
   switch (sig.id) {
@@ -54,7 +54,7 @@ export function verdictLabel(v: MarketVerdict): string {
 }
 
 /**
- * D59: the reading, after the numbers and marked as mine. Every label names the signals behind it, and
+ * The reading, after the numbers and marked as mine. Every label names the signals behind it, and
  * "balanced" is only said when every signal sits in its middle band.
  */
 export function marketRead(c: CityFacts, numbersShown = false): string | null {
@@ -84,7 +84,7 @@ export function marketRead(c: CityFacts, numbersShown = false): string | null {
   }
 }
 
-/** D60: supply can't be measured from this feed; say so with the reason instead of quoting a count. */
+/** Supply can't be measured from this feed; say so with the reason instead of quoting a count. */
 export function supplyUnavailable(sample: ListingSample | null | undefined): string {
   const feed = sample && sample.count
     ? `the listing feed here is a sample of ${sample.count.toLocaleString("en-US")} active ${sample.count === 1 ? "listing" : "listings"} statewide${sample.firstListed && sample.lastListed ? `, listed ${formatDate(sample.firstListed, true)} to ${formatDate(sample.lastListed, true)}` : ""}`
@@ -146,7 +146,7 @@ function changeWords(pctChange: number, direction?: "up" | "down" | "flat"): str
   return dir === "flat" ? `About level (within ${Math.abs(pctChange).toFixed(1)}%)` : `${dir === "up" ? "Up" : "Down"} ${Math.abs(pctChange).toFixed(1)}%`;
 }
 
-/** D190: "In Glendale, though, the average sale price fell 7.5% (Jun-Jul vs Apr-May); …", for the comparison text. */
+/** "In Glendale, though, the average sale price fell 7.5% (Jun-Jul vs Apr-May); …", for the comparison text. */
 function mixedClause(c: CityFacts): string | null {
   const t = c.trend;
   if (!t || t.direction === "flat" || !c.verdict || c.n < LOW_VOLUME_SALES) return null;
@@ -163,7 +163,7 @@ function priceMove(m: CityFacts["momentum"]): string {
   if (!m || !m.avgPrice[0] || !m.avgPrice[1]) return "not enough sales for a price trend";
   const change = ((m.avgPrice[1] - m.avgPrice[0]) / m.avgPrice[0]) * 100;
   const basis = `(${m.recentLabel} vs ${m.priorLabel}, ${m.sales[1].toLocaleString("en-US")} vs ${m.sales[0].toLocaleString("en-US")} sales)`;
-  // D191: under the trend's own floor (20 sales a side) the change is not given as a figure.
+  // Under the trend's own floor (20 sales a side) the change is not given as a figure.
   if (m.sales[0] < MIN_SALES_PER_TREND_WINDOW || m.sales[1] < MIN_SALES_PER_TREND_WINDOW) return `too few sales to compare average prices ${basis}`;
   const words = Math.abs(change) < FLAT_PCT ? `about level, within ${Math.abs(change).toFixed(1)}%` : changeWords(change).toLowerCase();
   return `average (mean) sale price ${words} ${basis}`;
@@ -192,7 +192,7 @@ export function renderBrief(facts: MarketFacts): string {
   if (c.n === 0) return renderSnapshot(facts);
   const m = c.momentum;
   const lines: string[] = [];
-  // D59: the headline is the same reading the snapshot gives; month-to-month change is supporting evidence only.
+  // The headline is the same reading the snapshot gives; month-to-month change is supporting evidence only.
   if (c.n < LOW_VOLUME_SALES) {
     lines.push(`*Not enough sales in ${c.city} to call it either way* (${c.n.toLocaleString("en-US")} ${salesWord(c.n)}).`);
   } else if (!c.verdict || !marketRead(c)) {
@@ -294,7 +294,7 @@ function metricSentence(id: MetricId, c: CityFacts): string | null {
     case "ppsf":
       return `Homes sold for about ${money(v)} per sq ft.`;
     case "dom": {
-      // D61: the median leads; a few slow sales pull the average up.
+      // The median leads; a few slow sales pull the average up.
       const median = c.metrics.median_dom;
       const quick = c.metrics.quick_sale_share;
       // The two-week share only adds something when the median is not itself about two weeks.
@@ -303,7 +303,7 @@ function metricSentence(id: MetricId, c: CityFacts): string | null {
       return `They took ${Math.round(v)} ${Math.round(v) === 1 ? "day" : "days"} on average to go under contract${quickText}.`;
     }
     case "sale_to_list": {
-      // Findings only; the reading comes once, after the numbers (D59).
+      // Findings only; the reading comes once, after the numbers.
       const over = c.metrics.over_asking_share;
       const cut = c.metrics.price_cut_share;
       const extra = [over != null ? `${Math.round(over)}% of sales closed above asking` : null, cut != null ? `${Math.round(cut)}% had a price cut first` : null].filter(Boolean);
@@ -349,7 +349,7 @@ function asksNext(facts: MarketFacts, c: CityFacts): boolean {
   return facts.depth === "analysis" || facts.requestedMetrics.some((m) => m !== "trend" || c.trend);
 }
 
-/** UI formatting F5 (D179): the next-question line's asks as buttons; the asks with a "$X" to fill in stay a sentence. */
+/** The next-question line's asks as buttons; the asks with a "$X" to fill in stay a sentence. */
 function nextQuestionHint(facts: MarketFacts, c: CityFacts): FollowUp {
   const quick = facts.kind === "snapshot" && facts.depth === "quick";
   const sales = { label: `Recent sales in ${c.city}`, message: `what sold recently in ${c.city}` };
@@ -414,7 +414,7 @@ export function renderSnapshot(facts: MarketFacts): string {
   return lines.join("\n");
 }
 
-/** D189: the sale-to-list figure already gives the share over asking, so a separate figure for it is not repeated. */
+/** The sale-to-list figure already gives the share over asking, so a separate figure for it is not repeated. */
 function overAskingOnce(ids: MetricId[], c: CityFacts): MetricId[] {
   return ids.includes("sale_to_list") && c.metrics.sale_to_list != null && c.metrics.over_asking_share != null ? ids.filter((id) => id !== "over_asking_share") : ids;
 }
@@ -433,13 +433,13 @@ function comparisonLines(facts: MarketFacts): ComparisonLine[] {
   const metrics: MetricId[] = facts.requestedMetrics.length ? facts.requestedMetrics.filter((m) => m !== "price_bands") : ["median_price", "ppsf", "dom", "sale_to_list", "trend"];
   const out: ComparisonLine[] = [];
   for (const id of metrics) {
-    // D61: days on market compares medians when every city has one.
+    // Days on market compares medians when every city has one.
     const medianDom = id === "dom" && cities.every((c) => c.metrics.median_dom != null);
     const values = cities.map((c) => ({ city: c.city, value: id === "trend" ? (c.trend ? c.trend.changePct : null) : medianDom ? c.metrics.median_dom! : c.metrics[id] ?? null }));
     if (values.every((v) => v.value == null)) continue;
     const [a, b] = values;
     let diff: string | null = null;
-    // D186: two cities with 10 or more sales each and a non-zero base; a percentage figure differs in points.
+    // Two cities with 10 or more sales each and a non-zero base; a percentage figure differs in points.
     const comparable = values.length === 2 && cities.every((c) => c.n >= LOW_VOLUME_SALES) && id !== "trend";
     if (comparable && a?.value != null && b?.value != null && Number.isFinite(a.value) && Number.isFinite(b.value)) {
       if (METRICS[id].unit === "pct") {
@@ -450,7 +450,7 @@ function comparisonLines(facts: MarketFacts): ComparisonLine[] {
         diff = Math.abs(pct) < 1 ? "about the same" : `${a.city} ${pct > 0 ? "higher" : "lower"} by ${Math.abs(pct).toFixed(0)}%`;
       }
     }
-    // D187: the trend is a change in the average sale price, "about level" inside the flat band, never a bare signed number.
+    // The trend is a change in the average sale price, "about level" inside the flat band, never a bare signed number.
     const label = id === "trend" ? "Average sale price change" : `${capitalize(METRICS[id].label)}${id === "dom" ? (medianDom ? " (median)" : " (average)") : ""}`;
     out.push({
       id,
@@ -486,7 +486,7 @@ export function renderComparison(facts: MarketFacts): string {
   return lines.join("\n");
 }
 
-/** D192: "I compared the first five cities you named; ask about Pomona separately." */
+/** "I compared the first five cities you named; ask about Pomona separately." */
 function leftOutNote(facts: MarketFacts): string | null {
   const rest = facts.leftOutCities ?? [];
   if (!rest.length) return null;
@@ -553,13 +553,13 @@ export function renderComps(facts: MarketFacts, page = 1): string {
   }
   if (!comps.length) return `I don't have recent closed sales${segment} for ${c.city}${facts.window.explicit ? ` in ${facts.window.label}` : ""}.`;
   const heading = page > 1 ? `*More sales in ${c.city}${segment}*` : `*Recent sales in ${c.city}${segment}*`;
-  // Numbered so "#2" opens the sale (ADR-0007); the ids in the focus are `sold:<ListingKey>`. On the web the numbered
-  // lines become sold cards (Issues-2 D172) and the source line is drawn under them.
+  // Numbered so "#2" opens the sale; the ids in the focus are `sold:<ListingKey>`. On the web the numbered
+  // lines become sold cards and the source line is drawn under them.
   return [[heading, ...comps.map((c, i) => `#${i + 1} ${formatSoldComp(c)}`)].join("\n"), compsSourceLine(comps, facts.window)].join("\n\n");
 }
 
 /**
- * Issues-2 AC-G2: what a list of recent sales is drawn from: closed sales at sale prices, the dates these closed, the
+ * What a list of recent sales is drawn from: closed sales at sale prices, the dates these closed, the
  * window searched, and where the data ends. The sales are not for sale, so the line says so.
  */
 export function compsSourceLine(comps: readonly SoldComp[], window: { start: string; end: string; dataThrough: string }): string {
@@ -568,7 +568,7 @@ export function compsSourceLine(comps: readonly SoldComp[], window: { start: str
 }
 
 /**
- * D144: the dated monthly observations a chart may draw, by the rule the trend itself uses (summarizeTrend): months
+ * The dated monthly observations a chart may draw, by the rule the trend itself uses (summarizeTrend): months
  * with sales, without the partial month the data ends in, without a first month the window starts part-way through,
  * and without thin edge months (under a quarter of the median month). A thin month inside the range is kept for the
  * table but flagged, so it is never drawn as a point. Below LOW_VOLUME_SALES sales there are no months to chart.
@@ -594,7 +594,7 @@ export function chartMonths(c: CityFacts, dataThrough: string, windowStart?: str
 }
 
 /**
- * D138/D145: the one-city snapshot as a panel for the web: the scope above the KPIs, the KPIs, the complete months,
+ * The one-city snapshot as a panel for the web: the scope above the KPIs, the KPIs, the complete months,
  * and the mean comparison apart from the median. Built only for the plain snapshot the text covers in the same
  * terms; a targeted, brief, comparison, or thin answer stays text.
  */
@@ -656,8 +656,8 @@ export function marketPanelView(facts: MarketFacts): MarketPanelView | null {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// UI formatting F6 (D175, D176, AC-U9): the city comparison, condos vs houses, and a snapshot of named figures as
-// briefs on the web. Each is built from the same values as its text, which WhatsApp keeps unchanged (D178); the
+// The city comparison, condos vs houses, and a snapshot of named figures as
+// briefs on the web. Each is built from the same values as its text, which WhatsApp keeps unchanged; the
 // general snapshot and the full analysis keep the market panel.
 
 const UNAVAILABLE = "Unavailable";
@@ -686,7 +686,7 @@ function shortVerdict(v: MarketVerdict): { label: string; note?: string } {
   return note ? { label: label!, note: capitalize(note) } : { label: label! };
 }
 
-/** Why a city has no reading: under 10 sales, or fewer than three of the four signals (D59). */
+/** Why a city has no reading: under 10 sales, or fewer than three of the four signals. */
 function noReading(c: CityFacts): string {
   return c.n < LOW_VOLUME_SALES ? "too few sales to call" : "too few signals to call";
 }
@@ -730,7 +730,7 @@ function comparisonBrief(facts: MarketFacts): BriefView | null {
     };
   });
   // The text's "(Irvine higher by 15%)" and "(Irvine lower by 5.2 points)" figures, which comparisonLines only gives
-  // for two cities with enough sales and a non-zero base (D186).
+  // for two cities with enough sales and a non-zero base.
   const diffs = lines.filter((l) => l.diff);
   if (diffs.length) cards.push({ title: "Difference", rows: diffs.map((l): BriefRow => ({ label: label(l), value: capitalize(l.diff!) })) });
   // The reading as the lead, marked as mine and with its basis; cities with the same reading are named together.
@@ -980,7 +980,7 @@ export function marketBriefView(facts: MarketFacts): BriefView | null {
 }
 
 /**
- * The invitation that closes a market reply (D139), apart from the rendered text: a line on WhatsApp, buttons
+ * The invitation that closes a market reply, apart from the rendered text: a line on WhatsApp, buttons
  * on the web. "Why?" has no button because the web shows the same provenance in its source disclosure.
  */
 export function marketFollowUp(facts: MarketFacts): FollowUp | undefined {
@@ -1004,7 +1004,7 @@ export function marketFollowUp(facts: MarketFacts): FollowUp | undefined {
     return withInlineHint(undefined, { text: RANKING_ASK }, facts.ranking.rows.slice(0, 3).map((r) => ({ label: `Market in ${r.city}`, message: `how's the market in ${r.city}?` })));
   }
   if (facts.kind === "snapshot" && facts.depth !== "brief" && c && c.n > 0 && asksNext(facts, c)) return nextQuestionHint(facts, c);
-  // D192: naming one more city after a comparison starts a new answer about that city, so the reply invites a new
+  // Naming one more city after a comparison starts a new answer about that city, so the reply invites a new
   // comparison of up to five cities instead of promising to add one.
   if (facts.kind === "comparison") {
     return facts.cities.length < MAX_COMPARED_CITIES

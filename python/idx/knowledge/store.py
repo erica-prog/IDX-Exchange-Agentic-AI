@@ -1,4 +1,4 @@
-"""Where the knowledge index lives (ADR-0008, D16-A): the MySQL table
+"""Where the knowledge index lives: the MySQL table
 knowledge_chunks (source of truth) plus an .npz cache for a fast cold start,
 with the source manifest stored alongside so a stale index is detectable.
 The indexer (`idx.cli.index_knowledge`) is the only writer."""

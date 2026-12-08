@@ -1,4 +1,4 @@
-// Reachability probe for D9-A: are the photo URLs in rets_property.L_Photos
+// Reachability probe: are the photo URLs in rets_property.L_Photos
 // publicly served? Sends HEAD requests to a sample and prints status per host.
 // Usage: npx tsx scripts/check-photo-hosts.ts [sample size, default 10]
 

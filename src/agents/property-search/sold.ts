@@ -1,4 +1,4 @@
-// Sold homes as homes (ADR-0007, D10-B): the same filter vocabulary as the
+// Sold homes as homes: the same filter vocabulary as the
 // active search, a time window the data can honour, numbered cards that "#2",
 // "more", and "more like #2" follow. Sale prices only: one list, one kind of price.
 
@@ -194,7 +194,7 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
       provenance,
       pendingQuestion: null,
       sessionChanges: { ...changes, page, lastResults: [] },
-      // F5 (D179): on the web the citywide numbers are a button.
+      // On the web the citywide numbers are a button.
       ...(none.endsWith(NO_SALES_HINT) ? { followUp: withInlineHint(undefined, { text: NO_SALES_HINT, web: "Try a nearby city, or see the citywide numbers." }, [{ label: "Market summary", message: "how's the market there" }]) } : {}),
     };
   }
@@ -240,7 +240,7 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
     body = formatListingsForWhatsApp(homes, { notes: cardNotes });
   }
 
-  // D139: "That's all of them" is information; the invitations are the closing follow-up (a line, or buttons).
+  // "That's all of them" is information; the invitations are the closing follow-up (a line, or buttons).
   const morePages = homes.length === limit;
   const invitation = page === 1 ? 'Say "#2" for a sale\'s details, "more like #2" for homes for sale like it, "similar sales to #2", or "how\'s the market there" for the numbers.' : "";
   const hint = [morePages ? 'Reply "more" for older sales.' : "", invitation].filter(Boolean).join(" ");

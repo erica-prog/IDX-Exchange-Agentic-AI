@@ -1,4 +1,4 @@
-// Terms the reference material explains (D80): the primer's section titles, this assistant's rules and metric
+// Terms the reference material explains: the primer's section titles, this assistant's rules and metric
 // names, with their aliases. A question whose subject is one of these is a definition question even when its words
 // look like data ("days on market") or it starts with "the" ("the transaction lifecycle"). Read once from the chunk
 // files the knowledge index is built from; with no chunk files the list is empty and the sentence-shape rules apply.
@@ -48,7 +48,7 @@ function variants(term: string): string[] {
     const cut = v.split(/,\s*/)[0]!;
     if (cut) out.add(cut);
   }
-  // Issues-2 R1: a heading's generic qualifier is optional when asking ("home financing basics" -> "home financing"),
+  // A heading's generic qualifier is optional when asking ("home financing basics" -> "home financing"),
   // and so is the document's own subject before a heading ("mls status codes" -> "status codes").
   for (const v of [...out]) {
     const bare = v.replace(/\s+(?:basics?|fundamentals?)$/, "").replace(/^mls\s+(?=\S+\s+\S)/, "");

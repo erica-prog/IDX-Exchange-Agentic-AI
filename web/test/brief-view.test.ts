@@ -1,4 +1,4 @@
-// UI formatting plan F0 (D175-D177, AC-U4, AC-U10, AC-U14): the generic brief and the text fallback's label rows.
+// The generic brief and the text fallback's label rows.
 // The fixture's figures are the negotiation answer the sweep captured for 22085 Manarola Way (scratchpad/fmt/full.txt).
 import { expect, test, type Page } from "@playwright/test";
 
@@ -43,7 +43,7 @@ async function seed(page: Page, messages: unknown[]) {
   await page.getByRole("button", { name: /^Formatting/ }).first().click();
 }
 
-test("IDX-UI-069 D175/D177, AC-U4/U14: a brief draws its title and status, a one-sentence lead, four tabular KPIs, cards of bold labels with values on the indentation rail, tinted cards, copyable chips, visible cautions and the source caption; a malformed brief falls back to the text", async ({ page, context }) => {
+test("IDX-UI-069 a brief draws its title and status, a one-sentence lead, four tabular KPIs, cards of bold labels with values on the indentation rail, tinted cards, copyable chips, visible cautions and the source caption; a malformed brief falls back to the text", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seed(page, [
     { id: "u", role: "user", text: "can I offer less?" },
@@ -106,7 +106,7 @@ test("IDX-UI-069 D175/D177, AC-U4/U14: a brief draws its title and status, a one
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test("IDX-UI-070 D175/D177, AC-U10: in a text answer a 'Label: value' line draws as a bold label over its indented value, bullets sit on the rail, the source line is a caption, and times, links and prose notes stay paragraphs word for word", async ({ page }) => {
+test("IDX-UI-070 in a text answer a 'Label: value' line draws as a bold label over its indented value, bullets sit on the rail, the source line is a caption, and times, links and prose notes stay paragraphs word for word", async ({ page }) => {
   const text = [
     "*Irvine vs Pasadena*",
     "Median sale price: Irvine $1,486,500 | Pasadena $1,298,000 (Irvine higher by 15%)",
@@ -135,7 +135,7 @@ test("IDX-UI-070 D175/D177, AC-U10: in a text answer a 'Label: value' line draws
   await expect(answer.locator("strong").first()).toHaveText("Irvine vs Pasadena");
 });
 
-test("IDX-UI-071 F1, AC-U1/U2: the negotiation brief stacks three or more matching rules one per line on the rail, draws no empty value, offers its closing question as 44px buttons, and a row with neither a value nor items drops the brief for the text", async ({ page }) => {
+test("IDX-UI-071 the negotiation brief stacks three or more matching rules one per line on the rail, draws no empty value, offers its closing question as 44px buttons, and a row with neither a value nor items drops the brief for the text", async ({ page }) => {
   const negotiation = {
     ...brief,
     status: { label: "Mixed signals", tone: "neutral" },
@@ -206,7 +206,7 @@ test("IDX-UI-071 F1, AC-U1/U2: the negotiation brief stacks three or more matchi
   expect(fits).toEqual([true, true, true, true]);
 });
 
-test("IDX-UI-072 F2, AC-U6: the why brief has a score badge and no empty figure strip; its strengths card is emerald and its trade-off card coral, each headed in words, and a long best-matching line wraps on a phone", async ({ page }) => {
+test("IDX-UI-072 the why brief has a score badge and no empty figure strip; its strengths card is emerald and its trade-off card coral, each headed in words, and a long best-matching line wraps on a phone", async ({ page }) => {
   const why = {
     kind: "brief",
     title: "Why 19 Rippling, Irvine",
@@ -245,7 +245,7 @@ test("IDX-UI-072 F2, AC-U6: the why brief has a score badge and no empty figure 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-test("IDX-UI-073 F3, AC-U7: the empty recommendation brief heads with '0 close matches near' the home, stacks the limits as label rows with their ranges beneath, and offers the relaxation as a button with no typed ask", async ({ page }) => {
+test("IDX-UI-073 the empty recommendation brief heads with '0 close matches near' the home, stacks the limits as label rows with their ranges beneath, and offers the relaxation as a button with no typed ask", async ({ page }) => {
   const empty = {
     kind: "brief",
     title: "0 close matches near 2 Test Ave, Hemet",
@@ -323,7 +323,7 @@ test("IDX-UI-074 Copy on a brief copies what the page shows (title, lead, labell
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Days on market counts the days a listing has been active.");
 });
 
-test("IDX-UI-075 F4, AC-U8: the columns answer draws four domain cards of name-and-type chips with each domain's count; a chip explains its column (Issues-3 D195, was copy); Copy answer copies every group, capped or not; no sideways scroll on a phone", async ({ page, context }) => {
+test("IDX-UI-075 the columns answer draws four domain cards of name-and-type chips with each domain's count; a chip explains its column (5, was copy); Copy answer copies every group, capped or not; no sideways scroll on a phone", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const names = (prefix: string, n: number, type = "varchar") => Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i + 1}`, type }));
   const columns = {
@@ -348,7 +348,7 @@ test("IDX-UI-075 F4, AC-U8: the columns answer draws four domain cards of name-a
   const view = page.locator(".brief-view");
   await expect(view.getByRole("heading", { level: 3 })).toHaveText("california_sold columns");
   await expect(view.locator(".brief-chip-card h4")).toHaveText(["Sale and listing (10)", "Home (19)", "Representation (agents and offices) (7)", "Location (10)"]);
-  // Issues-3 D196: Home's 19 show 16 until "Show all"; the other groups are under the cap.
+  // Home's 19 show 16 until "Show all"; the other groups are under the cap.
   await expect(view.locator(".brief-chip")).toHaveCount(43);
   await view.getByRole("button", { name: "Show all 19 home columns" }).click();
   await expect(view.locator(".brief-chip")).toHaveCount(46);
@@ -372,7 +372,7 @@ test("IDX-UI-075 F4, AC-U8: the columns answer draws four domain cards of name-a
   await expect(other.getByText("rets_property fallback text")).toHaveCount(0);
 });
 
-// Issues-3 U1 (D195, D196, AC-I3): the columns answer as a schema explorer. The counts are rets_property's own (126 columns:
+// The columns answer as a schema explorer. The counts are rets_property's own (126 columns:
 // sale and listing 36, home 63, representation 11, location 16).
 const named = (prefix: string, n: number, type = "varchar") => Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i + 1}`, type }));
 const explorer = {
@@ -403,7 +403,7 @@ const fieldCard = {
   source: "Source: the rets_property table definition (column comment), and how this assistant reads the column.",
 };
 
-test("IDX-UI-087 D195, AC-I3: a column chip is a button named 'Explain <column> in table <table>' whose click sends 'Explain <column> (<table>)', shown in the bubble, and copies nothing; the field card's Copy name copies the column's name", async ({ page, context }) => {
+test("IDX-UI-087 a column chip is a button named 'Explain <column> in table <table>' whose click sends 'Explain <column> (<table>)', shown in the bubble, and copies nothing; the field card's Copy name copies the column's name", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seed(page, [
     { id: "u", role: "user", text: "what columns are in rets_property?" },
@@ -429,7 +429,7 @@ test("IDX-UI-087 D195, AC-I3: a column chip is a button named 'Explain <column> 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("untouched");
 });
 
-test("IDX-UI-088 D196, AC-I3: no group shows more than 16 chips until its 'Show all' toggle is pressed; 'Filter 126 columns' narrows the chips by name or type and opens every group with a match; no sideways scroll on a phone", async ({ page }) => {
+test("IDX-UI-088 no group shows more than 16 chips until its 'Show all' toggle is pressed; 'Filter 126 columns' narrows the chips by name or type and opens every group with a match; no sideways scroll on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seed(page, [{ id: "a", role: "assistant", live: true, text: "rets_property fallback text", view: explorer }]);
   const view = page.locator(".brief-view");

@@ -1,5 +1,4 @@
-// The knowledge agent in conversation (ADR-0008, slice S5): AC-K1 to AC-K10 and AC-K12 of
-// docs/plans/knowledge-rag-plan.md, with the retriever replaced by canned passages.
+// The knowledge agent in conversation, with the retriever replaced by canned passages.
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 
@@ -92,14 +91,14 @@ function harness(): Harness {
 
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
-describe("knowledge agent (ADR-0008)", () => {
-  test("IDX-KB-010 AC-K1/K9: 'What does DOM mean?' returns the primer's definition cited to section 8, this assistant's own count, and which one the numbers follow, with no market figures", async () => {
+describe("knowledge agent", () => {
+  test("IDX-KB-010 'What does DOM mean?' returns the primer's definition cited to section 8, this assistant's own count, and which one the numbers follow, with no market figures", async () => {
     const h = harness();
     const turn = await orchestrate("u", "What does DOM mean?", h);
     assert.equal(turn.interpretation.intent, "knowledge");
     assert.equal(turn.agent, "ragAgent");
     assert.deepEqual(h.queries, [{ query: "What does DOM mean?", topK: 3 }]);
-    // D81: a plain answer first, then the source line naming the primer's own definition, detail after "tell me more".
+    // A plain answer first, then the source line naming the primer's own definition, detail after "tell me more".
     assert.match(turn.reply, /^\*Days on market\*\nDays on market \(DOM\) measures how long a home is on the market\. In this assistant's market statistics, it means the days from listing to an accepted contract; the market snapshot gives the median first, a city comparison uses the median when every city has one, and trend lines use the average\./);
     assert.match(turn.reply, /\nSource: this assistant's rule "Days on market, as this assistant counts it"\. The Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\), defines it as: "Days from listing date to Pending or Close for a single listing period\." The numbers I quote follow this assistant's rule\./);
     assert.match(turn.reply, /Say "tell me more" for the full passage, or "why\?" for where it came from\.$/);
@@ -108,7 +107,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.equal(turn.session.discourse.focus, undefined, "a definition does not take the focus");
   });
 
-  test("IDX-KB-011 AC-K2: 'What is a list-to-close ratio?' shows both names, this assistant's rule and the primer passage", async () => {
+  test("IDX-KB-011 'What is a list-to-close ratio?' shows both names, this assistant's rule and the primer passage", async () => {
     const turn = await orchestrate("u", "What is a list-to-close ratio?", harness());
     assert.match(turn.reply, /the handbook calls the same figure the list-to-close ratio/);
     assert.match(turn.reply, /Source: this assistant's rule "Sale-to-list and list-to-close"\./);
@@ -116,7 +115,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.ok(!turn.reply.includes("metric:sale_to_list"), "chunk ids stay out of the reply");
   });
 
-  test("IDX-KB-012 AC-K3: 'What columns are in california_sold?' lists the grouped columns from the schema source", async () => {
+  test("IDX-KB-012 'What columns are in california_sold?' lists the grouped columns from the schema source", async () => {
     const turn = await orchestrate("u", "What columns are in california_sold?", harness());
     assert.match(turn.reply, /^\*california_sold columns\*/m);
     assert.match(turn.reply, /california_sold has 46 columns: sale and listing: ListingKey \(bigint\)/);
@@ -124,7 +123,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(turn.reply, /Source: this assistant's database schema notes \(columns of california_sold\)/);
   });
 
-  test("IDX-KB-013 AC-K4: 'which column holds the HOA fee' names the column in this project's table and the Trestle field", async () => {
+  test("IDX-KB-013 'which column holds the HOA fee' names the column in this project's table and the Trestle field", async () => {
     const turn = await orchestrate("u", "which column holds the HOA fee", harness());
     assert.match(turn.reply, /AssociationFee in rets_property: meaning: monthly HOA/);
     assert.match(turn.reply, /Trestle Property field list \(RESO standard\): A fee paid by the homeowner to the Home Owners Association/);
@@ -132,14 +131,14 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.ok(!turn.reply.includes("Where the two definitions differ"), "a column and its field are not a disagreement");
   });
 
-  test("IDX-KB-014 AC-K5: 'how do you compute the trend' returns the method rule matching facts.ts", async () => {
+  test("IDX-KB-014 'how do you compute the trend' returns the method rule matching facts.ts", async () => {
     const turn = await orchestrate("u", "how do you compute the trend", harness());
     assert.match(turn.reply, /most recent complete months and the months before them/);
     assert.match(turn.reply, /It needs at least 20 sales on each side/);
     assert.match(turn.reply, /Source: this assistant's rule "Price trend"\./);
   });
 
-  test("IDX-KB-015 AC-K6, D197: 'what is sale-to-list in Pasadena?' (the city named) gives the definition and the city's figure, each with its source line", async () => {
+  test("IDX-KB-015 'what is sale-to-list in Pasadena?' (the city named) gives the definition and the city's figure, each with its source line", async () => {
     const h = harness();
     await orchestrate("u", "how's the market in Pasadena?", h);
     const turn = await orchestrate("u", "what is sale-to-list in Pasadena?", h);
@@ -159,7 +158,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.ok(turn.session.discourse.provenance?.some((l) => l.startsWith("Closed residential sales for Pasadena")));
   });
 
-  test("IDX-KB-016 AC-K7: 'what did your Pasadena summary say' returns the saved summary with its generation and data-through dates and points to the live numbers", async () => {
+  test("IDX-KB-016 'what did your Pasadena summary say' returns the saved summary with its generation and data-through dates and points to the live numbers", async () => {
     const turn = await orchestrate("u", "what did your Pasadena summary say", harness());
     assert.equal(turn.interpretation.intent, "knowledge", "not a recap of this conversation");
     assert.match(turn.reply, /^\*Pasadena summary \(generated 2026-11-04, sales data through 2026-08-14\)\*/m);
@@ -169,7 +168,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(now.reply, /\*Pasadena market snapshot\*/);
   });
 
-  test("IDX-KB-017 AC-K8: a question the sources do not cover gets the not-covered reply, never a guess", async () => {
+  test("IDX-KB-017 a question the sources do not cover gets the not-covered reply, never a guess", async () => {
     const h = harness();
     const turn = await orchestrate("u", "define quantum entanglement", h);
     assert.equal(turn.interpretation.intent, "knowledge");
@@ -180,7 +179,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(weather.reply, /^I don't have weather information\./);
   });
 
-  test("IDX-KB-018 AC-K10, D82: 'why?' after a definition names each source and what it contributed, without retrieval scores or chunk ids", async () => {
+  test("IDX-KB-018 'why?' after a definition names each source and what it contributed, without retrieval scores or chunk ids", async () => {
     const h = harness();
     await orchestrate("u", "What does DOM mean?", h);
     const why = await orchestrate("u", "why?", h);
@@ -191,7 +190,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.ok(!why.reply.includes("Days from listing date"), "why? shows ids and sources, not the passages again");
   });
 
-  test("IDX-KB-019 AC-K12: the turn record carries the chunk ids and scores but never the question or chunk text", async () => {
+  test("IDX-KB-019 the turn record carries the chunk ids and scores but never the question or chunk text", async () => {
     const turn = await orchestrate("u", "What does DOM mean?", harness());
     const call = turn.trace.tools?.find((t) => t.name === "knowledge_search");
     assert.ok(call, "the retrieval is traced");
@@ -217,7 +216,7 @@ describe("knowledge agent (ADR-0008)", () => {
     assert.match(warm.reply, /^\*Days on market\*/m);
   });
 
-  test("IDX-KB-01B the retriever's JSON parses into hits, abstention, floors, and freshness; a stale index is named in the provenance, not the answer (D143)", () => {
+  test("IDX-KB-01B the retriever's JSON parses into hits, abstention, floors, and freshness; a stale index is named in the provenance, not the answer", () => {
     const parsed = parseKnowledgeJsonForTests('{"query":"x","abstain":false,"reason":"exact match on \'DOM\'","best_cosine":0.49,"sources":["primer"],"floors":{"abs":0.27},"stale":["method: knowledge/method.md changed after the chunks were built"],"results":[{"chunk_id":"primer:8:row-dom","source":"primer","title":"Real Estate Data Analyst Primer","section":"section 8","term":"DOM","text":"DOM: Days on Market.","aliases":["days on market"],"meta":{},"score":0.4858,"lexical":1.0},{"text":"no id"}]}');
     assert.equal(parsed.hits.length, 1);
     assert.deepEqual([parsed.hits[0]?.chunkId, parsed.hits[0]?.aliases, parsed.bestCosine, parsed.stale.length], ["primer:8:row-dom", ["days on market"], 0.49, 1]);
@@ -271,7 +270,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     const mixed = await orchestrate("w", "what is sale-to-list in Pasadena?", h);
     assert.match(mixed.reply, /^My reference material isn't available right now/);
     assert.match(mixed.reply, /Sellers got 103\.2% of the final list price/);
-    // Issues-3 D197: the city only in focus: unavailable, and the figure is still offered.
+    // The city only in focus: unavailable, and the figure is still offered.
     const offered = await orchestrate("w", "what does sale-to-list mean?", h);
     assert.ok(offered.reply.startsWith(UNAVAILABLE), offered.reply);
     assert.ok(offered.reply.endsWith('Say "Pasadena sale-to-list ratio" for the figure in Pasadena.'), offered.reply);
@@ -316,7 +315,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.match(now.reply, /historical data through Aug 14, 2026/);
   });
 
-  test("IDX-KB-075 AC-I4, D197: after a snapshot, 'what does days on market mean?' is only the definition, with an 'Irvine days on market' button and closing line that give the figure; 'what is DOM in Irvine?' still adds the figure, and its web card carries an 'In Irvine' block (figure, period, source)", async () => {
+  test("IDX-KB-075 after a snapshot, 'what does days on market mean?' is only the definition, with an 'Irvine days on market' button and closing line that give the figure; 'what is DOM in Irvine?' still adds the figure, and its web card carries an 'In Irvine' block (figure, period, source)", async () => {
     const h = harness();
     await orchestrate("u", "how's the market in Irvine?", h);
     const def = await orchestrate("u", "what does days on market mean?", h);
@@ -338,7 +337,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.match(figure.reply, /^\*Irvine market snapshot\*/);
     assert.match(figure.reply, /They took 34 days on average to go under contract/);
     assert.ok(!/median of \$/.test(figure.reply), "only the asked metric's figure");
-    // The city named: AC-K6 holds, and the web card keeps the definition with the figure under it.
+    // The city named: the figure is that city's, and the web card keeps the definition with the figure under it.
     const named = await orchestrate("v", "what is DOM in Irvine?", harness());
     assert.equal(named.agent, "mixed");
     assert.match(named.reply, /\*In Irvine, sales through Aug 14, 2026\*/);
@@ -373,7 +372,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.match(unmeasured!.source, /Irvine/);
   });
 
-  test("IDX-KB-076 AC-K6: 'what does DOM mean in Irvine?' gives the definition and Irvine's figure (text and web card), not a plain snapshot; 'what does DOM mean there?' after a Pasadena snapshot does the same for Pasadena", async () => {
+  test("IDX-KB-076 'what does DOM mean in Irvine?' gives the definition and Irvine's figure (text and web card), not a plain snapshot; 'what does DOM mean there?' after a Pasadena snapshot does the same for Pasadena", async () => {
     const named = await orchestrate("u", "what does DOM mean in Irvine?", harness());
     assert.equal(named.agent, "mixed", named.interpretation.reasoning);
     assert.match(named.reply, /^\*Days on market\*\n/);
@@ -387,7 +386,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.match(there.reply, /\*In Pasadena, sales through Aug 14, 2026\*/);
   });
 
-  test("IDX-KB-044 AC-K9 on the mixed path: a metric's own rule is fetched when the retriever ranked only documents", async () => {
+  test("IDX-KB-044 on the mixed path, a metric's own rule is fetched when the retriever ranked only documents", async () => {
     const h = harness();
     const calls: Array<{ query: string; sources?: readonly string[] }> = [];
     h.knowledge = async (query, options) => {
@@ -427,26 +426,26 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.deepEqual(h.queries, [{ query: odd, topK: 3 }]);
     assert.match(turn.reply, /Escrow is a neutral third-party account/);
   });
-  test("IDX-KB-050 D81/D142: 'tell me more' right after a definition shows more passages for the same question, never the one already quoted; elsewhere it is not a definition", async () => {
+  test("IDX-KB-050 'tell me more' right after a definition shows more passages for the same question, never the one already quoted; elsewhere it is not a definition", async () => {
     const h = harness();
     await orchestrate("u", "What does DOM mean?", h);
     const more = await orchestrate("u", "tell me more", h);
     assert.equal(more.interpretation.intent, "knowledge");
     assert.equal(more.interpretation.knowledge?.full, true);
     assert.equal(h.queries.at(-1)?.query, "What does DOM mean?");
-    // D142: the primer's one-line DOM row was quoted in the first answer, so it is not shown again.
+    // The primer's one-line DOM row was quoted in the first answer, so it is not shown again.
     assert.doesNotMatch(more.reply, /^\*DOM\*\nDOM: Days on Market\./m);
     assert.match(more.reply, /From the Real Estate Data Analyst Primer, section 8 Days on Market \(DOM\)/);
     const other = await orchestrate("w", "tell me more", harness());
     assert.notEqual(other.interpretation.intent, "knowledge", "with no definition before it, 'tell me more' is not one");
   });
 
-  test("IDX-KB-051 D83: the HOA column note says a missing fee is unknown, never $0", async () => {
+  test("IDX-KB-051 the HOA column note says a missing fee is unknown, never $0", async () => {
     const turn = await orchestrate("u", "which column holds the HOA fee", harness());
     assert.match(turn.reply, /a missing fee is unknown, not \$0/);
     assert.doesNotMatch(turn.reply, /missing counts as \$0/);
   });
-  test("IDX-KB-052 D85: 'enable the primer always' describes the primer and asks first; 'yes' turns it on, and definitions then come from the primer first", async () => {
+  test("IDX-KB-052 'enable the primer always' describes the primer and asks first; 'yes' turns it on, and definitions then come from the primer first", async () => {
     const h = harness();
     const sources: Array<readonly string[] | null> = [];
     const base = h.knowledge!;
@@ -470,7 +469,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.match(off.reply, /^The primer is off\./);
   });
 
-  test("IDX-KB-053 D85: 'no' leaves the primer off, and a later 'yes' is not taken as an answer to an old offer", async () => {
+  test("IDX-KB-053 'no' leaves the primer off, and a later 'yes' is not taken as an answer to an old offer", async () => {
     const h = harness();
     await orchestrate("u", "turn on the primer", h);
     const no = await orchestrate("u", "no", h);
@@ -483,7 +482,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.equal(late.session.prefs?.primer, undefined);
   });
 
-  test("IDX-KB-054 D84: with 'Ask the primer' selected, questions are answered from the primer only, and an uncovered one says so instead of searching homes", async () => {
+  test("IDX-KB-054 with 'Ask the primer' selected, questions are answered from the primer only, and an uncovered one says so instead of searching homes", async () => {
     const h = harness();
     const sources: Array<readonly string[] | null> = [];
     const base = h.knowledge!;
@@ -507,7 +506,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     const cleared = await orchestrate("u", "homes in Irvine under 900k", h);
     assert.notEqual(cleared.interpretation.intent, "knowledge", "cleared: a search again");
   });
-  test("IDX-KB-055 review of D81: a bare 'more' after a definition pages the homes on screen; 'tell me more' still gives the passages", async () => {
+  test("IDX-KB-055 a bare 'more' after a definition pages the homes on screen; 'tell me more' still gives the passages", async () => {
     const h = harness();
     const home = { listingId: "1", displayId: "1", address: "1 Test Ave", city: "Pasadena", zip: null, type: "SingleFamilyResidence", price: 900_000, beds: 3, baths: 2, sqft: 1500, hoa: null, hasHoa: null, pool: false, view: false, garage: null, stories: null, daysOnMarket: 10, previousPrice: null, priceChangedAt: null, onMarketDate: null, updatedAt: null, photoCount: 0 };
     h.search = async (_f, o) => ({ listings: [home], page: o?.page ?? 1, limit: 5 });
@@ -522,7 +521,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
     assert.equal(tell.interpretation.knowledge?.full, true);
   });
 
-  test("IDX-KB-056 review of D85: only a plain yes answers the primer offer; 'show me' is left for the question still open", async () => {
+  test("IDX-KB-056 only a plain yes answers the primer offer; 'show me' is left for the question still open", async () => {
     const h = harness();
     await orchestrate("u", "enable the primer", h);
     const showMe = await orchestrate("u", "show me", h);
@@ -534,7 +533,7 @@ describe("knowledge agent: the review round of 2026-11-04", () => {
   });
 });
 
-describe("knowledge answers: follow-ups and freshness (chat UX refresh D139, D140, D143)", () => {
+describe("knowledge answers: follow-ups and freshness (chat UX refresh)", () => {
   test("IDX-KB-057 a first definition has no welcome and one closing hint, which the web shows as a 'Tell me more' button; a stale index stays out of the answer", async () => {
     const h = harness();
     const first = await orchestrate("u", "What does days on market mean?", h);
@@ -547,7 +546,7 @@ describe("knowledge answers: follow-ups and freshness (chat UX refresh D139, D14
     assert.deepEqual(web.actions, [{ label: "Tell me more", message: "tell me more" }]);
     const more = await orchestrate("u", "tell me more", h);
     assert.equal((more.reply.match(/Say "/g) ?? []).length, 1);
-    // D142: new passages remain after the first "tell me more", so the button stays; "why?" never becomes one.
+    // New passages remain after the first "tell me more", so the button stays; "why?" never becomes one.
     assert.deepEqual(toWebReply(more).actions, [{ label: "Tell me more", message: "tell me more" }]);
     assert.doesNotMatch(toWebReply(more).text, /Say "/);
     const staleIndex: Harness = { ...harness(), knowledge: async () => ({ ...result([DOM, DOM_METHOD]), stale: ["method: knowledge/method.md changed after the chunks were built"] }) };
@@ -557,11 +556,11 @@ describe("knowledge answers: follow-ups and freshness (chat UX refresh D139, D14
   });
 });
 
-describe("whole sections and incremental depth (chat UX refresh D141, D142)", () => {
+describe("whole sections and incremental depth (chat UX refresh)", () => {
   // The oracle is the primer's own chunk file, not the formatter: section 9 has five type rows.
   const typeRows = () => sectionPassages("primer:9").filter((p) => p.chunkId.includes(":row-")).map((p) => p.term);
 
-  test("IDX-KB-058 AC-C2/AC-C3: broad property-type questions return every type in the primer, with the primer's own count, and a filter keeps it a search", async () => {
+  test("IDX-KB-058 broad property-type questions return every type in the primer, with the primer's own count, and a filter keeps it a search", async () => {
     assert.deepEqual(typeRows(), ["Single Family", "Condo", "Townhouse", "Multi-Family", "Manufactured"]);
     for (const question of ["What are the main property types?", "What are the property types?", "What are the 9 property types?", "Show all property types", "What types of homes are there?"]) {
       const h = harness();
@@ -581,7 +580,7 @@ describe("whole sections and incremental depth (chat UX refresh D141, D142)", ()
     assert.notEqual((await route("what property types are for sale in Irvine?")).knowledge?.section, "primer:9", "with a city it is a search, not the primer section");
   });
 
-  test("IDX-KB-072 F8 (Issues-3 R1): 'what are the stages of a home sale?' gives the primer's four stages in order, each short, with the section's notes and a count that is the primer's own; 'tell me more' still has the full stages", async () => {
+  test("IDX-KB-072 'what are the stages of a home sale?' gives the primer's four stages in order, each short, with the section's notes and a count that is the primer's own; 'tell me more' still has the full stages", async () => {
     // The oracle is the primer's chunk file: section 2 has four Stage passages.
     const stages = sectionPassages("primer:2").filter((p) => /^Stage \d/.test(p.term)).map((p) => p.term).sort();
     assert.deepEqual(stages, ["Stage 1 — Listing", "Stage 2 — Buyer Preapproval & Offers", "Stage 3 — Purchase Agreement & Escrow", "Stage 4 — Close"]);
@@ -610,7 +609,7 @@ describe("whole sections and incremental depth (chat UX refresh D141, D142)", ()
     assert.match(replies.at(-1)!, /^That's the whole primer section on the transaction lifecycle; there is nothing more in it\.$/, "and then it is done, without the property-type offer");
   });
 
-  test("IDX-KB-059 AC-C4: each 'tell me more' adds only passages not shown yet, and says so when nothing is left", async () => {
+  test("IDX-KB-059 each 'tell me more' adds only passages not shown yet, and says so when nothing is left", async () => {
     const h = harness();
     await orchestrate("u", "What does days on market mean?", h);
     const replies: string[] = [];
@@ -630,11 +629,11 @@ describe("whole sections and incremental depth (chat UX refresh D141, D142)", ()
     assert.match(done.reply, /^That's the whole primer section on property types; there is nothing more in it\./);
   });
 
-  test("IDX-KB-060 D141: 'what's the difference between a condo and a townhouse?' shows both primer rows in full, with searches the parser reads as types", async () => {
+  test("IDX-KB-060 'what's the difference between a condo and a townhouse?' shows both primer rows in full, with searches the parser reads as types", async () => {
     const h: Harness = { ...harness(), knowledge: async () => result(sectionPassages("primer:9").filter((p) => /condo|townhouse/.test(p.chunkId))) };
     const turn = await orchestrate("u", "What's the difference between a condo and a townhouse?", h);
     assert.match(turn.reply, /^\*Condo vs\. Townhouse\*\n• \*Condo\*: Unit within a multi- unit building\..*\n• \*Townhouse\*: Attached home/);
-    // No city in this conversation, so none is invented (review F6); the buttons search each type.
+    // No city in this conversation, so none is invented; the buttons search each type.
     assert.match(turn.reply, /Say "condos" or "townhouses" with a city to search one type\./);
     assert.deepEqual(turn.followUp?.actions, [{ label: "Search condos", message: "condos" }, { label: "Search townhouses", message: "townhouses" }]);
     for (const [type, phrase] of Object.entries(TYPE_SEARCH)) {
@@ -646,9 +645,9 @@ describe("whole sections and incremental depth (chat UX refresh D141, D142)", ()
   });
 });
 
-describe("knowledge views for the web (chat UX refresh D138)", () => {
+describe("knowledge views for the web (chat UX refresh)", () => {
   test("IDX-KB-061 the DOM answer carries the assistant rule beside the primer's definition, and the property types carry one card per primer row; both reach the web reply", async () => {
-    // Issues-2 D163-D164: both now arrive inside the one lesson card (`referenceAnswer`), the comparison as its block.
+    // Both now arrive inside the one lesson card (`referenceAnswer`), the comparison as its block.
     const dom = await orchestrate("u", "What does days on market mean?", harness());
     assert.equal(dom.view?.kind, "referenceAnswer");
     if (dom.view?.kind !== "referenceAnswer") return;
@@ -670,13 +669,13 @@ describe("knowledge views for the web (chat UX refresh D138)", () => {
     assert.equal(cards.find((c) => c.name === "Manufactured")?.search, undefined, "no search the listing parser cannot run");
     assert.equal(cards.find((c) => c.name === "Condo")?.search, "condos");
     for (const card of cards) assert.ok(types.reply.includes(card.definition), `${card.name}'s definition is in the text too`);
-    // D163 reverses "a plain definition stays text": escrow now gets the lesson card too (see reference-answers.test.ts).
+    // A plain definition no longer stays text: escrow now gets the lesson card too (see reference-answers.test.ts).
     const plain = await orchestrate("w", "What does escrow mean?", harness());
     assert.equal(plain.view?.kind, "referenceAnswer");
   });
 });
 
-describe("review round 1 of the chat UX refresh (conversation findings F1-F7, F11)", () => {
+describe("chat UX review: conversation findings", () => {
   test("IDX-KB-062 whole rows before 'nothing more'; data questions are not the primer section; a summarized passage is shown in full on 'tell me more'; the end still names its sources; follow-ups are never rewritten; 'there' still reads the section", async () => {
     // F1: every row whole, so "nothing more in it" is true.
     const types = await orchestrate("u", "What are the main property types?", harness());
@@ -715,7 +714,7 @@ describe("review round 1 of the chat UX refresh (conversation findings F1-F7, F1
     assert.doesNotMatch(dom.reply, /to search one type/);
   });
 
-  test("IDX-KB-070 F4, AC-U8, D181: a table's columns draw on the web as four domain chip groups (sale and listing, home, representation, location) with types, counts that total the notes' 46, the text's source, and no change to the WhatsApp text; a passage whose groups do not add up keeps the reference card", async () => {
+  test("IDX-KB-070 a table's columns draw on the web as four domain chip groups (sale and listing, home, representation, location) with types, counts that total the notes' 46, the text's source, and no change to the WhatsApp text; a passage whose groups do not add up keeps the reference card", async () => {
     const real = (id: string) => {
       const row = readFileSync("knowledge/chunks/schema.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as { chunk_id: string; section: string; term: string; text: string }).find((r) => r.chunk_id === id)!;
       return hit(row.chunk_id, "schema", row.term, row.text, { section: row.section, score: 0.7 });
@@ -744,7 +743,7 @@ describe("review round 1 of the chat UX refresh (conversation findings F1-F7, F1
     assert.equal(columnsBrief(COLUMNS), null);
   });
 
-  test("IDX-KB-071 F4 (owner-approved): column-list questions the retriever misranked answer with the table's whole list from the schema notes; with no table named, the sales table is shown and the line names the other table; the active-listings list is quoted whole (126 columns), not cut to its intro; each offers the other table as a button", async () => {
+  test("IDX-KB-071 column-list questions the retriever misranked answer with the table's whole list from the schema notes; with no table named, the sales table is shown and the line names the other table; the active-listings list is quoted whole (126 columns), not cut to its intro; each offers the other table as a button", async () => {
     const h = harness();
     // The retriever's wrong first answer for these words (before the fix): another schema note.
     const asked: string[] = [];
@@ -783,7 +782,7 @@ describe("review round 1 of the chat UX refresh (conversation findings F1-F7, F1
   });
 });
 
-describe("field lookup by exact column name (Issues-3 R3, D194)", () => {
+describe("field lookup by exact column name", () => {
   // A retriever that always ranks another field first: the column answers must never reach it.
   const WRONG_FIELD = hit("trestle:BuyerAgentLastName", "trestle", "BuyerAgentLastName", "BuyerAgentLastName (String, size 50): The last name of the buyer's agent.", { section: "Fields", score: 0.45, lexical: 1 });
   const wrong = (): Harness => {
@@ -791,7 +790,7 @@ describe("field lookup by exact column name (Issues-3 R3, D194)", () => {
     return { ...h, knowledge: async (query, options) => { h.queries.push({ query, topK: options?.topK }); return result([WRONG_FIELD]); } };
   };
 
-  test("IDX-KB-073 D194: a column is answered from its own sources only: a vendor column's table label, a RESO column's Trestle row, 'unavailable' with its type, the column's own name as the title; the retriever is never asked", async () => {
+  test("IDX-KB-073 a column is answered from its own sources only: a vendor column's table label, a RESO column's Trestle row, 'unavailable' with its type, the column's own name as the title; the retriever is never asked", async () => {
     const h = wrong();
     const vendor = await orchestrate("a", "explain LA1_UserLastName", h);
     assert.match(vendor.reply, /^\*LA1_UserLastName\*\n/, vendor.reply);
@@ -836,7 +835,7 @@ describe("field lookup by exact column name (Issues-3 R3, D194)", () => {
     assert.deepEqual([view?.kind, view?.title, view?.source], ["referenceAnswer", "LA1_UserLastName", "Source: the rets_property table definition (column comment), and how this assistant reads the column."]);
   });
 
-  test("IDX-KB-074 D194: after a column list, 'tell me more about X', a bare 'X' and 'X?' give that table's field card; 'tell me more' then gives the full passages of that column, never another field", async () => {
+  test("IDX-KB-074 after a column list, 'tell me more about X', a bare 'X' and 'X?' give that table's field card; 'tell me more' then gives the full passages of that column, never another field", async () => {
     const h = wrong();
     await orchestrate("u", "what columns does rets_property have?", h);
     for (const text of ["tell me more about LA1_UserLastName", "LA1_UserLastName", "LA1_UserLastName?"]) {

@@ -1,4 +1,4 @@
-// UI formatting plan F1 (Intent A, D175-D177): the negotiation answer as a brief for the web chat. It is built from the
+// The negotiation answer as a brief for the web chat. It is built from the
 // same figures as the WhatsApp text (orchestrate.ts handleNegotiate), so the two never disagree: a header with a status
 // pill, a one-sentence lead, four KPIs, a comparable-sales card, the facts the feed cannot show, and the source caption.
 

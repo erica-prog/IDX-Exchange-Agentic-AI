@@ -4,7 +4,7 @@ import type { MarketQuestion, MarketScope } from "./interpretation.js";
 import { findCityMentions } from "./location.js";
 import { parsePropertyQuery } from "./property-filters.js";
 
-// F8 (Issues-3 R1): "how have prices changed", "have home values gone up", and "which cities are the most expensive".
+// "how have prices changed", "have home values gone up", and "which cities are the most expensive".
 const PRICE_CHANGE = String.raw`(?:prices?|values?)\s+(?:have\s+|has\s+|did\s+)?(?:changed?|changing|moved|gone\s+(?:up|down))`;
 const CITY_SUPERLATIVE = String.raw`(?:which|what)\s+(?:cities|towns|areas|places|markets)\s+(?:are|is)\s+(?:the\s+)?(?:most\s+(?:expensive|affordable|competitive|active)|least\s+expensive|cheapest|priciest|hottest|fastest|slowest|busiest)`;
 
@@ -101,7 +101,7 @@ export function parseTargetPrice(text: string): number | null {
   return amount;
 }
 
-/** D192: the most cities one comparison holds (the web brief draws at most five city cards). */
+/** The most cities one comparison holds (the web brief draws at most five city cards). */
 export const MAX_COMPARED_CITIES = 5;
 
 export async function parseMarketQuestion(
@@ -111,7 +111,7 @@ export async function parseMarketQuestion(
 ): Promise<MarketQuestion> {
   const mentions = findCityMentions(text, knownCities);
   const comparison = /\b(?:vs\.?|versus|compared?\s+(?:to|with)?|comparison|against|or|and)\b/i.test(text) && mentions.length >= 2 ? "cities" : undefined;
-  // D192: a comparison keeps the cities in the order they were named (not the longest names first), up to the limit,
+  // A comparison keeps the cities in the order they were named (not the longest names first), up to the limit,
   // and remembers the rest so the reply can say so; the kept cities are listed alphabetically as before.
   const named = comparison ? [...mentions].sort((a, b) => a.index - b.index).map((m) => m.city) : [];
   const cities = comparison ? named.slice(0, MAX_COMPARED_CITIES).sort((a, b) => a.localeCompare(b)) : mentions.slice(0, 1).map((m) => m.city);
@@ -125,7 +125,7 @@ export async function parseMarketQuestion(
   if (filters.beds) segment.beds = filters.beds;
   if (filters.type && !byType) segment.type = filters.type;
   // Only a bound the user set ("under $1M", "over $800k") narrows the sales; a price being checked ("is $950k fair")
-  // or merely stated ("homes at $1.2m") is not a segment (review of D97-D102, F1).
+  // or merely stated ("homes at $1.2m") is not a segment.
   const explicitBound = filters.priceMeaning == null && !PRICE_CHECK_PATTERN.test(text);
   if (filters.maxPrice && explicitBound) segment.maxPrice = filters.maxPrice;
   if (filters.minPrice && explicitBound) segment.minPrice = filters.minPrice;
@@ -156,7 +156,7 @@ export async function parseMarketQuestion(
     const by = question.metrics[0] ?? (/\b(?:cheap|affordable|expensive|pric)/i.test(text) ? "median_price" : /\b(?:fast|quick|slow|hot|busy|active)/i.test(text) ? "dom" : "sold_count");
     // The words say which end: "lowest", "fewest", "shortest" rank from the bottom. For days on market the fastest
     // markets have the fewest days and the slowest the most (IDX-MQ-024).
-    // The busiest and most active markets are the fast ones, the least active the slow ones (review F3).
+    // The busiest and most active markets are the fast ones, the least active the slow ones.
     const low = /\b(?:lowest|least|fewest|smallest|shortest|cheapest|most\s+affordable)\b/i.test(text);
     const asc = by === "dom"
       ? (low || /\b(?:fastest|quickest|hottest|busiest|most\s+active)\b/i.test(text)) && !/\b(?:slowest|longest|highest|least\s+active|quietest)\b/i.test(text)

@@ -1,4 +1,4 @@
-// Issues-3 U3 (docs/plans/issues-3-plan.md, D198, D199; AC-I5, AC-I6): a home's details buttons show the home in the
+// A home's details buttons show the home in the
 // visitor's bubble, and a map that cannot load becomes a location card with one link to Google Maps.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -45,7 +45,7 @@ async function open(page: Page) {
   await page.goto("/chat");
 }
 
-test("IDX-UI-095 AC-I5, D198: a details button names the home, and the visitor's bubble shows that home by address beside what was asked", async ({ page }) => {
+test("IDX-UI-095 a details button names the home, and the visitor's bubble shows that home by address beside what was asked", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   const buttons = page.locator(".reply-actions button");
@@ -53,11 +53,11 @@ test("IDX-UI-095 AC-I5, D198: a details button names the home, and the visitor's
   await page.getByRole("button", { name: "Can I offer less on 22058 Manarola?" }).click();
   const bubble = page.locator(".user-bubble.with-home").last();
   await expect(bubble.locator(".bubble-home")).toHaveText("Can I offer less?22058 Manarola, Walnut");
-  // As a card's Hide or Why (N1): the bubble is the home and what was asked; the listing ID travels in the action.
+  // As a card's Hide or Why: the bubble is the home and what was asked; the listing ID travels in the action.
   await expect(bubble).toHaveText("Can I offer less?22058 Manarola, Walnut");
 });
 
-test("IDX-UI-091 AC-I6, D199: when the map cannot load, the home's map card shows address, community, ZIP, county and school district, with one 'Open in Google Maps' link", async ({ page }) => {
+test("IDX-UI-091 when the map cannot load, the home's map card shows address, community, ZIP, county and school district, with one 'Open in Google Maps' link", async ({ page }) => {
   await page.route("**/api/config", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ maps: null }) }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
@@ -71,6 +71,6 @@ test("IDX-UI-091 AC-I6, D199: when the map cannot load, the home's map card show
   await expect(links).toHaveCount(1);
   await expect(links.first()).toHaveText("Open in Google Maps (opens in a new tab)");
   await expect(links.first()).toHaveAttribute("href", /google\.com\/maps\/search\/\?api=1&query=34\.020000,-117\.860000/);
-  // A list of homes keeps its own links, one per home (AC-W16 unchanged).
+  // A list of homes keeps its own links, one per home (unchanged).
   await expect(card.locator(".map-links")).toHaveCount(0);
 });

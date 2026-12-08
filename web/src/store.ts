@@ -61,7 +61,7 @@ export function cleanHome(h: Home): Home {
   };
 }
 
-/** The home a user message acted on (D173), in the shape send() gives it. */
+/** The home a user message acted on, in the shape send() gives it. */
 function messageHome(v: unknown): boolean {
   return (
     object(v) && typeof v.id === "string" && typeof v.name === "string" && typeof v.city === "string" && typeof v.action === "string" &&
@@ -124,13 +124,13 @@ export function loadChats(storage: StorageLike): {
       )
     )
       throw new Error("Invalid history");
-    // A view saved by an older page that no longer matches is dropped; the answer's text still shows (D138).
+    // A view saved by an older page that no longer matches is dropped; the answer's text still shows.
     const chats = (value as Conversation[]).map((c) => ({
       ...c,
       messages: c.messages.map((original) => {
-        // Re-review F2: saved homes get the same field checks as live ones, so a malformed pin or fact is dropped.
+        // Saved homes get the same field checks as live ones, so a malformed pin or fact is dropped.
         const withHomes = original.homes ? { ...original, homes: original.homes.map(cleanHome) } : original;
-        // D173: a saved button keeps its listing binding only in the shape the server accepts.
+        // A saved button keeps its listing binding only in the shape the server accepts.
         const m = withHomes.actions
           ? { ...withHomes, actions: withHomes.actions.map(({ resultAction, once, ...a }) => ({ ...a, ...(isResultAction(resultAction) ? { resultAction } : {}), ...(once === true ? { once: true as const } : {}) })) }
           : withHomes;

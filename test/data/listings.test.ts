@@ -189,7 +189,7 @@ describe("live MySQL (skipped when the database is unreachable)", async () => {
     assert.ok(comps.every((c) => c.city === "Los Angeles" && c.closeDate <= today));
   });
 
-  test("IDX-DATA-025 AC-D1/D2, D171: an active listing's details read the new facts from its row: a recorded yes is true, the feed's blank is not a no, a placeholder district is no value, and agents are names only", async (t) => {
+  test("IDX-DATA-025 an active listing's details read the new facts from its row: a recorded yes is true, the feed's blank is not a no, a placeholder district is no value, and agents are names only", async (t) => {
     if (!available) return t.skip("MySQL unavailable");
     const { getListingDetails } = await import("../../src/data/listings.js");
     const [[raw]] = await getPool().query<any[]>(
@@ -214,7 +214,7 @@ describe("live MySQL (skipped when the database is unreachable)", async () => {
   });
 });
 
-test("details card shows the first https photo URL with the expiry caveat, else points to the listing agent (D9-A)", () => {
+test("details card shows the first https photo URL with the expiry caveat, else points to the listing agent", () => {
   const base = {
     listingId: "1", displayId: "OC123", address: "1 Main St", city: "Irvine", zip: "92618", type: "Condominium", price: 850_000, beds: 3, baths: 2.5, sqft: 1_650,
     hoa: null, hasHoa: false, pool: false, view: false, garage: true, stories: 1, daysOnMarket: 12, previousPrice: null, priceChangedAt: null, onMarketDate: null, updatedAt: null,
@@ -268,7 +268,7 @@ test("IDX-DATA-022 descriptions keep the original full text and shorten previews
   assert.deepEqual(listingDescription({ remarks: "x".repeat(600) }), { preview: "x".repeat(600), full: "x".repeat(600) });
 });
 
-test("IDX-DATA-023 D154: the result queries return map coordinates as columns only: same parameters, same row cap, no duplicate column in a derived table", async () => {
+test("IDX-DATA-023 the result queries return map coordinates as columns only: same parameters, same row cap, no duplicate column in a derived table", async () => {
   const { buildActiveListingsQuery } = await import("../../src/data/listings.js");
   const { buildSoldHomesQuery, buildSoldHomesByKeysQuery } = await import("../../src/data/sold-homes.js");
   const active = buildActiveListingsQuery({ city: "Pasadena", maxPrice: 1_000_000 }, { limit: 5 });
@@ -285,7 +285,7 @@ test("IDX-DATA-023 D154: the result queries return map coordinates as columns on
   }
 });
 
-test("IDX-DATA-024 AC-D1, D171: the active details query adds the lot, subdivision, district, main-level bedrooms, fireplace, new-construction and agent-name columns, still one parameter and one row, and no contact column", async () => {
+test("IDX-DATA-024 the active details query adds the lot, subdivision, district, main-level bedrooms, fireplace, new-construction and agent-name columns, still one parameter and one row, and no contact column", async () => {
   const { buildListingDetailsQuery } = await import("../../src/data/listings.js");
   const id = "1118353438' OR '1'='1";
   const built = buildListingDetailsQuery(id);

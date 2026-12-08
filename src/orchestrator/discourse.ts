@@ -86,7 +86,7 @@ export function nothingToContinue(discourse: Discourse): string {
 }
 
 /**
- * UI formatting F5 (D179): Help on the web, as example buttons grouped like the text. The numbered asks ("#2", "more
+ * Help on the web, as example buttons grouped like the text. The numbered asks ("#2", "more
  * like #2", "email me listings #1 and #3") are each card's own buttons there, so the note names them instead.
  */
 export const HELP_VIEW: ExamplesView = {

@@ -1,4 +1,4 @@
-// Issues-3 D194: writes the labels the table definitions give the vendor-named columns ("LA1_UserLastName" is
+// Writes the labels the table definitions give the vendor-named columns ("LA1_UserLastName" is
 // 'LA1Agent Last Name', "L_Keyword2" is '# Beds') from the SQL dumps in db/ to knowledge/column-labels.json,
 // so the knowledge agent can explain a column the Trestle field list does not define. The dumps are not in the
 // deployed image, and knowledge/text is ignored by git and Docker; knowledge/ itself is in both. A comment that only

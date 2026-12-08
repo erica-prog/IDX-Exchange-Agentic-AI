@@ -1,4 +1,4 @@
-// The User prompt guide page (Figma "User prompt guide"; D90).
+// The User prompt guide page.
 
 import { useEffect, useRef, useState } from "react";
 import { BEFORE_RELYING, GUIDE_SECTIONS, GUIDE_UPDATED, type GuideBlock } from "./content/prompt-guide.js";
@@ -100,7 +100,7 @@ function GuideBlockView({ block }: { block: GuideBlock }) {
 const SECTION_IDS = GUIDE_SECTIONS.map((section) => section.id);
 
 /**
- * The section being read (D117): the last one whose top has passed the top third of the screen, or none in the
+ * The section being read: the last one whose top has passed the top third of the screen, or none in the
  * intro. A clicked section is current at once, and stays current at the bottom of the page, where a short last
  * section cannot scroll up to that line.
  */

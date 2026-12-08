@@ -1,5 +1,5 @@
-// Rewrites a knowledge reply with the model from the retrieved passages only
-// (ADR-0008, D19-A), and sends it only when every sentence cites a passage and
+// Rewrites a knowledge reply with the model from the retrieved passages only,
+// and sends it only when every sentence cites a passage and
 // every number appears in one. Otherwise the template reply is sent. This is
 // the production counterpart of the prescribed `rag_answer`.
 
@@ -127,7 +127,7 @@ export async function narrateKnowledge(reply: string, facts: KnowledgeFacts, llm
     const city = summary.term.replace(/\s+summary$/i, "");
     notes.push(`That is a saved document, not a live read. Ask "how's the market in ${city}?" for the current numbers.`);
   }
-  // The stale-index notice is in the provenance and the follow-up hint comes from the agent (D139, D143).
+  // The stale-index notice is in the provenance and the follow-up hint comes from the agent.
   return { text: [answer, sources.join("\n"), ...notes].join("\n\n"), usage: usageRecord, outcome: "narrated" };
 }
 

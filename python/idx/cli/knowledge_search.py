@@ -1,11 +1,11 @@
-"""Retrieve knowledge chunks for one question (ADR-0008, slice S4).
+"""Retrieve knowledge chunks for one question.
 
 Usage:
   PYTHONPATH=python venv/bin/python -m idx.cli.knowledge_search --query "What does DOM mean?" [--top-k 3] [--sources primer,method] [--no-mmr]
 
 Prints JSON: the hits (chunk id, source, section, term, text, cosine, lexical
 score), whether to abstain and why, the floors, and any freshness problems
-with the index. The TypeScript agent (slice S5) reads this output.
+with the index. The TypeScript agent reads this output.
 """
 
 from __future__ import annotations

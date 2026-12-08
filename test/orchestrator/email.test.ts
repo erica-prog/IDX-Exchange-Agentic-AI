@@ -1,4 +1,4 @@
-// Email with an approval gate, in conversation (ADR-0009; docs/plans/email-summary-plan.md AC-E3 to AC-E11).
+// Email with an approval gate, in conversation.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 
@@ -77,7 +77,7 @@ describe("email with an approval gate", () => {
     delete process.env.EMAIL_ALLOWED_RECIPIENTS;
   });
 
-  test("IDX-EML-011 AC-E6: with no email request there is no email and no promise; 'bye' ends the conversation, 'thanks' does not", async () => {
+  test("IDX-EML-011 with no email request there is no email and no promise; 'bye' ends the conversation, 'thanks' does not", async () => {
     const h = harness();
     const [, thanks, after] = await talk("u", ["how's the market in Pasadena?", "thanks!", "more"], h);
     assert.equal(thanks!.reply, CLOSING_THANKS);
@@ -92,7 +92,7 @@ describe("email with an approval gate", () => {
     assert.equal(outbox.rows.size, 0);
   });
 
-  test("IDX-EML-014 AC-E3: a market report is drafted from real figures, previewed, and sent only on 'send'; the confirmed address is reused", async () => {
+  test("IDX-EML-014 a market report is drafted from real figures, previewed, and sent only on 'send'; the confirmed address is reused", async () => {
     const h = harness();
     const [ask, readBack, preview] = await talk("u", ["email me a market report for Pasadena", ADDRESS, "yes"], h);
     assert.equal(ask!.interpretation.email?.kind, "report");
@@ -192,7 +192,7 @@ describe("email with an approval gate", () => {
     assert.doesNotMatch(body, /2 Sample Ave|Questions and answers|Your search|Homes you asked about|You asked:/);
   });
 
-  test("IDX-EML-050 'email me this' sends what is on screen: the market report for the city shown, or a question when nothing is shown (D76)", async () => {
+  test("IDX-EML-050 'email me this' sends what is on screen: the market report for the city shown, or a question when nothing is shown", async () => {
     const h = harness();
     const turns = await talk("report-this", ["how's the market in Pasadena?", "email me this", ADDRESS, "yes"], h);
     assert.equal(turns[1]!.interpretation.email?.kind, "report");

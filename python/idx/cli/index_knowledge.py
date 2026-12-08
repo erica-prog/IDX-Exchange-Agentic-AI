@@ -1,4 +1,4 @@
-"""Embed the knowledge chunks into MySQL and the cache (ADR-0008, slice S3).
+"""Embed the knowledge chunks into MySQL and the cache.
 
 Usage:
   PYTHONPATH=python venv/bin/python -m idx.cli.index_knowledge [--rebuild] [--force] [--reference] [--check]

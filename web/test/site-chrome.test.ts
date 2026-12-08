@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// The website's shared header and footer (D103-D108): the landing page and every guide page use the same chrome.
+// The website's shared header and footer: the landing page and every guide page use the same chrome.
 
 /** Where each nav label's glyphs sit; the box of the text itself, not of the element around it. */
 async function navGlyphs(page: Page) {
@@ -15,7 +15,7 @@ async function navGlyphs(page: Page) {
   );
 }
 
-test("IDX-UI-027 D103/D104: Guides lines up with the other nav links and keeps a link-style hover; site buttons use their own hover", async ({ page }) => {
+test("IDX-UI-027 Guides lines up with the other nav links and keeps a link-style hover; site buttons use their own hover", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const path of ["/", "/guides/prompts"]) {
     await page.goto(path);
@@ -30,19 +30,19 @@ test("IDX-UI-027 D103/D104: Guides lines up with the other nav links and keeps a
     await guides.hover();
     await expect(guides).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     // Off the guides it darkens like a link; on a guide page it is already the current item's ink.
-    await expect(guides).toHaveCSS("color", "rgb(17, 24, 39)"); // --ink on every page since D149
+    await expect(guides).toHaveCSS("color", "rgb(17, 24, 39)"); // --ink on every page since
   }
 
   // The prompt card's Copy button keeps its own green hover.
   const copy = page.locator(".prompt-copy").first();
   await copy.hover();
-  await expect(copy).toHaveCSS("background-color", "rgb(239, 246, 255)"); // --accent-tint (D149)
+  await expect(copy).toHaveCSS("background-color", "rgb(239, 246, 255)"); // --accent-tint
 
   // The landing page's chat preview imitates the chat, so its topic buttons keep the chat's grey hover.
   await page.goto("/");
   const topic = page.locator(".preview-sidebar button:not(.current)").first();
   await topic.hover();
-  await expect(topic).toHaveCSS("background-color", "rgb(241, 245, 249)"); // --canvas-3 (D149)
+  await expect(topic).toHaveCSS("background-color", "rgb(241, 245, 249)"); // --canvas-3
 
   // The phone menu button has no grey box either.
   await page.setViewportSize({ width: 375, height: 812 });
@@ -54,7 +54,7 @@ test("IDX-UI-027 D103/D104: Guides lines up with the other nav links and keeps a
 
 const SITE_PAGES = ["/", "/primer", "/primer/mls-fundamentals", "/guides/prompts", "/missing"];
 
-test("IDX-UI-028 D105-D107: every site page has the same footer, with the logo, links, copyright, and a working Back to top", async ({ page }) => {
+test("IDX-UI-028 every site page has the same footer, with the logo, links, copyright, and a working Back to top", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const year = new Date().getFullYear();
   const heights = new Set<number>();
@@ -119,7 +119,7 @@ async function footerParts(page: Page) {
   });
 }
 
-test("IDX-UI-042 D134-D136: the footer uses the width it has: centered on phones, two columns on tablets, three on desktops", async ({ page }) => {
+test("IDX-UI-042 the footer uses the width it has: centered on phones, two columns on tablets, three on desktops", async ({ page }) => {
   for (const path of ["/", "/primer"]) {
     for (const width of [320, 375]) {
       await page.setViewportSize({ width, height: 800 });
@@ -153,7 +153,7 @@ test("IDX-UI-042 D134-D136: the footer uses the width it has: centered on phones
   }
 });
 
-test("IDX-UI-052 D158-D159: brand sizes, aligned guide rows and responsive navigation", async ({ page }) => {
+test("IDX-UI-052 brand sizes, aligned guide rows and responsive navigation", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/guides/prompts");

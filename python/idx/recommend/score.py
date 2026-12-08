@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 PROFILES = ("baseline", "tuned")
-# For a seed with no description to embed (a sold home, ADR-0007): price, size, beds, type and place only.
+# For a seed with no description to embed (a sold home): price, size, beds, type and place only.
 # Not in PROFILES, so the pairwise evaluation and the --profile flag are unchanged.
 STRUCTURED_PROFILE = "structured"
 

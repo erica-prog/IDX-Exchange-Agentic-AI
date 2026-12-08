@@ -7,7 +7,7 @@ import { METRICS, type MetricId } from "./metrics.js";
 import { monthLabel, summarizeTrend, type PriceTrend, type TrendMonth, type TrendReading } from "./trend.js";
 
 /**
- * D59: a label only when the closed-sale signals agree. "seller" or "buyer" needs three signals one way and
+ * A label only when the closed-sale signals agree. "seller" or "buyer" needs three signals one way and
  * none the other; "leans_*" is one or two signals one way with the rest in the middle; "mixed" is signals
  * pointing both ways; "balanced" is every signal in its middle band.
  */
@@ -23,7 +23,7 @@ export interface MarketSignal {
 }
 
 /**
- * The bands each closed-sale signal is read against (D59). Chosen from the spread across the 40 cities with
+ * The bands each closed-sale signal is read against. Chosen from the spread across the 40 cities with
  * the most sales (Mar-Aug 2026): the middle band holds most cities, the ends hold the clear cases (San Jose,
  * Oakland at the seller end; Palm Desert, Indio at the buyer end).
  */
@@ -57,7 +57,7 @@ export interface CityFacts {
       p75?: number | null;
       min?: number | null;
       max?: number | null;
-      /** D59-D61: share of sales with a price cut, share under contract within 14 days, median days on market. */
+      /** Share of sales with a price cut, share under contract within 14 days, median days on market. */
       price_cut_share?: number | null;
       quick_sale_share?: number | null;
       median_dom?: number | null;
@@ -67,7 +67,7 @@ export interface CityFacts {
   momentum?: Momentum | null;
   /** Share of all sales this slice accounted for, prior vs recent months (percent). */
   share?: { prior: number; recent: number };
-  /** The closed-sale signals behind the verdict, in a fixed order (D59). */
+  /** The closed-sale signals behind the verdict, in a fixed order. */
   signals?: MarketSignal[];
   verdict: MarketVerdict | null;
   flags: string[];
@@ -103,13 +103,13 @@ export interface MarketFacts {
   ranking?: { by: MetricId; order: "asc" | "desc"; minSales: number; rows: RankingRow[] };
   priceCheck?: PriceCheckFacts;
   comps?: SoldComp[];
-  /** D63: the comparables for one home, with the rules used and how each sale differs from it. */
+  /** The comparables for one home, with the rules used and how each sale differs from it. */
   compSet?: { label: string; criteria: string; differences: string[]; enough: boolean; dataThrough?: string; nearest?: boolean };
   /** All types together, for a by-type comparison. */
   combined?: CityFacts;
-  /** The active-listing feed, for saying why supply can't be measured (D60). */
+  /** The active-listing feed, for saying why supply can't be measured. */
   listingSample?: ListingSample | null;
-  /** D192: cities the user named past the comparison limit. */
+  /** Cities the user named past the comparison limit. */
   leftOutCities?: string[];
   flags: string[];
 }
@@ -191,7 +191,7 @@ export function marketSignals(row: SignalInput): MarketSignal[] {
   });
 }
 
-/** D59: the label the signals support, or null with fewer than three signals (or fewer than 10 sales). */
+/** The label the signals support, or null with fewer than three signals (or fewer than 10 sales). */
 export function verdictFor(row: SignalInput): MarketVerdict | null {
   const signals = marketSignals(row);
   if (signals.length < 3) return null;
@@ -320,7 +320,7 @@ export function factNumbers(facts: MarketFacts): number[] {
       push(Number(c.trend.changePct.toFixed(1)));
       push(Math.abs(Number(c.trend.changePct.toFixed(1))));
     }
-    // AC-C8: the two means and the two sample sizes the trend sentence states.
+    // The two means and the two sample sizes the trend sentence states.
     for (const v of [c.trend?.recentAvg, c.trend?.priorAvg, c.trend?.recentSales, c.trend?.priorSales]) if (v != null) push(Math.round(v));
     if (c.momentum) {
       for (const pair of [c.momentum.avgPrice, c.momentum.dom, c.momentum.saleToList, c.momentum.sales]) {

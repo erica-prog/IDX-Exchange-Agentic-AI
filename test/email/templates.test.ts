@@ -1,4 +1,4 @@
-// The two email bodies (ADR-0009, D41, D45): the same content as HTML and text, prices labelled, nothing unescaped.
+// The two email bodies: the same content as HTML and text, prices labelled, nothing unescaped.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -77,7 +77,7 @@ test("IDX-EML-049 missing figures and small samples are said, never shown as zer
   assert.match(flat.html, /Jun\u2013Jul average sale prices held about level \(-0\.8%\) at \$1,600,000 compared to Apr\u2013May\./);
 });
 
-// --- The listing email in the Figma design (D67-D73) ---------------------------------------------------------
+// --- The listing email -------------------------------------------------------------------------------
 
 import type { ListingDetails } from "../../src/data/listings.js";
 import { LOGO_CID } from "../../src/email/assets.js";
@@ -122,7 +122,7 @@ test("IDX-EML-038 the listing email follows the design's order and Gmail's rules
   assertGmailSafe(html);
   const shown = visible(html);
   inOrder(shown, [`cid:${LOGO_CID}`, "YOUR HOME SELECTION", ">Your selected homes<", "Prepared Nov 25, 2026", "ABOUT THESE LISTINGS", "as it stood on Apr 28, 2026", "7745 Radford Ave, Los Angeles", "2617 E Tatum Lane, Ontario", "Explore your homes in the chat", "IDX EXCHANGE", "These listings were requested in a chat"]);
-  // D67: no feed photo and no sample photo; D70: nothing to unsubscribe from.
+  // No feed photo and no sample photo, and nothing to unsubscribe from.
   assert.equal(html.match(/<img\b/g)?.length, 1);
   assert.doesNotMatch(html, /photos\.example\.com|sample-home|Unsubscribe|Manage preferences|\{\{/);
 });

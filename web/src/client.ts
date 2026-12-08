@@ -59,7 +59,7 @@ function toActions(value: unknown): ReplyAction[] {
     .map((a) => ({
       label: a.label.trim().slice(0, 60),
       message: a.message.trim().slice(0, 200),
-      // D173: a button bound to one card's listing; dropped when malformed, so the button sends its words only.
+      // A button bound to one card's listing; dropped when malformed, so the button sends its words only.
       ...(isResultAction(a.resultAction) ? { resultAction: a.resultAction } : {}),
       ...((a as { once?: unknown }).once === true ? { once: true as const } : {}),
     }))
@@ -67,7 +67,7 @@ function toActions(value: unknown): ReplyAction[] {
     .slice(0, MAX_ACTIONS);
 }
 
-/** A matched sale's difference note: short plain text (D173). */
+/** A matched sale's difference note: short plain text. */
 export const validNote = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 120;
 
 const UNREACHABLE =

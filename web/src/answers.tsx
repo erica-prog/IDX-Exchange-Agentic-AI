@@ -1,5 +1,5 @@
-// Answers drawn as components (plan chat-ux-refresh, D138, W2-W3): the primer's sections as cards, a metric's
-// two definitions side by side, a city's closed-sales snapshot as a panel, and (Issues-2 R3) every reference
+// Answers drawn as components: the primer's sections as cards, a metric's
+// two definitions side by side, a city's closed-sales snapshot as a panel, and every reference
 // answer as one lesson card. Each is drawn from the reply's
 // view in place of its text; the text stays for Copy. Buttons send ordinary chat messages, so every action
 // runs through the same assistant a typed message would.
@@ -120,7 +120,7 @@ function visualBlock(v: LessonVisual): Block {
 }
 
 /**
- * Issues-3 D197: a metric asked with a city named ("what is DOM in Irvine?"): the city's figure under the definition,
+ * A metric asked with a city named ("what is DOM in Irvine?"): the city's figure under the definition,
  * with its period and its own source line, so the card replaces the text without losing the figure.
  */
 function FigureBlock({ figure }: { figure: ReferenceFigure }) {
@@ -153,7 +153,7 @@ function FigureBlock({ figure }: { figure: ReferenceFigure }) {
 const CALLOUT_CLASS = { assistant: "ref-callout tone-assistant", note: "ref-callout tone-note", document: "ref-callout tone-document" } as const;
 
 /**
- * Every answer from the reference material in one frame (Issues-2 D163-D168): the lesson header and badge, the
+ * Every answer from the reference material in one frame: the lesson header and badge, the
  * answer, the lesson's stepper or table, the passages, callouts, the takeaway and the source, then "Next" and "Open
  * the full lesson". Trestle, schema, method and summary answers use the same frame with their own header; notices
  * are the compact form.
@@ -258,7 +258,7 @@ const MEASURES: Record<Measure, { label: string; short: string; format: (v: numb
 /**
  * One series at a time, so no legend: the title names it. A 2px line, 10px points, three recessive grid lines.
  * Months sit at their calendar positions, and the line breaks across a missing or thin month instead of implying a
- * value for it. Every point is focusable and hoverable and shows the month, value and sales count (D144, AC-W5).
+ * value for it. Every point is focusable and hoverable and shows the month, value and sales count.
  */
 function MonthChart({ months, measure }: { months: MarketMonth[]; measure: Measure }) {
   const [active, setActive] = useState<number | null>(null);
@@ -455,7 +455,7 @@ function MarketPanel({ view, onSend, busy }: { view: MarketPanelView; onSend: Se
   );
 }
 
-/** A bold label on its own line with its value indented under it on the rail (the spec's colon rule, D176). */
+/** A bold label on its own line with its value indented under it on the rail (the spec's colon rule). */
 export function SpecRows({ rows }: { rows: BriefRow[] }) {
   return (
     <dl className="brief-rows">
@@ -481,7 +481,7 @@ export function SpecRows({ rows }: { rows: BriefRow[] }) {
   );
 }
 
-/** Issues-3 D196: chips a group shows before its "Show all" toggle, so one long group does not stretch the card row. */
+/** Chips a group shows before its "Show all" toggle, so one long group does not stretch the card row. */
 export const CHIP_CAP = 16;
 
 function Chip({ item, table, onExplain, onCopy, busy }: { item: BriefChipGroup["items"][number]; table?: string; onExplain: (name: string) => void; onCopy: (name: string) => void; busy: boolean }) {
@@ -502,9 +502,9 @@ function Chip({ item, table, onExplain, onCopy, busy }: { item: BriefChipGroup["
 }
 
 /**
- * Column names and other identifiers as chips. A table's columns (`table`, Issues-3 D195-D196) are a schema explorer: a
+ * Column names and other identifiers as chips. A table's columns (`table`) are a schema explorer: a
  * click asks for that column's field card, a filter narrows them by name or type, and each group shows its first 16
- * until expanded. Chips with no table copy their name (D181).
+ * until expanded. Chips with no table copy their name.
  */
 function ChipGroups({ groups, table, onSend, busy }: { groups: BriefChipGroup[]; table?: string; onSend: Send; busy: boolean }) {
   const [copied, setCopied] = useState("");
@@ -568,7 +568,7 @@ function ChipGroups({ groups, table, onSend, busy }: { groups: BriefChipGroup[];
   );
 }
 
-/** Issues-3 D195: a field card's column name to the clipboard, now that a chip click explains the column instead. */
+/** A field card's column name to the clipboard, now that a chip click explains the column instead. */
 function CopyName({ name }: { name: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -589,7 +589,7 @@ function CopyName({ name }: { name: string }) {
   );
 }
 
-/** The generic structured answer (D175): lead, KPI strip, cards of labelled rows, chips, cautions, source caption. */
+/** The generic structured answer: lead, KPI strip, cards of labelled rows, chips, cautions, source caption. */
 function Brief({ view, onSend, busy }: { view: BriefView; onSend: Send; busy: boolean }) {
   const titleId = useId();
   return (
@@ -631,7 +631,7 @@ function Brief({ view, onSend, busy }: { view: BriefView; onSend: Send; busy: bo
   );
 }
 
-/** F5's Help (D179): example asks grouped by what they do, each a button that sends it. */
+/** F5's Help: example asks grouped by what they do, each a button that sends it. */
 function Examples({ view, onSend, busy }: { view: ExamplesView; onSend: Send; busy: boolean }) {
   const titleId = useId();
   return (

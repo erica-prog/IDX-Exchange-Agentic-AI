@@ -1,4 +1,4 @@
-// How a stated price is understood (D97-D102). Reported on 2026-11-25: "a home that costs $1 million", "a home that
+// How a stated price is understood. Reported on 2026-11-25: "a home that costs $1 million", "a home that
 // is $1m", and "a million door home" each became a description search with no price, so the $1M requirement was
 // never applied. These cases failed before the change (the price came back null and the intent was "describe").
 
@@ -60,8 +60,8 @@ const parse = async (text: string) => {
 
 beforeEach(() => useSessionStore(new MemorySessionStore()));
 
-describe("stated prices (D97-D102)", () => {
-  test("IDX-NLU-026 D97: amounts in words become numbers", () => {
+describe("stated prices", () => {
+  test("IDX-NLU-026 amounts in words become numbers", () => {
     assert.equal(normalizeAmounts("homes under a million"), "homes under 1 million");
     assert.equal(normalizeAmounts("two million dollar house"), "2 million dollar house");
     assert.equal(normalizeAmounts("half a million"), "500 thousand");
@@ -69,7 +69,7 @@ describe("stated prices (D97-D102)", () => {
     assert.equal(normalizeAmounts("two hundred thousand"), "200 thousand");
   });
 
-  test("IDX-NLU-027 D98: a ceiling, around, and exactly are three different searches", async () => {
+  test("IDX-NLU-027 a ceiling, around, and exactly are three different searches", async () => {
     for (const text of ["homes under a million", "homes no more than a million", "homes at most $1m", "homes I can afford at 1m", "homes $1m or less", "homes in Hemet $1m max"]) {
       const p = await parse(text);
       assert.deepEqual([p.minPrice, p.maxPrice, p.priceTarget], [null, 1_000_000, null], `${text}: a ceiling`);
@@ -84,7 +84,7 @@ describe("stated prices (D97-D102)", () => {
     assert.equal((await parse("homes in Irvine no more than $1m")).minPrice, null);
   });
 
-  test("IDX-NLU-028 D99: a bare statement of a price is read as around it, and says so", async () => {
+  test("IDX-NLU-028 a bare statement of a price is read as around it, and says so", async () => {
     for (const text of [
       "I am looking for a home that costs $1 million",
       "Find me a home that is $1m",
@@ -100,7 +100,7 @@ describe("stated prices (D97-D102)", () => {
     }
   });
 
-  test("IDX-NLU-029 D97/D100: numbers that are not prices stay what they are; an unclear word next to a price is flagged", async () => {
+  test("IDX-NLU-029 numbers that are not prices stay what they are; an unclear word next to a price is flagged", async () => {
     for (const text of ["built around 1990 in Pasadena", "about 3 beds in Irvine", "homes over 2000 sqft", "I have a million questions about homes", "a 2 story home in Irvine", "homes on 2 acres", "a 3 car garage home"]) {
       const p = await parse(text);
       assert.deepEqual([p.minPrice, p.maxPrice, p.priceTarget, p.unclearPrice], [null, null, null, null], text);
@@ -116,7 +116,7 @@ describe("stated prices (D97-D102)", () => {
     assert.equal((await parse("a million bucks home")).priceTarget, 1_000_000, "'bucks' is a dollar word");
   });
 
-  test("IDX-RTR-261 D101: a home request that states a price is a filtered search, never a description search", async () => {
+  test("IDX-RTR-261 a home request that states a price is a filtered search, never a description search", async () => {
     for (const text of [
       "I am looking for a home that costs $1 million",
       "Find me a home that is $1m",
@@ -131,19 +131,19 @@ describe("stated prices (D97-D102)", () => {
     }
   });
 
-  test("IDX-RTR-262 D100: 'a million door home' asks what the price meant instead of searching descriptions", async () => {
+  test("IDX-RTR-262 'a million door home' asks what the price meant instead of searching descriptions", async () => {
     const r = await classifyByRules("I am looking for a million door home", { session: freshSession(), knownCities: KNOWN_CITIES });
     assert.deepEqual(r.needsConfirmation, { price: 1_000_000 });
     assert.notEqual(r.intent, "describe");
   });
 
-  test("IDX-RTR-263 D98: a description with a price keeps the price as a hard filter (hybrid)", async () => {
+  test("IDX-RTR-263 a description with a price keeps the price as a hard filter (hybrid)", async () => {
     const r = await classifyByRules("a quiet home with a big backyard around $1 million", { session: freshSession(), knownCities: KNOWN_CITIES });
     assert.equal(r.intent, "hybrid");
     assert.deepEqual([r.filters.minPrice, r.filters.maxPrice], [900_000, 1_100_000]);
   });
 
-  test("IDX-CNV-032 D99: 'a home that costs $1 million in Irvine' searches around $1M and says how it read the price", async () => {
+  test("IDX-CNV-032 'a home that costs $1 million in Irvine' searches around $1M and says how it read the price", async () => {
     const h = harness();
     const turn = await orchestrate("u", "I want a home that costs $1 million in Irvine", h.deps);
     assert.equal(h.searches[0]?.minPrice, 900_000);
@@ -157,7 +157,7 @@ describe("stated prices (D97-D102)", () => {
     assert.doesNotMatch(capped.reply, /around \$1,000,000/);
   });
 
-  test("IDX-CNV-033 D98: 'exactly $1 million' searches that price, then loosens to the band around it and says so", async () => {
+  test("IDX-CNV-033 'exactly $1 million' searches that price, then loosens to the band around it and says so", async () => {
     const h = harness();
     const turn = await orchestrate("u", "homes in Irvine for exactly $1 million", h.deps);
     assert.deepEqual([h.searches[0]?.minPrice, h.searches[0]?.maxPrice], [1_000_000, 1_000_000]);
@@ -165,7 +165,7 @@ describe("stated prices (D97-D102)", () => {
     assert.match(turn.reply, /Nothing matched homes in Irvine, priced at exactly \$1,000,000\. Here's the closest, with nothing listed at exactly \$1,000,000, around it \(\$900,000-\$1,100,000\)/);
   });
 
-  test("IDX-CNV-034 D100: 'a million door home' asks first; yes searches around $1M, no asks for a budget", async () => {
+  test("IDX-CNV-034 'a million door home' asks first; yes searches around $1M, no asks for a budget", async () => {
     const h = harness();
     const ask = await orchestrate("u", "Show me a million door home in Irvine", h.deps);
     assert.match(ask.reply, /^Did you mean a \$1,000,000 home\? Say "yes" to search around \$1,000,000 \(\$900,000-\$1,100,000\)/);
@@ -183,9 +183,9 @@ describe("stated prices (D97-D102)", () => {
   });
 });
 
-// Review of D97-D102 (same day). Each case failed before its fix.
+// Review fixes for stated prices. Each case failed before its fix.
 describe("stated prices: review fixes", () => {
-  test("IDX-MQ-022 review F1: a price check or market question keeps a stated price out of the comparison set", async () => {
+  test("IDX-MQ-022 a price check or market question keeps a stated price out of the comparison set", async () => {
     const fair = await parseMarketQuestion("is $950k fair for a 3 bed in Pasadena?", KNOWN_CITIES);
     assert.equal(fair.scope.segment?.minPrice, undefined, "no floor from the price being checked");
     assert.equal(fair.scope.segment?.maxPrice, undefined);
@@ -195,7 +195,7 @@ describe("stated prices: review fixes", () => {
     assert.equal(explicit.scope.segment?.maxPrice, 1_000_000, "an explicit cap still narrows the segment");
   });
 
-  test("IDX-NLU-030 review F2: a down payment, income or savings is not a home price; 'I have $1m' is a ceiling", async () => {
+  test("IDX-NLU-030 a down payment, income or savings is not a home price; 'I have $1m' is a ceiling", async () => {
     for (const text of ["I have $100k down, looking in Irvine", "I make $150k a year, homes in Irvine", "homes in Irvine with a $200,000 down payment", "I earn $250k, show me homes in Irvine"]) {
       const p = await parse(text);
       assert.deepEqual([p.minPrice, p.maxPrice, p.priceTarget], [null, null, null], text);
@@ -206,7 +206,7 @@ describe("stated prices: review fixes", () => {
     }
   });
 
-  test("IDX-NLU-031 review F4: an adjective between the price and the home is not a typo; only a word close to 'dollar' is asked about", async () => {
+  test("IDX-NLU-031 an adjective between the price and the home is not a typo; only a word close to 'dollar' is asked about", async () => {
     for (const text of ["a $1m luxury home in Irvine", "$1m family home in Irvine", "a $1m modern house in Pasadena", "a $1m dream home"]) {
       const p = await parse(text);
       assert.deepEqual([p.unclearPrice, p.priceTarget, p.priceMeaning], [null, 1_000_000, "stated"], text);
@@ -216,7 +216,7 @@ describe("stated prices: review fixes", () => {
     }
   });
 
-  test("IDX-CNV-035 review F3: a bare amount answering the budget question is the maximum it asked for", async () => {
+  test("IDX-CNV-035 a bare amount answering the budget question is the maximum it asked for", async () => {
     for (const answer of ["$800k", "800k", "$1.2M"]) {
       useSessionStore(new MemorySessionStore());
       const h = harness();
@@ -230,7 +230,7 @@ describe("stated prices: review fixes", () => {
     }
   });
 
-  test("IDX-CNV-036 review F5: at the price question, 'no, under $900k' is used and 'skip' searches without the price", async () => {
+  test("IDX-CNV-036 at the price question, 'no, under $900k' is used and 'skip' searches without the price", async () => {
     const h = harness();
     await orchestrate("u", "Show me a million door home in Irvine", h.deps);
     const no = await orchestrate("u", "no, under $900k", h.deps);
@@ -247,7 +247,7 @@ describe("stated prices: review fixes", () => {
     assert.doesNotMatch(skip.reply, /Which California city/);
   });
 
-  test("IDX-RTR-264 review F6: a question about a numbered home with a price does not re-filter the list", async () => {
+  test("IDX-RTR-264 a question about a numbered home with a price does not re-filter the list", async () => {
     const h = harness();
     await orchestrate("u", "homes in Irvine under 2m", h.deps);
     const turn = await orchestrate("u", "#2 is $1m?", h.deps);
@@ -255,7 +255,7 @@ describe("stated prices: review fixes", () => {
     assert.equal(turn.interpretation.filters.priceTarget, undefined);
   });
 
-  test("IDX-CNV-037 review F7: a sold search and a description search say how they read a bare price", async () => {
+  test("IDX-CNV-037 a sold search and a description search say how they read a bare price", async () => {
     const h = harness();
     const sold = await orchestrate("u", "homes that sold in Irvine for $1.2m", h.deps);
     assert.match(sold.reply, /Reading \$1,200,000 as around \$1,200,000/);
@@ -263,7 +263,7 @@ describe("stated prices: review fixes", () => {
     assert.match(described.reply, /Reading \$1,000,000 as around \$1,000,000/);
   });
 
-  test("IDX-CNV-038 review F8: removing the price after a stated price removes the whole band", async () => {
+  test("IDX-CNV-038 removing the price after a stated price removes the whole band", async () => {
     const h = harness();
     await orchestrate("u", "homes in Irvine that cost $1m", h.deps);
     await orchestrate("u", "no max", h.deps);

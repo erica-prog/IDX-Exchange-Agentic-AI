@@ -23,7 +23,7 @@ export interface MetricDef {
   /** Minimum sales before the number is quoted without a caution. */
   minSales: number;
   definition: string;
-  /** One plain sentence or two for a definition answer (D81): what it is, then how this assistant measures it. */
+  /** One plain sentence or two for a definition answer: what it is, then how this assistant measures it. */
   plain: string;
   /** What a higher value means for a buyer. */
   higherMeans: string;

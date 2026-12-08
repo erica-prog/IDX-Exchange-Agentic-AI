@@ -1,5 +1,5 @@
 /* The primer lesson blocks: the stepper, the table, the term list and the notes. They are shared by the lesson pages
- * (guides.css, inside .site-page, which sets the --guide-* colours) and the chat's lesson card (Issues-2 D163, R3),
+ * (guides.css, inside .site-page, which sets the --guide-* colours) and the chat's lesson card,
  * which falls back to the same theme tokens. */
 .lesson-flow {
   display: flex;

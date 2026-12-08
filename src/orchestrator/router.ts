@@ -52,9 +52,9 @@ import { CITY_DISCOVERY, descriptiveWordCount, extractDescription, FOR_SALE_NOW,
 import { emptyInterpretation, hasFilters, type Interpretation, type MarketQuestion, type QuestionSlot } from "../nlu/interpretation.js";
 import { collapseRepeatedWords, isKnownTerm, normalizeTerm } from "../nlu/known-terms.js";
 
-/** D85: a plain yes to the primer offer; "show me" or "go ahead" are left for any question still open. */
+/** A plain yes to the primer offer; "show me" or "go ahead" are left for any question still open. */
 const PRIMER_YES = /^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|turn\s+it\s+on|yes,?\s+(?:please|turn\s+it\s+on))\s*(?:please)?\s*[.!]*$/i;
-/** D85: "enable the primer always", "always use the primer", "primer on". */
+/** "enable the primer always", "always use the primer", "primer on". */
 const PRIMER_ON = /\b(?:enable|turn\s+on|switch\s+on|start\s+using|activate|use)\s+(?:the\s+)?primer\b|\b(?:always|by\s+default)\s+(?:use|ask|answer\s+from)\s+the\s+primer\b|^\s*(?:the\s+)?primer\s+on\s*[.!]*$/i;
 const PRIMER_OFF = /\b(?:disable|turn\s+off|switch\s+off|stop\s+using|don'?t\s+use|no\s+more)\s+(?:the\s+)?primer\b|^\s*(?:the\s+)?primer\s+off\s*[.!]*$/i;
 const PRIMER_ABOUT = /^\s*(?:what(?:'s|\s+is)\s+the\s+primer|tell\s+me\s+about\s+the\s+primer|is\s+the\s+primer\s+on)\s*[?.!]*$/i;
@@ -69,12 +69,12 @@ import { BRIEF_PATTERN, COMPS_PATTERN, MARKET_PATTERN, MAX_COMPARED_CITIES, pars
 import { parsePropertyQuery, withoutLocationPhrases, type PropertyFilters } from "../nlu/property-filters.js";
 import { SIMILAR_SALES_PATTERN, SOLD_HOMES_PATTERN, SOLD_STATISTICS_PATTERN } from "../nlu/sold.js";
 
-/** D193: "and Glendale", "add Glendale", "also Glendale too", "add Orange and Hemet to the comparison". */
+/** "and Glendale", "add Glendale", "also Glendale too", "add Orange and Hemet to the comparison". */
 const ADD_CITY_LEAD = /^\s*(?:and|add|also|plus|include)\b/i;
 const ADD_CITY_FILLER = /^(?:[\s,.!?]|\b(?:and|add|also|plus|include|too|as\s+well|to|the|comparison|that|this|list|please)\b)*$/i;
 
 /**
- * D193: a message that only adds cities, right after a city comparison, widens that comparison: same metrics, window
+ * A message that only adds cities, right after a city comparison, widens that comparison: same metrics, window
  * and segment, the new cities after the old ones up to the limit, and the ones that do not fit named as left out.
  * Anything else ("what about Glendale", a question of its own, a snapshot or a types comparison) routes as before.
  */
@@ -122,7 +122,7 @@ function normalize(text: string): string {
 }
 
 /** Replaces "there" / "here" / "that city" with the remembered city. */
-/** Words that make a "property types" message a question about figures or sales, not about definitions (review F2). */
+/** Words that make a "property types" message a question about figures or sales, not about definitions. */
 const SECTION_DATA_WORDS = /\b(?:sold|sell|sells|selling|sale|sales|price|prices|priced|cost|median|average|mean|fastest|slowest|cheapest|most\s+expensive|for\s+sale|available|listed|listings?|inventory|market|trend|compare\s+(?:prices|sales))\b/i;
 
 export function resolveDeixis(text: string, city: string | undefined): { text: string; resolved: boolean } {
@@ -165,7 +165,7 @@ function answers(slot: QuestionSlot | undefined, filters: Partial<PropertyFilter
 export async function classifyByRules(message: string, ctx: RouterContext): Promise<Interpretation> {
   const raw = normalize(message);
   // An email address is read once, here, for the email workflow. Every other rule, the remembered query,
-  // and the fallback model see the placeholder instead (ADR-0009).
+  // and the fallback model see the placeholder instead.
   const typedAddress = findEmailAddress(raw);
   const text = redactEmails(raw);
   const { session, knownCities } = ctx;
@@ -178,7 +178,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   // Voice notes are the user's choice, whatever is in focus: "audio on", "audio off", "read that to me".
   const audio = parseAudioCommand(text);
   if (audio) return { ...base, intent: "audio", confidence: 0.95, audio, reasoning: `voice notes: ${audio}` };
-  // The primer is the user's choice too (D85). A yes or no right after it was described answers that offer.
+  // The primer is the user's choice too. A yes or no right after it was described answers that offer.
   if (session.discourse.primerOffered && PRIMER_YES.test(text)) return { ...base, intent: "primer", confidence: 0.95, primer: "on", reasoning: "accepted the primer" };
   if (session.discourse.primerOffered && AUDIO_NO.test(text)) return { ...base, intent: "primer", confidence: 0.95, primer: "decline", reasoning: "declined the primer" };
   const primer = PRIMER_OFF.test(text) ? "off" : PRIMER_ON.test(text) ? "offer" : PRIMER_ABOUT.test(text) ? "about" : null;
@@ -199,7 +199,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   }
   if (pendingConfirmation && NO_PATTERN.test(text)) {
     if (pendingConfirmation.kind === "spelling") {
-      // Issues-3 D201: "no" to "Did you mean Hemet?" keeps the request and asks for its city; "no, Glendale" names it.
+      // "no" to "Did you mean Hemet?" keeps the request and asks for its city; "no, Glendale" names it.
       const stored = pendingConfirmation.interpretation;
       const named = findCityMentions(text, knownCities)[0]?.city;
       const { city: _city, ...rest } = stored.filters;
@@ -235,7 +235,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...base, intent: "smalltalk", confirmation: "no", confidence: 0.95, reasoning: "declined the offer" };
   }
 
-  // The email workflow (ADR-0009). An open step (the address question, the read-back, the preview) is answered
+  // The email workflow. An open step (the address question, the read-back, the preview) is answered
   // before any other reading of the message. A read-back and a preview last for one message: the orchestrator
   // sets them aside when the next message is about something else.
   const emailState = session.discourse.email;
@@ -287,7 +287,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     const include = [...text.matchAll(/#\s?(\d+)/g)].map((m) => Number(m[1]));
     return emailStep("request", "asked for one listing by email", { kind: "listing", ...(include.length ? { include } : {}), ...(typedAddress ? { address: typedAddress } : {}) });
   }
-  // A request for something by email (D74-D78). The address is matched on the raw message, since `text` has it redacted.
+  // A request for something by email. The address is matched on the raw message, since `text` has it redacted.
   if (EMAIL_REQUEST.test(raw) && !EMAIL_NOT_OURS.test(text)) {
     const named = findCityMentions(withoutLocationPhrases(text), knownCities)[0]?.city;
     const marketCity = focus?.kind === "market" ? focus.city : undefined;
@@ -296,7 +296,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     if (EMAIL_REPORT.test(text)) return reportFor(named ?? marketCity, "asked for a market report by email");
     if (EMAIL_SUMMARY.test(text)) return emailStep("unsupported", "conversation-summary email has been removed");
     if (named) return reportFor(named, "asked for a city's market report by email");
-    // "Email me this": what is on screen decides (D76).
+    // "Email me this": what is on screen decides.
     if (focus?.kind === "market") return reportFor(marketCity, "asked to email the market on screen");
     if (focus?.kind === "listings") return emailStep("request", "asked to email the home on screen", { kind: "listing", ...(typedAddress ? { address: typedAddress } : {}) });
     return emailStep("clarify", "asked to email something without saying what");
@@ -313,7 +313,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     if (AUDIO_NO.test(text)) return { ...base, intent: "audio", confidence: 0.9, audio: "off", reasoning: "declined the audio offer" };
   }
 
-  // "Tell me more" right after a definition: the full passages for the same question (D81).
+  // "Tell me more" right after a definition: the full passages for the same question.
   const lastKnowledge = session.discourse.lastKnowledge;
   const pagesHomes = focus?.kind === "listings" && /^\s*(?:more|go\s+on)\s*(?:please)?\s*[.!?]*$/i.test(text);
   if (lastKnowledge && session.discourse.lastIntent === "knowledge" && MORE_ABOUT.test(text) && !pagesHomes) {
@@ -322,7 +322,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     void _earlier;
     return { ...base, intent: "knowledge", confidence: 0.9, knowledge: { ...question, full: true }, reasoning: "asked for more on the last definition" };
   }
-  // Issues-3 D194: one column by its exact name ("tell me more about LA1_UserLastName", a bare "BuyerAgentLastName"), in
+  // One column by its exact name ("tell me more about LA1_UserLastName", a bare "BuyerAgentLastName"), in
   // the table named, the table whose column list (or column) was just shown, or the table that has it.
   const shownTable = session.discourse.lastIntent === "knowledge" ? lastKnowledge?.columns?.table ?? lastKnowledge?.field?.table : undefined;
   const columnQ = parseColumnQuestion(text, shownTable);
@@ -398,11 +398,11 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (cityInfo.city) filters.city = cityInfo.city;
   if (parsed.priceMeaning === "stated" && parsed.priceTarget != null) {
     if (/#\s?\d/.test(resolvedText)) {
-      // "#2 is $1m?" asks about a home on screen, not for a new price filter (review F6).
+      // "#2 is $1m?" asks about a home on screen, not for a new price filter.
       delete filters.minPrice; delete filters.maxPrice; delete filters.priceTarget;
       parsed.priceMeaning = null;
     } else if (slot === "budget") {
-      // The budget question asks for a maximum: "$800k" in reply is that maximum (review F3).
+      // The budget question asks for a maximum: "$800k" in reply is that maximum.
       delete filters.minPrice; delete filters.priceTarget;
       filters.maxPrice = parsed.priceTarget;
       parsed.priceMeaning = null;
@@ -443,11 +443,11 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     }
   }
 
-  // Definitional questions (ADR-0008) come before the market rules: "what does days on market mean?" is not a snapshot.
+  // Definitional questions come before the market rules: "what does days on market mean?" is not a snapshot.
   // A hard filter other than the city or a type word ("what is a 3 bed condo in Irvine") is still a search.
   const knowledgeQ = parseKnowledgeQuestion(resolvedText);
   const constrainedBeyondCity = Object.keys(filters).some((k) => k !== "city" && k !== "maxPriceExclusive" && k !== "type");
-  // D141: "what are the main property types?" asks for a whole section of the primer; with a city or a filter it is a search.
+  // "what are the main property types?" asks for a whole section of the primer; with a city or a filter it is a search.
   // Review F7: read the user's own words, so "what types of homes are there?" after a Pasadena search is still this
   // question ("there" was resolved to the remembered city); a city the user typed keeps it a search.
   // Review F2: figures and sales by type ("median price by property type", "which types sell fastest", "what types
@@ -476,14 +476,14 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       return { ...interp, intent: "knowledge", confidence: 0.85, knowledge, filters: {}, unknownCity: undefined, reasoning: metric ? `asks what the last metric (${metric}) means` : "asks what that means with no term in focus" };
     }
     const market = await parseMarketQuestion(resolvedText, knownCities, undefined);
-    // Issues-2 R1: a longer named term that contains a metric's name is its own concept ("cumulative days on market"
+    // A longer named term that contains a metric's name is its own concept ("cumulative days on market"
     // is CDOM, not DOM), so this assistant's DOM rule is not attached to it.
     const subject = normalizeTerm(knowledgeQ.subject);
     const found = market.metrics.find(isMetricId);
     const ownConcept = found != null && subject !== METRICS[found].label && subject.includes(METRICS[found].label) && isKnownTerm(subject);
     const metric = ownConcept ? undefined : found;
     // The whole question goes to the retriever (a bare "DOM" embeds poorly); a city phrase is removed when the figure is asked too.
-    // Issues-3 U2 review: the focus city stands in only when the message names no place (F1: "what is DOM in Fresno?"
+    // The focus city stands in only when the message names no place (F1: "what is DOM in Fresno?"
     // is not Irvine's), and only when the focus is one city's answer (F2: a comparison or a ranking has no one subject).
     const placeNamed = Boolean(cityInfo.unknown || interp.unknownCity);
     const oneCityFocus = focus?.kind === "market" && !focus.market?.ranking && (focus.market?.scope.cities.length ?? 0) <= 1;
@@ -492,7 +492,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     const query = city ? asked.replace(new RegExp(`\\s+(?:in|for|at|around)\\s+${city}(?=\\s*[?.!]*\\s*$)`, "i"), "") : asked;
     // "What's a good price in Pasadena?": a city with no metric word is a figure or a listing, not a term; the later rules decide.
     const figureNotTerm = knowledgeQ.form === "what_is" && Boolean(city) && !metric;
-    // Issues-3 D197: "what does DOM mean?" after a Pasadena snapshot names no city: the definition alone, with
+    // "what does DOM mean?" after a Pasadena snapshot names no city: the definition alone, with
     // Pasadena's figure offered. A city in the message ("in Pasadena", or "there", resolved above) still adds it.
     if (metric && city && !filters.city && !market.scope.cities.length) {
       return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query, metric, figure: { city } }, filters: {}, unknownCity: undefined, reasoning: "asks what a metric means; the city in focus is offered, not added" };
@@ -536,8 +536,8 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     };
   }
 
-  // Issues-3 U3: "is it a good price?" with a home in view and no price named is that home's negotiating picture. A city
-  // named in the message wins ("is it a good price to buy in Irvine?" is about Irvine, review F1).
+  // "is it a good price?" with a home in view and no price named is that home's negotiating picture. A city
+  // named in the message wins ("is it a good price to buy in Irvine?" is about Irvine).
   const homePrice = HOME_PRICE_QUESTION.test(resolvedText) && Boolean(session.discourse.lastReferencedId) && !/\$|\d/.test(resolvedText) && !namesCity;
   if (NEGOTIATE_PATTERN.test(resolvedText) || homePrice) {
     const target = reference ?? parseEmbeddedReference(resolvedText);
@@ -584,7 +584,7 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   }
   const freshSearch = Boolean(((SEARCH_ACTION.test(resolvedText) || ownConstraints) && namesCity && filters.city && previousCity && filters.city !== previousCity) || switchesToActive);
 
-  // Sold homes as homes (D10-B): "3 bed homes that sold in Pasadena", or a recent-sales question with filters.
+  // Sold homes as homes: "3 bed homes that sold in Pasadena", or a recent-sales question with filters.
   // A bare "what sold recently in La Jolla" stays the market agent's recent-sales list; statistics stay market questions;
   // "around 2,000 sqft" is a size band for the recent-sales list, not a minimum.
   const aroundSize = /\b(?:around|about|roughly|approximately|close\s+to|near)\s+[\d,]+\s*(?:sq|square)/i.test(resolvedText);

@@ -1,4 +1,4 @@
-"""Build the knowledge chunk files from the extracted sources (ADR-0008, S1).
+"""Build the knowledge chunk files from the extracted sources.
 
 Usage:
   PYTHONPATH=python venv/bin/python -m idx.cli.chunk_knowledge [--no-db] [--out knowledge/chunks]

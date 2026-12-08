@@ -332,7 +332,7 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.deepEqual(h.semantics, []);
   });
 
-  // D63-D65 (2026-11-22): 19 Rippling as the feed has it, with comparable sales stubbed by radius.
+  // 19 Rippling as the feed has it, with comparable sales stubbed by radius.
   function ripplingHarness(compsAt: (radius: number | null) => SoldComp[], overrides: Partial<ListingDetails> = {}): Harness & { radii: Array<number | null> } {
     const h = harness() as Harness & { radii: Array<number | null> };
     h.radii = [];
@@ -372,7 +372,7 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.match(yes!.reply, /\n\nSay "#2" for a sale's details\.$/, "D139: the hint is the reply's one closing line");
     // "more" does not page on with sales that don't match.
     const [more] = await talk(["more"], h);
-    // D139: the invitation is the reply's closing line (a button on the web).
+    // The invitation is the reply's closing line (a button on the web).
     assert.equal(more!.reply, 'Those are all the sales that match 19 Rippling, Irvine by the rules shown.\n\nSay "what sold recently in Irvine" for other sales there.');
     assert.deepEqual(more!.followUp?.actions, [{ label: "Recent sales in Irvine", message: "what sold recently in Irvine" }]);
   });
@@ -404,7 +404,7 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.match(offer3!.reply, /3 of them closed after this asking price was set \(Jun 1, 2026\), so they show later prices than the seller had\./);
   });
 
-  // UI formatting F1 (Intent A, D175-D178, AC-U1..U3): the same figures as the text, drawn as a brief on the web.
+  // The same figures as the text, drawn as a brief on the web.
   const brief = (turn: TurnResult): BriefView => {
     assert.equal(turn.view?.kind, "brief", "the negotiating picture carries a brief");
     return turn.view as BriefView;
@@ -441,7 +441,7 @@ describe("the buyer journey: search, select, investigate", () => {
     assert.equal(view.source, sourceLine, "the caption is the text's source line, word for word");
     assert.ok(!/#\d/.test(JSON.stringify(view)), "no #N anywhere in the brief");
 
-    // D178: WhatsApp keeps the closing question in place, before the source line, and nothing is appended after it.
+    // WhatsApp keeps the closing question in place, before the source line, and nothing is appended after it.
     assert.match(offer!.reply, /\n\nWould you like to see those comparable sales, with how each one differs\?\n\nSource: [^\n]*$/);
     assert.equal(offer!.followUp?.inReply, true);
     // The bare "yes" only answers this reply's question, so the web shows it on the latest answer only.
@@ -547,10 +547,10 @@ describe("the buyer journey: search, select, investigate", () => {
 });
 
 
-// Issues-3 U3 (docs/plans/issues-3-plan.md, D198, AC-I5): the buttons on one home's details name that home and carry
+// The buttons on one home's details name that home and carry
 // its ID, so they act on it even after another home took the focus, or in a chat opened from Saved Homes with nothing
 // on screen. WhatsApp keeps its closing line, word for word.
-describe("buttons on a home's details carry the home (Issues-3 U3)", () => {
+describe("buttons on a home's details carry the home", () => {
   const PASADENA_SALE = {
     ...home("sold:900", "308 N Oak Avenue", "Pasadena", 1_200_000, 3, 1_800), status: "sold", listingKey: 900, closePrice: 1_200_000, listPrice: 1_150_000,
     originalListPrice: 1_150_000, closeDate: "2026-08-01", yearBuilt: 1950, lotSqft: null, levels: "One", garageSpaces: 2,
@@ -566,7 +566,7 @@ describe("buttons on a home's details carry the home (Issues-3 U3)", () => {
   }
   const bound = (h: Harness, action: { ask: string; home: string; status: "Active" | "Sold" }) => ({ ...h, resultAction: { kind: "homeAsk", ...action } as never });
 
-  test("IDX-UI-090 AC-I5, D198: an active home's buttons are 'More like <address>', 'Can I offer less on <address>?' and '<City> market summary', each bound to the listing ID; they act on that home after another home is opened; WhatsApp's line is unchanged", async () => {
+  test("IDX-UI-090 an active home's buttons are 'More like <address>', 'Can I offer less on <address>?' and '<City> market summary', each bound to the listing ID; they act on that home after another home is opened; WhatsApp's line is unchanged", async () => {
     const h = harness();
     const [, bronze, rippling] = await talk(["Find three-bedroom homes in Irvine", "tell me about #1", "tell me about #2"], h);
     assert.match(bronze!.reply, /Say "more like this" for similar homes, "can I offer less\?" for the negotiating picture, or "how's the market there" for the numbers\./, "WhatsApp: the same closing line");
@@ -596,7 +596,7 @@ describe("buttons on a home's details carry the home (Issues-3 U3)", () => {
     assert.ok(!/like 19 Rippling/i.test(like.reply));
   });
 
-  test("IDX-UI-092 AC-I5, D198: a sold home's buttons are 'Homes for sale like <address>', 'Sales like <address>' and '<City> market summary', bound to the sale; 'Sales like' finds sales like that home; a gone listing says so", async () => {
+  test("IDX-UI-092 a sold home's buttons are 'Homes for sale like <address>', 'Sales like <address>' and '<City> market summary', bound to the sale; 'Sales like' finds sales like that home; a gone listing says so", async () => {
     const h = soldHarness();
     const sold = await orchestrate("u", "View details for 308 N Oak Avenue", { ...h, resultAction: { kind: "openHome", home: "sold:900", status: "Sold" } });
     assert.match(sold.reply, /Say \*\*"more like this"\*\* for homes for sale like it, \*\*"similar sales"\*\* for what homes like it sold for, or \*\*"how's the market there"\*\* for the numbers\./);

@@ -31,9 +31,9 @@ export interface AgentDeps {
   byIds?: (ids: readonly string[]) => Promise<ActiveListing[]>;
   details?: (listingId: string) => Promise<ListingDetails | null>;
   webGrid?: boolean;
-  /** Retrieval over the knowledge index (ADR-0008). */
+  /** Retrieval over the knowledge index. */
   knowledge?: KnowledgeFn;
-  /** Who is asking and what is on screen, for the email workflow (ADR-0009). */
+  /** Who is asking and what is on screen, for the email workflow. */
   email?: { owner: string; now: number; channel?: Channel; shown: ActiveListing[]; listings?: ActiveListing[]; unmatched?: number };
 }
 

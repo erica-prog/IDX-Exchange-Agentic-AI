@@ -1,4 +1,4 @@
-// The email agent ("emailDraftAgent" in the registry, ADR-0009). It drafts a
+// The email agent ("emailDraftAgent" in the registry). It drafts a
 // selected listings or a market report, shows a preview, and sends only
 // when the person who asked says "send" to that preview. The address is
 // asked for, read back, and confirmed first; it is kept for the conversation
@@ -22,7 +22,7 @@ export const DELIVERY_FAILED = "I couldn't send your email, so nothing was sent.
 export const DELIVERY_UNCONFIRMED = "I couldn't confirm that your email was sent: the mail service didn't answer in time. Please check the inbox before asking for another.";
 export const SEND_WORD = 'To email it, reply "send". To drop it, reply "cancel".';
 
-/** UI formatting F5 (D179): a typed hint in an email reply; the web shows `web` (or nothing) and buttons instead. */
+/** A typed hint in an email reply; the web shows `web` (or nothing) and buttons instead. */
 function hint(text: string, web?: string, actions: ReplyAction[] = []): Partial<AgentReply> {
   return { followUp: withInlineHint(undefined, { text, ...(web ? { web } : {}) }, actions) };
 }
@@ -37,7 +37,7 @@ export interface EmailDeps {
   /** Hash of the sender: the only one who can approve what they asked for. */
   owner: string;
   now: number;
-  /** Where the request came from: only a WhatsApp request gets an "Open chat" link (D69). */
+  /** Where the request came from: only a WhatsApp request gets an "Open chat" link. */
   channel?: Channel;
   /** The homes on screen, so "include #1 and #3" resolves. */
   shown: ActiveListing[];
@@ -210,10 +210,10 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
   const ask: EmailAsk = interp.email ?? { action: "request" };
   const state = session.discourse.email;
 
-  // D76: "email me this" with nothing on screen to say what "this" is.
+  // "email me this" with nothing on screen to say what "this" is.
   if (ask.action === "clarify") {
     const aside = state ? await setAsideEmailStep(state, deps.owner, deps.now) : null;
-    // F5 review: the set-aside note's own typed ask is replaced on the web too, and its button (the email set aside)
+    // The set-aside note's own typed ask is replaced on the web too, and its button (the email set aside)
     // stands in for the example report button.
     const which = hint(EMAIL_WHICH_HINT, "A market report for a city, or a listing: open a home and choose Email me this listing.", aside?.hint?.actions.length ? [] : [{ label: "Email a Pasadena market report", message: "email me a market report for Pasadena" }]);
     const followUp = aside?.hint ? withInlineHint(which.followUp, { text: aside.hint.text, ...(aside.hint.web ? { web: aside.hint.web } : {}) }, aside.hint.actions) : which.followUp;

@@ -1,4 +1,4 @@
-// Sold homes as searchable, openable homes (docs/plans/sold-homes-plan.md, S1).
+// Sold homes as searchable, openable homes.
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";

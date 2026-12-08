@@ -1,4 +1,4 @@
-// Issues-3 D194: a column is explained from its own sources, found by its exact name, never by ranking. The sources, in
+// A column is explained from its own sources, found by its exact name, never by ranking. The sources, in
 // the order the answer uses them:
 //   - this assistant's schema note on the column ("L_Keyword2 in rets_property: meaning: bedrooms …"), with the label
 //     the table definition gives it, if any;
@@ -79,7 +79,7 @@ export function columnPassages(name: string, table: string): KnowledgeHit[] {
     hits.push(own(meaning, 1, labelled ? { text, section: `${meaning.section}, with the table definition's label` } : {}));
   }
   if (trestle) hits.push(own(trestle, 1));
-  // The market numbers come from the sales table, so its columns carry this assistant's own rule beside the documents (AC-K9).
+  // The market numbers come from the sales table, so its columns carry this assistant's own rule beside the documents.
   const rule = table === "california_sold" ? methodFor(column.name) : undefined;
   if (rule) hits.push({ ...rule, score: 1, lexical: 1 });
   if (!meaning && label) {

@@ -1,5 +1,5 @@
-// Closed sales as homes a user can search, open ("#2"), and recommend from
-// (ADR-0007). Market statistics over the same rows stay in sold.ts; this module
+// Closed sales as homes a user can search, open ("#2"), and recommend from.
+// Market statistics over the same rows stay in sold.ts; this module
 // returns individual homes.
 //
 // Identity: a sold home's id is `sold:<ListingKey>`, so it can sit in the same
@@ -56,7 +56,7 @@ export interface SoldHomeDetails extends SoldHome {
     basement: boolean | null;
     waterfront: boolean | null;
   };
-  /** MLS attribution, shown on the details card only; never in list cards, traces, or logs (D11-A). */
+  /** MLS attribution, shown on the details card only; never in list cards, traces, or logs. */
   listAgent: string | null;
   listOffice: string | null;
   buyerAgent: string | null;
@@ -85,7 +85,7 @@ const CARD_COLUMNS = `ListingKey, UnparsedAddress, City, PostalCode, PropertySub
     AssociationFee, PoolPrivateYN, ViewYN, GarageSpaces, AttachedGarageYN, Stories, Levels,
     YearBuilt, LotSizeSquareFeet, ListingContractDate, Latitude, Longitude`;
 
-// The 46 columns the user asked to make answerable (docs/plans/sold-homes-plan.md).
+// The 46 columns the user asked to make answerable.
 const DETAIL_COLUMNS = `${CARD_COLUMNS}, PropertyType, StateOrProvince, PurchaseContractDate, LotSizeAcres,
     SubdivisionName, HighSchoolDistrict, HighSchool, MiddleOrJuniorSchool,
     MainLevelBedrooms, ParkingTotal, FireplaceYN, NewConstructionYN, BasementYN, WaterfrontYN,
@@ -175,7 +175,7 @@ export function toSoldHome(row: RowDataPacket): SoldHome {
     levels: text(row.Levels),
     garageSpaces,
     listingContractDate: text(row.ListingContractDate),
-    // D154: the map pin; blanks, the 0 placeholder and out-of-range values are no location.
+    // The map pin; blanks, the 0 placeholder and out-of-range values are no location.
     latitude: soldCoordinate(row.Latitude, 90),
     longitude: soldCoordinate(row.Longitude, 180),
   };

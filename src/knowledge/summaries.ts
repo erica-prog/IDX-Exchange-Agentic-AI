@@ -1,4 +1,4 @@
-// Dated market summaries for the knowledge index (ADR-0008, D22-A). The
+// Dated market summaries for the knowledge index. The
 // script `scripts/knowledge/summaries.ts` renders the deterministic snapshot
 // and full analysis for a fixed city list through the market renderers and
 // writes one markdown file per city with a front-matter header; the indexer

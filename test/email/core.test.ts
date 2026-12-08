@@ -1,4 +1,4 @@
-// The two-step email tool and its approval gate (ADR-0009; handbook Week 11 items 48 and 50).
+// The two-step email tool and its approval gate (handbook Week 11 items 48 and 50).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, test } from "node:test";

@@ -28,7 +28,7 @@ export interface RecommendItem {
 }
 
 export interface RecommendResult {
-  /** "sold": a closed sale seeded the list, scored on structured facts only (ADR-0007). */
+  /** "sold": a closed sale seeded the list, scored on structured facts only. */
   seedKind: "listing" | "criteria" | "sold";
   seedId?: string;
   profile: string;

@@ -1,4 +1,4 @@
-// Which page a path shows (D88). The server returns index.html for every path that is not a file or /api, so the
+// Which page a path shows. The server returns index.html for every path that is not a file or /api, so the
 // browser decides here. Kept free of React so the root unit tests can check it.
 
 export type Route =
@@ -20,7 +20,7 @@ export function routeFor(pathname: string): Route {
   return { page: "not-found" };
 }
 
-/** What a link from a lesson or the guide opens in the chat (D94): a new chat with the primer selected and the
+/** What a link from a lesson or the guide opens in the chat: a new chat with the primer selected and the
  * question in the message box, not sent. */
 export function chatLink(options: { primer?: boolean; ask?: string } = {}): string {
   const params = new URLSearchParams();

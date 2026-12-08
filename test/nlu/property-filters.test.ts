@@ -256,7 +256,7 @@ describe("debug brief 2026-10-23: bedroom ranges and buy vs rent", () => {
   });
 });
 
-describe("sold-homes plan D14-A: lot size, year built, school district, amenity flags", () => {
+describe("sold-home filters: lot size, year built, school district, amenity flags", () => {
   test("IDX-NLU-020 lot size in acres or square feet is a lot minimum, never the living area", async () => {
     assert.equal((await parsePropertyQuery("3 bed homes in Irvine on at least half an acre")).minLotSqft, 21_780);
     assert.equal((await parsePropertyQuery("a 2-acre lot in Hemet")).minLotSqft, 87_120);

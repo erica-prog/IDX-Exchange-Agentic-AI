@@ -1,4 +1,4 @@
-// Structured views of a reply for surfaces that draw components (plan chat-ux-refresh, D138). An agent builds the
+// Structured views of a reply for surfaces that draw components. An agent builds the
 // view from the same facts as its text, so the two cannot disagree; WhatsApp ignores views and sends the text.
 // The web chat draws the view in place of the text and keeps the text for Copy. A view's figures are rounded the
 // way the text writes them; the monthly rows are the same complete months the trend is computed from.
@@ -8,7 +8,7 @@ export interface SectionCardsView {
   kind: "sectionCards";
   title: string;
   intro: string;
-  /** How many items the document itself lists; never a claim about every MLS category (AC-C3). */
+  /** How many items the document itself lists; never a claim about every MLS category. */
   count: number;
   cards: Array<{
     name: string;
@@ -63,7 +63,7 @@ export interface MarketPanelView {
   kpis: MarketKpi[];
   /** Complete months only (the partial last month and thin edge months are left out), oldest first. */
   months: MarketMonth[];
-  /** The mean of complete months, recent vs prior (AC-C8): never a change in the median. */
+  /** The mean of complete months, recent vs prior: never a change in the median. */
   meanChange?: { direction: "up" | "down" | "flat"; pct: number; recentLabel: string; priorLabel: string; recentAvg: number; priorAvg: number; recentSales: number; priorSales: number };
   /** "My read", marked as the assistant's interpretation. */
   read?: string;
@@ -74,7 +74,7 @@ export interface MarketPanelView {
   chartUnavailable?: boolean;
 }
 
-/** One home, sold or for sale (D156): the same facts as the details text, grouped as the detail prototype shows them. */
+/** One home, sold or for sale: the same facts as the details text, in groups. */
 export interface HomeDetailView {
   kind: "homeDetail";
   id: string;
@@ -92,11 +92,11 @@ export interface HomeDetailView {
   kpis: MarketKpi[];
   timeline: Array<{ label: string; value: string }>;
   groups: Array<{ title: string; rows: Array<{ label: string; value: string }> }>;
-  /** The listing and buyer agents and offices from the closed record: names only, never contact details (D56). */
+  /** The listing and buyer agents and offices from the closed record: names only, never contact details. */
   representation: Array<{ label: string; value: string }>;
-  /** Feed coordinates, for the map (D151); absent when the record has none. */
+  /** Feed coordinates, for the map; absent when the record has none. */
   location?: { lat: number; lng: number };
-  /** Issues-3 D199: address, community, ZIP, county, school district, shown when the map cannot load. */
+  /** Address, community, ZIP, county, school district, shown when the map cannot load. */
   locationFacts?: Array<{ label: string; value: string }>;
   /** A note the text gives beside the facts (a relisting). */
   note?: string;
@@ -120,7 +120,7 @@ export interface ReferencePassage {
 }
 
 /**
- * Every answer from the reference material, in one frame (Issues-2 D163-D166): the primer as a lesson card, and
+ * Every answer from the reference material, in one frame: the primer as a lesson card, and
  * Trestle fields, schema notes, this assistant's methods, saved summaries and "not covered" notices with their own
  * header. Built from the same passages as the text; the lesson's stepper or table, notes and takeaway come from the
  * Guides lesson the passage belongs to.
@@ -129,18 +129,18 @@ export interface ReferenceAnswerView {
   kind: "referenceAnswer";
   origin: "primer" | "trestle" | "schema" | "method" | "summary" | "notice";
   title: string;
-  /** Issues-3 D195: the column a field card explains, for its "Copy name" button. */
+  /** The column a field card explains, for its "Copy name" button. */
   column?: { name: string; table: string };
   /** "Lesson 08 of 11 · Real Estate Data Analyst Primer", "Trestle Property field list (RESO standard) · AssociationFee". */
   header: string;
-  /** "Reference guide" for the primer (D167: never "verified"). */
+  /** "Reference guide" for the primer (: never "verified"). */
   badge: string;
   lesson?: { number: number; total: number; slug: string; title: string; next?: { title: string; ask: string } };
   /** A "tell me more" answer, drawn as "continued". */
   continued?: boolean;
   lead?: string;
   passages: ReferencePassage[];
-  /** A metric this assistant computes: its rule beside a document's definition (D164), in the order the text gives. */
+  /** A metric this assistant computes: its rule beside a document's definition, in the order the text gives. */
   compare?: { order: "assistant-first" | "document-first"; assistant: MetricCompareView["assistant"]; document: MetricCompareView["document"]; note: string };
   /** A whole primer section's rows (property types), one card each. */
   cards?: SectionCardsView["cards"];
@@ -149,13 +149,13 @@ export interface ReferenceAnswerView {
   /** "In this assistant's numbers" and the lesson's notes ("Why this matters for analysis"). */
   callouts: Array<{ label: string; text: string; tone: "assistant" | "note" | "document" }>;
   takeaway?: string;
-  /** Issues-3 D197: a metric asked with a city named ("what is DOM in Irvine?"): that city's figure under the definition. */
+  /** A metric asked with a city named ("what is DOM in Irvine?"): that city's figure under the definition. */
   figure?: ReferenceFigure;
   /** The text's source line. */
   source: string;
 }
 
-/** Issues-3 D197: one city's figure for the metric a definition card explains: the KPIs, their period and source. */
+/** One city's figure for the metric a definition card explains: the KPIs, their period and source. */
 export interface ReferenceFigure {
   /** "In Irvine, sales through Aug 14, 2026" (the data date, never "now"). */
   heading: string;
@@ -168,7 +168,7 @@ export interface ReferenceFigure {
   source: string;
 }
 
-/** One labelled fact of a brief: a bold label with its value indented under it, and short sub-notes (D176). */
+/** One labelled fact of a brief: a bold label with its value indented under it, and short sub-notes. */
 export interface BriefRow {
   label: string;
   /** Empty when the row is a stacked list (`items`) instead of one value. */
@@ -179,22 +179,22 @@ export interface BriefRow {
   notes?: string[];
 }
 
-/** A card of rows. `strength` and `alert` tint it (D185); its title always says what it is, so colour is never alone. */
+/** A card of rows. `strength` and `alert` tint it; its title always says what it is, so colour is never alone. */
 export interface BriefCard {
   title: string;
   tone?: "strength" | "alert";
   rows: BriefRow[];
 }
 
-/** A group of short names drawn as copyable chips, such as a table's columns with their types (D181). */
+/** A group of short names drawn as copyable chips, such as a table's columns with their types. */
 export interface BriefChipGroup {
   title: string;
   items: Array<{ name: string; type?: string }>;
 }
 
 /**
- * The generic structured answer of the UI formatting plan (D175): a one-sentence lead, up to four KPIs, cards of
- * labelled rows, chip groups, cautions that must stay visible, and one visible source caption (D177). Agents build it
+ * The generic structured answer: a one-sentence lead, up to four KPIs, cards of
+ * labelled rows, chip groups, cautions that must stay visible, and one visible source caption. Agents build it
  * from the same values as their text; method notes stay in the reply's provenance ("Where this came from").
  */
 export interface BriefView {
@@ -206,7 +206,7 @@ export interface BriefView {
   kpis: MarketKpi[];
   cards: BriefCard[];
   chips?: BriefChipGroup[];
-  /** Issues-3 D195-D196: the chips are this table's columns: each explains its column, with a filter and a cap. */
+  /** The chips are this table's columns: each explains its column, with a filter and a cap. */
   chipTable?: string;
   /** Cautions the reader needs beside the figures (a small sample), never method or formulas. */
   notes?: string[];
@@ -215,7 +215,7 @@ export interface BriefView {
 }
 
 /**
- * UI formatting F5 (D179): Help on the web, as grouped example buttons. Each button sends its example as the next
+ * Help on the web, as grouped example buttons. Each button sends its example as the next
  * message; the note names what each home's card offers, since those asks have no example of their own on the web.
  */
 export interface ExamplesView {

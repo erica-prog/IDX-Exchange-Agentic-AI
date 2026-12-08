@@ -1,4 +1,4 @@
-// Google Maps for homes (plan chat-ux-refresh, D151-D154, D161, AC-W15, AC-W16, AC-W18). Nothing is requested from
+// Google Maps for homes. Nothing is requested from
 // Google until the visitor chooses "Show map" (remembered in this browser; "Hide map" forgets it). The page then asks
 // the server for the browser key (/api/config) and loads the Maps JavaScript API once, resolving the Maps and Marker
 // libraries via importLibrary (required under loading=async) and drawing slate price pins (Advanced Markers) that
@@ -144,7 +144,7 @@ function MapLinks({ pins }: { pins: MapPin[] }) {
 type Fact = { label: string; value: string };
 
 /**
- * Issues-3 D199 (AC-I6): one home's map that cannot load becomes a location card: what the record says about where the
+ * One home's map that cannot load becomes a location card: what the record says about where the
  * home is, and one secondary link so the visitor still has a map.
  */
 function LocationFacts({ facts, pin }: { facts: Fact[]; pin: MapPin }) {
@@ -169,7 +169,7 @@ function LocationFacts({ facts, pin }: { facts: Fact[]; pin: MapPin }) {
 }
 
 /**
- * A map failure stays inside the map card (AC-W16): any error thrown while drawing or tearing down the map is caught
+ * A map failure stays inside the map card: any error thrown while drawing or tearing down the map is caught
  * here, and the card shows "unavailable" with the Google Maps links instead of taking the whole chat down.
  */
 class MapBoundary extends Component<{ pins: MapPin[]; title: string; facts?: Fact[]; children: ReactNode }, { failed: boolean }> {
@@ -228,7 +228,7 @@ function MapCardInner({
   title: string;
   /** F7: a detail view's map card can be removed from the reply. */
   onRemove?: () => void;
-  /** Issues-3 D199: one home's location from its record, shown in place of the map when it cannot load. */
+  /** One home's location from its record, shown in place of the map when it cannot load. */
   facts?: Fact[];
 }) {
   const [state, setState] = useState<"off" | "loading" | "ready" | "unavailable">(() => (readOptIn() ? "loading" : "off"));

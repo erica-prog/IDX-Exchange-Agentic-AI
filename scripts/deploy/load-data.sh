@@ -1,5 +1,5 @@
 #!/bin/bash
-# Loads deploy/seed (from scripts/deploy/export-data.sh) into the server's database and search-index volume (D123, D124).
+# Loads deploy/seed (from scripts/deploy/export-data.sh) into the server's database and search-index volume.
 # Run once, from the repository root on the server, after deploy/mysql.env and deploy/app.env are filled in:
 #   scripts/deploy/load-data.sh
 # It refuses to load into a database that already has the listings table, so it cannot overwrite live data by mistake.

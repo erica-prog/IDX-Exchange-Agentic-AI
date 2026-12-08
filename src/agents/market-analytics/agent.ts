@@ -253,8 +253,8 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
 
 function withFollowUp(facts: MarketFacts): Pick<AgentReply, "followUp" | "view"> {
   const next = marketFollowUp(facts);
-  // A "no prior year" note stays in the text only; the panel would hide it, so that reply keeps the text (D138).
-  // F6: a comparison, condos vs houses, or a snapshot of named figures is a brief on the web (AC-U9).
+  // A "no prior year" note stays in the text only; the panel would hide it, so that reply keeps the text.
+  // A comparison, condos vs houses, or a snapshot of named figures is a brief on the web.
   const view = facts.flags.includes("no_prior_year") ? null : (marketPanelView(facts) ?? marketBriefView(facts));
   return { ...(next ? { followUp: next } : {}), ...(view ? { view } : {}) };
 }

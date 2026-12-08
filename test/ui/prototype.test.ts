@@ -53,7 +53,7 @@ test('IDX-UI-004 pending replies remain in their origin and do not resurrect del
   assert.deepEqual(appendReply([], 'a', reply), []);
 });
 
-test('IDX-UI-005 D84: the live client sends source "primer" only while Ask the primer is selected', async () => {
+test('IDX-UI-005 the live client sends source "primer" only while Ask the primer is selected', async () => {
   const { createLiveClient } = await import('../../web/src/client.js');
   const bodies: unknown[] = [];
   const fetcher = (async (_url: string, init: { body: string }) => {
@@ -96,7 +96,7 @@ test('IDX-UI-038 full listing descriptions reach the live client and survive bro
   assert.deepEqual(loadChats(storage).chats[0]?.messages[0]?.description, description);
 });
 
-test('IDX-UI-054 D162: the live client sends resultAction, attaches pageId to each home, and round-trips resultPage through storage', async () => {
+test('IDX-UI-054 the live client sends resultAction, attaches pageId to each home, and round-trips resultPage through storage', async () => {
   const { createLiveClient } = await import('../../web/src/client.js');
   const pageId = '11111111-1111-4111-8111-111111111101';
   const sent: unknown[] = [];

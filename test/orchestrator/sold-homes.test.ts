@@ -1,4 +1,4 @@
-// Sold homes as homes, through the orchestrator (docs/plans/sold-homes-plan.md, S3-S5).
+// Sold homes as homes, through the orchestrator.
 // Every data tool is injected: Pasadena has no active listings, sale 9002 is listed
 // again as active listing 9002, and agent names exist only in the details records.
 
@@ -390,8 +390,8 @@ describe("sold homes: back to homes for sale", () => {
 });
 
 
-describe("adding a city to a comparison (D193)", () => {
-  test("IDX-MKT-047 D193: 'and Glendale' after 'compare Irvine and Pasadena' answers a three-city comparison, not a Glendale snapshot; adding past five names the city left out; a snapshot's 'and Glendale' is still a snapshot", async () => {
+describe("adding a city to a comparison", () => {
+  test("IDX-MKT-047 'and Glendale' after 'compare Irvine and Pasadena' answers a three-city comparison, not a Glendale snapshot; adding past five names the city left out; a snapshot's 'and Glendale' is still a snapshot", async () => {
     const h = harness();
     await orchestrate("u", "compare Irvine and Pasadena", h);
     const three = await orchestrate("u", "and Glendale", h);
@@ -408,8 +408,8 @@ describe("adding a city to a comparison (D193)", () => {
   });
 });
 
-describe("spelling confirmation (Issues-3 R2, D201)", () => {
-  test("IDX-CNV-039 D201: 'yes' to 'Did you mean Hemet?' runs the corrected listing search (other filters kept), recent sales or market question; the web gets a Yes button, the text is unchanged; no asks for the city; several suggestions get a button each and a plain yes asks which", async () => {
+describe("spelling confirmation", () => {
+  test("IDX-CNV-039 'yes' to 'Did you mean Hemet?' runs the corrected listing search (other filters kept), recent sales or market question; the web gets a Yes button, the text is unchanged; no asks for the city; several suggestions get a button each and a plain yes asks which", async () => {
     const h = harness();
     const ask = await orchestrate("u", "3 bed homes in Hermet under $600k", h);
     assert.match(ask.reply, /^I don't have listings for "Hermet"\. Did you mean Hemet\?$/, ask.reply);

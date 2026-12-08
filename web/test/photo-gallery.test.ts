@@ -63,7 +63,7 @@ test("IDX-UI-030 one-photo and legacy first-photo-only messages have no misleadi
   await expect(page.getByRole("button", { name: "View photos" })).toHaveCount(0);
 });
 
-test("IDX-UI-031 D110: a photo the MLS no longer has is left out, and the mobile gallery stays usable with keyboard focus trapped", async ({ page }, testInfo) => {
+test("IDX-UI-031 a photo the MLS no longer has is left out, and the mobile gallery stays usable with keyboard focus trapped", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await seed(page, { url: urls[0], urls, count: 3, alt: "Listing photo", title: "Sample home, Irvine" }, [urls[1]!]);
   await page.getByRole("button", { name: "View photos (2)" }).click();
@@ -85,7 +85,7 @@ test("IDX-UI-031 D110: a photo the MLS no longer has is left out, and the mobile
 
 const four = [1, 2, 3, 4].map((n) => `https://photos.example.test/home-b/${n}.svg`);
 
-test("IDX-UI-039 D109/D110/D111: photos the MLS deleted drop out of the gallery, and the page says how many", async ({ page }, testInfo) => {
+test("IDX-UI-039 photos the MLS deleted drop out of the gallery, and the page says how many", async ({ page }, testInfo) => {
   await seed(page, { url: four[0], urls: four, count: 4, alt: "Listing photo of Sample home, Irvine", title: "Sample home, Irvine" }, [four[1]!]);
   await expect(page.locator(".listing-photo figcaption")).toHaveText("Photo 1 of 3 available · 1 no longer on the MLS");
   await page.getByRole("button", { name: "View photos (3)" }).click();
@@ -101,7 +101,7 @@ test("IDX-UI-039 D109/D110/D111: photos the MLS deleted drop out of the gallery,
   }
 });
 
-test("IDX-UI-040 D111: with only the first photo left there is no gallery button, and with none the page says the MLS no longer has them", async ({ page }) => {
+test("IDX-UI-040 with only the first photo left there is no gallery button, and with none the page says the MLS no longer has them", async ({ page }) => {
   await seed(page, { url: urls[0], urls, count: 3, alt: "Listing photo of Sample home, Irvine", title: "Sample home, Irvine" }, [urls[1]!, urls[2]!]);
   await expect(page.locator(".listing-photo figcaption")).toHaveText("Photo 1 of 1 available · 2 no longer on the MLS");
   await expect(page.getByRole("img", { name: "Listing photo of Sample home, Irvine" })).toBeVisible();

@@ -1,4 +1,4 @@
-// The knowledge agent (ADR-0008, "ragAgent" in the registry): answers a
+// The knowledge agent ("ragAgent" in the registry): answers a
 // definitional question from the retrieved chunks of the indexed sources,
 // names each source, says when the sources do not cover the question, and
 // shows both definitions when the primer and this assistant disagree.
@@ -76,9 +76,9 @@ export function companionOf(hits: KnowledgeHit[]): KnowledgeHit | undefined {
 export interface FormattedKnowledge {
   text: string;
   shown: KnowledgeHit[];
-  /** The closing invitation, kept out of `text` (D139). */
+  /** The closing invitation, kept out of `text`. */
   followUp?: FollowUp;
-  /** The same answer as components (D138). */
+  /** The same answer as components. */
   view?: ReplyView;
 }
 
@@ -133,7 +133,7 @@ export function excerpt(text: string, words: number = SUMMARY_EXCERPT_WORDS): { 
   return { text: kept.join(" ").replace(/\s+\*/g, "\n*").trim(), truncated };
 }
 
-/** Issues-2 D166: "unavailable" and "not covered" keep their own words, in the same frame as every answer. */
+/** "unavailable" and "not covered" keep their own words, in the same frame as every answer. */
 const UNAVAILABLE_REPLY = (): FormattedKnowledge => ({ text: UNAVAILABLE, shown: [], view: noticeView("unavailable", UNAVAILABLE) });
 const NOT_COVERED_REPLY = (): FormattedKnowledge => ({ text: NOT_COVERED, shown: [], view: noticeView("not-covered", NOT_COVERED) });
 
@@ -161,7 +161,7 @@ export function formatKnowledgeReply(result: KnowledgeResult): FormattedKnowledg
     const city = top.term.replace(/\s+summary$/i, "");
     const notLive = `That is a saved document, not a live read. ${savedSummaryAsks(city)}`;
     blocks.push(notLive);
-    // F5 (D179): the web card says the caution plainly; its two asks are buttons.
+    // The web card says the caution plainly; its two asks are buttons.
     callouts.push({ label: "Not a live read", text: "That is a saved document, not a live read.", tone: "note" });
     summaryCity = city;
   }
@@ -173,7 +173,7 @@ export function formatKnowledgeReply(result: KnowledgeResult): FormattedKnowledg
     callouts,
     source: sourceLine(top),
   });
-  // D143: a stale index is named in the provenance ("why?" and the web's source disclosure), not in the answer.
+  // A stale index is named in the provenance ("why?" and the web's source disclosure), not in the answer.
   const live = summaryCity
     ? withInlineHint(undefined, { text: savedSummaryAsks(summaryCity) }, [
         { label: `Market in ${summaryCity} now`, message: `how's the market in ${summaryCity}?` },
@@ -188,7 +188,7 @@ function savedSummaryAsks(city: string): string {
   return `Ask "how's the market in ${city}?" for the current numbers. Ask "the full analysis for ${city}" for the whole picture.`;
 }
 
-/** Where a passage comes from, as a reader would name it (D82). */
+/** Where a passage comes from, as a reader would name it. */
 export function sourceLabel(hit: KnowledgeHit): string {
   switch (hit.source) {
     case "primer":
@@ -210,7 +210,7 @@ export function sourceLabel(hit: KnowledgeHit): string {
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Detail for "tell me more", not the first answer: sample-size rules and field types (D81). */
+/** Detail for "tell me more", not the first answer: sample-size rules and field types. */
 const TECHNICAL = /\b(?:cautions?\s+when|own\s+minimum|minimum\s+is|measured\s+in\s+\w+\)|size\s+\d|Decimal\b)/i;
 
 /** The first sentences of a passage, without an opening "DOM: Days on Market." label or technical asides. */
@@ -232,7 +232,7 @@ function metricFor(ask: KnowledgeAsk | undefined): MetricDef | undefined {
 }
 
 /**
- * D81: the short answer. A plain sentence or two first (this assistant's own definition when it computes the number),
+ * The short answer. A plain sentence or two first (this assistant's own definition when it computes the number),
  * then the source in one line, naming the document's own definition when it differs. Detail waits for "tell me more".
  */
 export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk): FormattedKnowledge {
@@ -248,7 +248,7 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
   const asksMethod = /^\s*how\s+(?:do|does|did|would|is|are)\b/i.test(ask?.query ?? "") && Boolean(methodHit ?? pair.find((h) => OWN_SOURCES.has(h.source)));
   const own = (asksMethod ? methodHit : undefined) ?? pair.find((h) => OWN_SOURCES.has(h.source));
   const doc = pair.find((h) => DOCUMENT_SOURCES.has(h.source));
-  // D84-D85: with the primer as the source, its explanation leads and this assistant's rule follows it.
+  // With the primer as the source, its explanation leads and this assistant's rule follows it.
   const primerFirst = Boolean(ask?.strict || ask?.preferPrimer) && doc?.source === "primer";
   const metric = asksMethod || primerFirst ? undefined : metricFor(ask);
   const primary = primerFirst ? doc! : asksMethod || metric || (own && !doc) ? (own ?? top) : (doc ?? top);
@@ -287,7 +287,7 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
   }
   lines.push(source);
   const shown = other ? [primary, other] : [primary];
-  // D138, D164: a metric this assistant computes keeps its rule beside a document's definition, with the primer on or
+  // A metric this assistant computes keeps its rule beside a document's definition, with the primer on or
   // off; only the order follows the text (the primer's definition first when the primer leads).
   const compareMetric = asksMethod ? undefined : metricFor(ask);
   const compare: ReferenceAnswerView["compare"] = compareMetric && own && doc
@@ -299,7 +299,7 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
       }
     : undefined;
   const view = referenceView({
-    // AC-R1: one title for one subject, whichever passage leads ("DOM" with the primer on is still "Days on market").
+    // One title for one subject, whichever passage leads ("DOM" with the primer on is still "Days on market").
     title: compareMetric && compare ? capitalize(compareMetric.label) : title,
     lead,
     hits: shown,
@@ -311,7 +311,7 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
   return { text: lines.join("\n"), shown, followUp: MORE_FOLLOW_UP, view };
 }
 
-/** "Why?" after a definition (D82): each source by name and what it contributed. Retrieval scores stay in the turn log. */
+/** "Why?" after a definition: each source by name and what it contributed. Retrieval scores stay in the turn log. */
 export function knowledgeProvenance(query: string, result: KnowledgeResult, shown: KnowledgeHit[]): string[] {
   void query;
   if (result.error) return ["My reference material could not be searched just now, so nothing was looked up."];
@@ -359,15 +359,15 @@ const TYPES_FOLLOW_UP = followUp('Say "what\'s the difference between a condo an
 ]);
 
 /**
- * D141: a broad question about a primer section gets the whole section, in the primer's order: its introduction,
+ * A broad question about a primer section gets the whole section, in the primer's order: its introduction,
  * every row (one line each), and its analyst note. The count is the primer's own ("5 property types in this primer"),
- * never a claim about every MLS category (AC-C3); the Trestle field list's own examples are named beside it.
+ * never a claim about every MLS category; the Trestle field list's own examples are named beside it.
  */
 export function formatSectionAnswer(section: string, options: { strict?: boolean } = {}): IncrementalKnowledge | null {
   const passages = sectionPassages(section);
   if (!passages.length) return null;
   const title = sectionTitle(passages);
-  // F8 (Issues-3 R1): the transaction lifecycle is told as its Stage passages in order. A stage is shortened to its
+  // The transaction lifecycle is told as its Stage passages in order. A stage is shortened to its
   // first sentences, so it is left out of the seen list and "tell me more" still gives it whole.
   const staged = section === "primer:2";
   const stageNumber = (p: KnowledgeHit) => Number(/^Stage\s+(\d+)/i.exec(p.term)?.[1] ?? 0);
@@ -384,7 +384,7 @@ export function formatSectionAnswer(section: string, options: { strict?: boolean
   if (intro) lines.push(plainSentences(intro.text, 2, 60) || intro.text);
   if (rows.length) {
     lines.push("", staged ? `The primer describes ${rows.length} stages:` : `The primer explains ${rows.length} ${title.toLowerCase()}:`);
-    // Whole rows (review F1): a shortened row would make "there is nothing more in it" untrue.
+    // Whole rows: a shortened row would make "there is nothing more in it" untrue.
     for (const row of rows) lines.push(`• *${row.term}*: ${rowLine(row)}`);
   }
   for (const note of notes) lines.push("", `${noteLabel(note)}: ${short(note)}`);
@@ -399,7 +399,7 @@ export function formatSectionAnswer(section: string, options: { strict?: boolean
     shown: passages,
     seen: passages.filter(whole).map((p) => p.chunkId),
     ...(section === "primer:9" ? { followUp: TYPES_FOLLOW_UP } : {}),
-    // D163: the whole section as the lesson card, one card per row in the primer's order.
+    // The whole section as the lesson card, one card per row in the primer's order.
     view: referenceView({
       title,
       ...(intro ? { lead: plainSentences(intro.text, 2, 60) || intro.text } : {}),
@@ -436,13 +436,13 @@ function sameTerm(asked: string, term: string): boolean {
 }
 
 /**
- * D141: the comparison a property-types answer offers. When both sides are rows of the same primer section, both rows
+ * The comparison a property-types answer offers. When both sides are rows of the same primer section, both rows
  * are shown in full, side by side in the primer's order; otherwise the ranked answer stands.
  */
 export function formatRowComparison(query: string, hits: readonly KnowledgeHit[], city?: string): IncrementalKnowledge | null {
   const m = DIFFERENCE.exec(query);
   if (!m) return null;
-  // Property types only (review F6): elsewhere ("DOM and CDOM") the ranked answer keeps this assistant's own rule.
+  // Property types only: elsewhere ("DOM and CDOM") the ranked answer keeps this assistant's own rule.
   const section = hits.map((h) => sectionOf(h.chunkId)).find((s) => s === "primer:9");
   if (!section) return null;
   const rows = sectionPassages(section).filter((p) => p.chunkId.includes(":row-"));
@@ -490,7 +490,7 @@ function wholeIn(reply: string, hit: KnowledgeHit): boolean {
 const MORE_PER_TURN = 2;
 
 /**
- * D142: "tell me more" never repeats. It shows, in order, this assistant's full rule (the first answer gave only its
+ * "tell me more" never repeats. It shows, in order, this assistant's full rule (the first answer gave only its
  * summary), then the retrieved documents not yet shown, then the rest of the primer section the definition came from,
  * at most two passages a turn. When nothing new is left it says so and offers a next step instead of the same text.
  */
@@ -516,7 +516,7 @@ export function formatMoreKnowledge(result: KnowledgeResult, seen: readonly stri
   const families = new Set(now.map(({ hit }) => (OWN_SOURCES.has(hit.source) ? "own" : "doc")));
   if (families.size > 1) blocks.push(DIFFERS);
   const more = candidates.length > now.length;
-  // D165: "tell me more" is the same lesson card, marked "continued", each passage under its own heading.
+  // "tell me more" is the same lesson card, marked "continued", each passage under its own heading.
   const view = referenceView({
     title: capitalize(subject),
     hits: now.map((c) => c.hit),
@@ -564,7 +564,7 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
       },
     },
   });
-  // D141: a whole section, read from the chunk files; "tell me more" after it has nothing new to add.
+  // A whole section, read from the chunk files; "tell me more" after it has nothing new to add.
   if (ask.section) {
     const whole = formatSectionAnswer(ask.section, { strict: ask.strict });
     if (whole) {
@@ -610,11 +610,11 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
     }
   }
   const retrieve = deps.knowledge ?? runKnowledgeSearch;
-  // D85: the primer first; every source when the primer has nothing on it.
+  // The primer first; every source when the primer has nothing on it.
   const sources = ask.sources ?? (ask.preferPrimer ? ["primer"] : undefined);
   // F4: a table's column list is read from the schema notes, not ranked (the retriever puts other schema notes first).
   const listed = ask.columns ? columnsPassage(ask.columns.table) : undefined;
-  // Issues-3 D194: one column, by its exact name, from its own sources; the retriever would rank another field first.
+  // One column, by its exact name, from its own sources; the retriever would rank another field first.
   const fieldHits = ask.field && !ask.strict && !listed ? columnPassages(ask.field.name, ask.field.table) : [];
   let result: KnowledgeResult = listed
     ? { hits: [listed], abstain: false, reason: "", bestCosine: 1, sources: ["schema"], floors: {}, stale: [] }
@@ -623,7 +623,7 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
       : await retrieve(ask.query, { topK: 3, ...(sources ? { sources } : {}) });
   const exact = Boolean(listed) || fieldHits.length > 0;
   if (!exact && ask.preferPrimer && !ask.sources && !result.error && result.abstain) result = await retrieve(ask.query, { topK: 3 });
-  // Issues-2 R2: a question that names a primer section ("explain the commission structure and agent fields") is
+  // A question that names a primer section ("explain the commission structure and agent fields") is
   // answered from that section, not from a field list that happens to rank first on the same words.
   const named = !exact && !ask.sources && !result.error && !ask.full ? lessonNamedIn(ask.query) : undefined;
   if (named && result.hits[0] && (result.hits[0].source === "trestle" || result.hits[0].source === "schema")) {
@@ -633,11 +633,11 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
       result = { ...fromPrimer, hits: [...fromPrimer.hits, ...rest].slice(0, 3) };
     }
   }
-  // D84: the primer only, and say so plainly when it does not cover the question.
+  // The primer only, and say so plainly when it does not cover the question.
   if (ask.strict && !result.error && (result.abstain || !result.hits.length)) {
     return { reply: PRIMER_NOT_COVERED, view: noticeView("primer-not-covered", PRIMER_NOT_COVERED), summary: "the primer does not cover that", provenance: ["The Real Estate Data Analyst Primer was searched and has no passage on that question."], pendingQuestion: null };
   }
-  // A metric this assistant computes always shows its own rule beside a document's definition (AC-K9), even when the retriever ranked only documents.
+  // A metric this assistant computes always shows its own rule beside a document's definition, even when the retriever ranked only documents.
   if (ask.metric && !result.error && !result.abstain && !result.hits.some((h) => OWN_SOURCES.has(h.source))) {
     const own = await retrieve(ask.query, { topK: 1, sources: ["method", "metric"] });
     const rule = own.hits[0];
@@ -645,20 +645,20 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
   }
   const top = result.hits[0];
   const subject = ask.metric && ask.metric in METRICS ? METRICS[ask.metric as MetricId].label : top?.term.split(":")[0]!.trim() ?? "that";
-  // D142: "tell me more" adds only what was not shown; a saved summary keeps its own full reply.
+  // "tell me more" adds only what was not shown; a saved summary keeps its own full reply.
   const incremental = ask.full && top?.source !== "summary"
     ? formatMoreKnowledge(result, ask.seen ?? [], subject, Boolean(ask.metric && ask.metric in METRICS))
     : !ask.full && !exact && !result.error && !result.abstain ? formatRowComparison(ask.query, result.hits, session.discourse.focus?.city ?? session.discourse.lastReferencedCity) : null;
   const formatted = incremental ?? (ask.full ? formatKnowledgeReply(result) : listed ? formatColumnsAnswer(listed) : formatShortKnowledge(result, ask));
   const { text, shown } = formatted;
-  // F4 (D181): a table's column list, which the text quotes whole, is drawn as domain chip groups on the web.
+  // A table's column list, which the text quotes whole, is drawn as domain chip groups on the web.
   const columns = !incremental && !ask.full && shown[0] && wholeIn(text, shown[0]) ? columnsBrief(shown[0]) : null;
   const table = columns ? /^schema:columns:([a-z_]+?)(?:-\d+)?$/.exec(shown[0]!.chunkId)?.[1] : undefined;
   const offer = table ? columnsFollowUp(table, ask.columns?.named ?? true) : null;
   const shownView = columns ? { ...columns, ...(offer?.note ? { notes: [offer.note] } : {}) } : formatted.view;
-  // Issues-3 D195: a field card names its column, so the web can offer "Copy name" (the chips now explain, not copy).
+  // A field card names its column, so the web can offer "Copy name" (the chips now explain, not copy).
   const view = fieldHits.length && shownView?.kind === "referenceAnswer" ? { ...shownView, column: { name: ask.field!.name, table: ask.field!.table } } : shownView;
-  // Issues-3 D197: the city only in focus: its figure for this metric is offered in the closing line and as a button,
+  // The city only in focus: its figure for this metric is offered in the closing line and as a button,
   // also when the reference material is unavailable (the figure comes from the sales, not from it).
   const figureCity = ask.figure?.city;
   const offersFigure = Boolean(figureCity && ask.metric && hasFigure(ask.metric) && !ask.full && !incremental);

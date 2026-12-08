@@ -180,7 +180,7 @@ def candidate_conditions(filters: dict) -> tuple[list[str], dict[str, object]]:
     if filters.get("maxHoa") is not None:
         conditions.append("COALESCE(AssociationFee, 0) <= :max_hoa")
         params["max_hoa"] = filters["maxHoa"]
-    # The sold-homes plan's filters (ADR-0007, D14-A); waterfront and basement have no column here.
+    # Filters shared with sold-home search; waterfront and basement have no column here.
     if filters.get("minLotSqft"):
         conditions.append("LotSizeSquareFeet >= :min_lot")
         params["min_lot"] = filters["minLotSqft"]

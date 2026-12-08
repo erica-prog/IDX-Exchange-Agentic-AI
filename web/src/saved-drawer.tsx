@@ -1,4 +1,4 @@
-// The Saved Homes drawer (plan chat-ux-refresh, D147, AC-W8; Issues-2 D170): opens from the header, lists the shortlist
+// The Saved Homes drawer: opens from the header, lists the shortlist
 // with each home's photo, status, price type and the day it was saved, and its actions (View details, Email me listing
 // for an active home, Remove), and closes with Escape or its close button, returning focus
 // to the button that opened it. It exists in the page only while open, so a closed drawer is never tabbable.
@@ -14,7 +14,7 @@ function savedOn(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** The saved photo at 16:10, or the illustration when there is none or the link has expired (D170, AC-S1). */
+/** The saved photo at 16:10, or the illustration when there is none or the link has expired. */
 function SavedThumb({ home }: { home: SavedHome }) {
   const [failed, setFailed] = useState(false);
   return (
@@ -40,7 +40,7 @@ export function SavedDrawer({
   homes: SavedHome[];
   onClose: () => void;
   onRemove: (id: string) => void;
-  /** "View details": opens the home in the conversation by its ID (D170). */
+  /** "View details": opens the home in the conversation by its ID. */
   onOpen: (home: SavedHome) => void;
   /** "Email me listing", active homes only: starts the email preview; nothing is sent until "send". */
   onEmail: (home: SavedHome) => void;

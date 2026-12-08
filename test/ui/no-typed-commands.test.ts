@@ -1,6 +1,6 @@
-// UI formatting F5 (D179, AC-U1 to AC-U3, AC-U11): no typed command, "#N" or scoring debug on the web. A fixed corpus
+// No typed command, "#N" or scoring debug on the web. A fixed corpus
 // of conversations runs through the real orchestrator with canned data, as the web server runs it (webGrid), and
-// every string the page would draw is checked; the WhatsApp text of the same turns keeps its typed hints (D178).
+// every string the page would draw is checked; the WhatsApp text of the same turns keeps its typed hints.
 import assert from "node:assert/strict";
 import { after, beforeEach, describe, test } from "node:test";
 
@@ -50,7 +50,7 @@ const deps = (): OrchestratorDeps => ({
   } as never,
 });
 
-/** The F5 review's conversations also need market figures, an empty city list and a recording mail transport. */
+/** These conversations also need market figures, an empty city list and a recording mail transport. */
 const stats = (city: string) => ({
   city, group: null, soldCount: 441, avgClosePrice: 1_659_955, avgPricePerSqft: 831, avgDaysOnMarket: 34, listToClosePct: 103.2, overAskingPct: 61, firstCloseDate: "2026-03-31", lastCloseDate: "2026-08-12",
   monthsCovered: 5, activeListings: 0, quantiles: { min: 300_000, p25: 900_000, p50: 1_298_000, p75: 2_000_000, max: 9_000_000 }, window: { start: "2025-08-14", end: "2026-08-14", months: 12 },
@@ -60,9 +60,9 @@ const reviewDeps = (): OrchestratorDeps => ({
   market: { dataThrough: async () => "2026-08-14", stats: async (city: string) => stats(city), monthly: async () => [], trend: async () => null, ranking: async () => [], comps: async () => [], qualifiedComps: async () => [], knownCities: async () => KNOWN_CITIES } as never,
 });
 
-/** AC-U1: the typed-command forms the spec names, and the ones this assistant used. */
+/** The typed-command forms the spec names, and the ones this assistant used. */
 const TYPED = /\b[Ss]ay ["\u201c]|\b[Rr]eply ["\u201c]|\b[Rr]eply with\b|\b[Tt]ype ["\u201c]|\b[Tt]ype help\b|\b[Aa]sk (?:for |me )?["\u201c]|\b[Tt]ry ["\u201c]|Tell me what may differ|\b[Ss]ay (?:the |a |an )?(?:address|number|city|price|yes|no)\b/;
-/** AC-U3: scoring debug. */
+/** Scoring debug. */
 const DEBUG = /Scoring: |reads alike \(\d|baseline profile|profile\)|embedding similarity/;
 
 /** Every string the page draws or reads aloud: the text, the after-text, the buttons and the view; not the drawer. */
@@ -80,7 +80,7 @@ async function chat(user: string, messages: Array<string | ((last: WebReply) => 
   return out;
 }
 
-/** The corpus: one conversation per typed hint F5 replaced (docs/test-cases.md, "UI formatting, slice F5"). */
+/** The corpus: one conversation per typed hint the web replaces with buttons. */
 const CORPUS: string[][] = [
   ["homes in Hemet"],
   ["homes in Hemet under 600k", "similar sales"],
@@ -110,7 +110,7 @@ const CORPUS: string[][] = [
   ["waterfront homes in Hemet under 600k"],
 ];
 
-describe("no typed commands on the web (UI formatting F5)", () => {
+describe("no typed commands on the web", () => {
   after(() => closePool());
   beforeEach(() => {
     useSessionStore(new MemorySessionStore());
@@ -118,7 +118,7 @@ describe("no typed commands on the web (UI formatting F5)", () => {
     soldSearches.length = 0;
   });
 
-  test("IDX-UI-076 AC-U1/U2/U3, D179: across the corpus no web reply draws a typed command, a '#N' or scoring debug in its text, after-text, buttons or view, and every hint is still in the WhatsApp text of the same turn (AC-U11)", async () => {
+  test("IDX-UI-076 across the corpus no web reply draws a typed command, a '#N' or scoring debug in its text, after-text, buttons or view, and every hint is still in the WhatsApp text of the same turn", async () => {
     let i = 0;
     for (const flow of CORPUS) {
       const turns = await chat(`web:f5-${i++}`, flow);
@@ -127,15 +127,15 @@ describe("no typed commands on the web (UI formatting F5)", () => {
         assert.doesNotMatch(page, TYPED, `${flow.join(" → ")} [${message}]: typed command on the web:\n${page}`);
         assert.doesNotMatch(page, /#\d/, `${flow.join(" → ")} [${message}]: '#N' on the web:\n${page}`);
         assert.doesNotMatch(page, DEBUG, `${flow.join(" → ")} [${message}]: scoring debug on the web:\n${page}`);
-        // The drawer may hold the method (D177), never a typed command.
+        // The drawer may hold the method, never a typed command.
         assert.doesNotMatch((web.sourceLines ?? []).join("\n"), TYPED, `${flow.join(" → ")} [${message}]: typed command in the drawer`);
-        // D178: the text channel is unchanged, so each replaced hint is still in the WhatsApp text (welcome included).
+        // The text channel is unchanged, so each replaced hint is still in the WhatsApp text (welcome included).
         for (const hint of turn.followUp?.replace ?? []) assert.ok(`${turn.welcome ?? ""}\n\n${turn.reply}`.includes(hint.text), `${message}: the WhatsApp text keeps "${hint.text}"`);
       }
     }
   });
 
-  test("IDX-UI-077 D179: a question gets answer buttons: the budget question offers Under $800k, $3,500 a month and Show me a few in place of its typed hint; 'Sales like which home?' offers each shown home's card, and the button runs similar sales for that home", async () => {
+  test("IDX-UI-077 a question gets answer buttons: the budget question offers Under $800k, $3,500 a month and Show me a few in place of its typed hint; 'Sales like which home?' offers each shown home's card, and the button runs similar sales for that home", async () => {
     const [budget] = await chat("web:f5-budget", ["homes in Hemet"]);
     assert.equal(budget!.web.text, "What price range should I search in Hemet? Pick one below, or tell me a maximum price or a monthly budget.");
     assert.deepEqual(budget!.web.actions?.map((a) => [a.label, a.message]), [["Under $800k", "under $800k"], ["$3,500 a month", "$3,500 a month"], ["Show me a few", "show me"]]);
@@ -157,7 +157,7 @@ describe("no typed commands on the web (UI formatting F5)", () => {
     assert.equal(none!.web.text, "Sales like which home? Search for homes first, then choose one.");
   });
 
-  test("IDX-UI-078 D179: Help on the web is grouped example buttons with no '#N', the WhatsApp help text is unchanged, and the fallback offers its examples as buttons", async () => {
+  test("IDX-UI-078 Help on the web is grouped example buttons with no '#N', the WhatsApp help text is unchanged, and the fallback offers its examples as buttons", async () => {
     const [help] = await chat("web:f5-help", ["what can you do?"]);
     const view = help!.web.view;
     assert.equal(view?.kind, "examples");
@@ -174,7 +174,7 @@ describe("no typed commands on the web (UI formatting F5)", () => {
     assert.match(fallback!.turn.reply, /Say "help" for more\.$/);
   });
 
-  test("IDX-UI-080 F5 review: the welcome, a returning visitor's line under a view, an ambiguous home, no matching cities, the email nudge and an email set aside draw no typed command or '#N' on the web, keep their asks as buttons, and keep the WhatsApp text", async () => {
+  test("IDX-UI-080 the welcome, a returning visitor's line under a view, an ambiguous home, no matching cities, the email nudge and an email set aside draw no typed command or '#N' on the web, keep their asks as buttons, and keep the WhatsApp text", async () => {
     process.env.EMAIL_USER = "assistant@example.com";
     const store = new MemorySessionStore();
     useSessionStore(store);

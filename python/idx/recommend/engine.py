@@ -3,7 +3,7 @@
 Seeds: a listing (vector from the cache, facts from rets_property), the user's
 criteria (text embedded through the query cache, price/beds/city from filters), or
 a sold home (`sold:<ListingKey>`, facts from california_sold, no vector: it has no
-description, so it is scored with the structured profile; ADR-0007).
+description, so it is scored with the structured profile).
 Feedback ("more like #1, less like #3") shifts the seed vector without a new
 embedding call (a Rocchio update).
 """

@@ -1,7 +1,7 @@
 // STEP 2 of the two-step email tool: the only code that can send. It sends
 // one thing: a draft the outbox shows as approved and claimed for sending,
 // whose content still matches what was approved. Handing it any other draft
-// throws before the transport is touched (ADR-0009, D37-A).
+// throws before the transport is touched.
 
 import "../config/env.js";
 
@@ -17,7 +17,7 @@ export interface MailMessage {
   subject: string;
   html: string;
   text?: string;
-  /** Images the HTML refers to by content ID (the logo, D68). */
+  /** Images the HTML refers to by content ID (the logo). */
   attachments?: InlineAttachment[];
 }
 
@@ -36,7 +36,7 @@ function transporter(): MailTransport {
   transport ??= nodemailer.createTransport({
     service: "gmail",
     auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASSWORD },
-    // A turn must not hang on the mail service (D40): connect, greet, and each socket wait are bounded.
+    // A turn must not hang on the mail service: connect, greet, and each socket wait are bounded.
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
     socketTimeout: 20_000,

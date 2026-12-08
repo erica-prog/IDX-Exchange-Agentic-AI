@@ -1,4 +1,4 @@
-// UI formatting F5 (D179, AC-U1, AC-U14): Help on the web is grouped example buttons, not typed commands.
+// Help on the web is grouped example buttons, not typed commands.
 import { expect, test, type Page } from "@playwright/test";
 
 const help = {
@@ -27,7 +27,7 @@ async function seed(page: Page, messages: unknown[]) {
   await page.getByRole("button", { name: /^Help/ }).first().click();
 }
 
-test("IDX-UI-079 D179, AC-U1/U14: Help draws its groups as headed cards of example buttons with no typed command or '#N'; a button sends its example; a malformed examples view falls back to the text", async ({ page, context }) => {
+test("IDX-UI-079 Help draws its groups as headed cards of example buttons with no typed command or '#N'; a button sends its example; a malformed examples view falls back to the text", async ({ page, context }) => {
   await seed(page, [
     { id: "u", role: "user", text: "what can you do?" },
     { id: "a", role: "assistant", live: true, text: TEXT, view: help },

@@ -58,7 +58,7 @@ export interface SoldComp {
   baths: number | null;
   daysOnMarket: number | null;
   pricePerSqft: number | null;
-  /** D63: set by the qualified-comparables query. */
+  /** Set by the qualified-comparables query. */
   distanceMiles?: number | null;
   yearBuilt?: number | null;
 }
@@ -258,10 +258,10 @@ export interface PriceQuantiles {
 export interface MarketStats extends MarketAggregateRow {
   city: string;
   quantiles: PriceQuantiles;
-  /** Median MLS days on market over the same sales (D61). */
+  /** Median MLS days on market over the same sales. */
   medianDaysOnMarket?: number | null;
   activeListings: number | null;
-  /** The whole active-listing feed (D60): too small and too old to measure supply against these sales. */
+  /** The whole active-listing feed: too small and too old to measure supply against these sales. */
   listingSample?: ListingSample | null;
   window: MarketWindow;
 }
@@ -549,7 +549,7 @@ export async function getMarketStats(city: string, window: MarketWindow, segment
   };
 }
 
-/** The active-listing feed as a whole: how many listings and when they went on the market (D60). */
+/** The active-listing feed as a whole: how many listings and when they went on the market. */
 export const LISTING_SAMPLE_SQL = "SELECT COUNT(*) AS listing_count, MIN(OnMarketDate) AS first_listed, MAX(OnMarketDate) AS last_listed FROM rets_property WHERE L_Status = 'Active'";
 
 function isoDay(value: unknown): string | null {
@@ -605,7 +605,7 @@ export function buildCompsQuery(city: string, window: MarketWindow, options: Com
   return { sql, params: [...params, limit] };
 }
 
-/** The home comparable sales are chosen for (D63). */
+/** The home comparable sales are chosen for. */
 export interface CompSubject {
   city: string;
   type: string | null;
@@ -620,7 +620,7 @@ export interface CompSubject {
 const EARTH_MILES = 3958.8;
 
 /**
- * Closed sales like the subject (D63): same type, beds and baths within one, size within 20%, built within
+ * Closed sales like the subject: same type, beds and baths within one, size within 20%, built within
  * 20 years, and within `radiusMiles` of the subject (nearest first) or, with no radius, in its city (newest
  * first). Every value is a parameter; the row cap is MAX_PAGE_SIZE.
  */

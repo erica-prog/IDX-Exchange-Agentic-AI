@@ -1,4 +1,4 @@
-// Checks a reply view from the server (or a saved chat) before the page draws it (D138). Anything that does not
+// Checks a reply view from the server (or a saved chat) before the page draws it. Anything that does not
 // match the expected shape is dropped, and the answer is drawn as text instead: a malformed view never breaks a chat.
 
 import type { BriefView, ExamplesView, HomeDetailView, MarketKpi, MarketMonth, MarketPanelView, MetricCompareView, ReferenceAnswerView, ReplyView, SectionCardsView } from "./types.js";
@@ -52,8 +52,8 @@ function lessonVisual(v: unknown): boolean {
 const ORIGINS = ["primer", "trestle", "schema", "method", "summary", "notice"];
 const TONES = ["assistant", "note", "document"];
 
-/** Issues-2 D163: the lesson card. The slug becomes a link path, so it must be a plain slug. */
-/** Issues-3 D195: a table and a column as identifiers only, since a chip sends them as the next message. */
+/** The lesson card. The slug becomes a link path, so it must be a plain slug. */
+/** A table and a column as identifiers only, since a chip sends them as the next message. */
 const TABLE_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 const COLUMN_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/;
 
@@ -120,7 +120,7 @@ const briefRow = (r: unknown): boolean =>
   (r.value.trim().length > 0 || r.items !== undefined) &&
   (r.notes === undefined || list(r.notes, 4, (n) => short(n, 200)));
 
-/** The UI formatting plan's brief (D175): bounded so a bad view cannot flood the page; dropped whole when malformed. */
+/** The generic brief: bounded so a bad view cannot flood the page; dropped whole when malformed. */
 function brief(v: Obj): BriefView | undefined {
   const st = v.status;
   const ok =
@@ -134,7 +134,7 @@ function brief(v: Obj): BriefView | undefined {
   return ok ? (v as unknown as BriefView) : undefined;
 }
 
-/** F5's Help (D179): at most six groups of four example buttons, each short; dropped whole when malformed. */
+/** F5's Help: at most six groups of four example buttons, each short; dropped whole when malformed. */
 function examples(v: Obj): ExamplesView | undefined {
   const ok =
     short(v.title, 120) && short(v.lead, 300) &&
