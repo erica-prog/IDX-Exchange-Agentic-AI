@@ -1,4 +1,4 @@
-# The IDX Exchange web chat for the team deployment (D120; runbook: deploy/README.md).
+# The IDX Exchange web chat for the team deployment (runbook: deploy/README.md).
 # One image: Node 24 runs the server with tsx, as on a developer machine; Python 3.12 runs the analytics and
 # search workers; the built page is served by the same server. No secrets and no data are in the image:
 # settings come from deploy/*.env at run time, and the database and search indexes live in volumes.
@@ -9,8 +9,8 @@ WORKDIR /build/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
-# The page shares two modules with the server (inline result pages, D162; primer lessons, Issues-2 D163); neither
-# imports anything else.
+# The page shares two modules with the server (inline result pages and primer lessons); neither imports anything
+# else.
 COPY src/presentation/result-page.ts /build/src/presentation/result-page.ts
 COPY src/presentation/primer-lessons.ts /build/src/presentation/primer-lessons.ts
 RUN VITE_IDX_CLIENT=live npm run build

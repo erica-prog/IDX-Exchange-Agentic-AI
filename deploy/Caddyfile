@@ -1,4 +1,4 @@
-# The front door (D128): HTTPS, one sign-in per person, and the signed-in name passed to the app.
+# The front door: HTTPS, one sign-in per person, and the signed-in name passed to the app.
 # users.caddy holds one line per person, "name <bcrypt hash>", written by scripts/deploy/add-user.sh.
 
 {$IDX_SITE_ADDRESS} {
@@ -9,7 +9,7 @@
 	}
 
 	reverse_proxy app:8787 {
-		# Replaces anything the browser sent under this name: the app trusts only this value (D127).
+		# Replaces anything the browser sent under this name: the app trusts only this value.
 		header_up X-Idx-User {http.auth.user.id}
 	}
 

@@ -1,4 +1,4 @@
-# The team deployment (D122; runbook: deploy/README.md). Three containers on one server:
+# The team deployment (runbook: deploy/README.md). Three containers on one server:
 #   caddy  the only one reachable from outside: HTTPS, each person's sign-in, and their name to the app
 #   app    the web chat (Dockerfile); reachable only from caddy
 #   mysql  the listings, sales, embeddings and knowledge; reachable only from app, with no internet access
@@ -14,7 +14,7 @@ services:
       dockerfile: Dockerfile
     env_file: [mysql.env, app.env]
     environment:
-      # D125-D127: listen inside the container network, behind the sign-in proxy, on HTTPS.
+      # Listen inside the container network, behind the sign-in proxy, on HTTPS.
       IDX_WEB_HOST: 0.0.0.0
       IDX_WEB_PORT: "8787"
       IDX_WEB_TRUST_PROXY_USER: "1"

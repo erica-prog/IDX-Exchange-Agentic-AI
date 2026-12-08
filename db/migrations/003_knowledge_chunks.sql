@@ -1,4 +1,4 @@
--- The knowledge index (ADR-0008): one row per chunk of the primer, the Trestle
+-- The knowledge index: one row per chunk of the primer, the Trestle
 -- field list, the schema notes, the method rules, the metric definitions, and
 -- the dated market summaries, plus the hash of every source file the chunks
 -- were built from. Created automatically by `npm run index:knowledge`; kept

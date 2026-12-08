@@ -1,4 +1,4 @@
--- The email outbox (ADR-0009): one row per drafted email, moving
+-- The email outbox: one row per drafted email, moving
 -- pending_approval -> approved -> sending -> sent | failed (or cancelled).
 -- The draft id is the idempotency key. Rows hold the recipient and both
 -- bodies because sending needs them; they are purged after 30 days.

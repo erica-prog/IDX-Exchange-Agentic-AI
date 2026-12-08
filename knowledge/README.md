@@ -1,6 +1,6 @@
 # Knowledge sources for the RAG agent
 
-What the knowledge agent (ADR-0008, `docs/plans/knowledge-rag-plan.md`) is
+What the knowledge agent is
 grounded in, and how the files here are produced.
 
 | Path | What | Tracked |

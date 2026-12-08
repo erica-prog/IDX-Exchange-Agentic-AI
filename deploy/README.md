@@ -1,6 +1,6 @@
 # Team deployment: the web chat on one AWS Lightsail server
 
-For the 7-person team (decisions D120-D133, 2026-11-25). One server runs three containers:
+For a team of about seven people. One server runs three containers:
 
 ```
  people ──HTTPS──► caddy ──► app (web chat: Node + Python) ──► mysql
@@ -75,7 +75,7 @@ Edit both files: a long random `MYSQL_PASSWORD` (`openssl rand -base64 30`), the
 OpenAI project, and email only if the team will email from the chat (then set `EMAIL_ALLOWED_RECIPIENTS`:
 left empty, any address is allowed).
 
-Optional, for the map in the web chat (D151-D153 of the chat UX refresh): add `GOOGLE_MAPS_BROWSER_KEY` and
+Optional, for the map in the web chat: add `GOOGLE_MAPS_BROWSER_KEY` and
 `GOOGLE_MAPS_MAP_ID` to `deploy/app.env`. Create them in a Google Cloud project with billing and a budget alert: a
 **browser** key restricted to the Maps JavaScript API and to your site's address (`https://<your-domain>/*`), and a
 Map ID for vector maps (price pins need it). Without them the chat offers "Open in Google Maps" links instead. The

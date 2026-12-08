@@ -1,4 +1,4 @@
--- Indexes for searching closed sales as homes (ADR-0007, decision D13).
+-- Indexes for searching closed sales as homes.
 --   idx_sold_city_close:   the filtered sold-homes search and the market queries (City, CloseDate window)
 --   idx_sold_listing_key:  "#2" details, sold ids, and the sold/active cross-links (ListingKey)
 -- Without them each query scans all 74,000 rows (about 170 ms locally).
