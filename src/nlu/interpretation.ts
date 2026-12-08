@@ -74,6 +74,8 @@ export interface MarketQuestion {
   sqft?: number;
   /** D63: comparable sales for one home ("yes" after the negotiating picture), chosen by the same rules. */
   subject?: CompSubject & { label: string };
+  /** D192: cities named past the comparison limit, in the order named, so the reply can say they were left out. */
+  leftOutCities?: string[];
 }
 
 export interface EmailAsk {
@@ -105,6 +107,12 @@ export interface KnowledgeAsk {
   preferPrimer?: boolean;
   /** D141: a broad question about a whole primer section ("primer:9"): every passage of it, in order. */
   section?: string;
+  /** F4: a table's whole column list, read from the schema notes' "columns of <table>" passage instead of ranked. */
+  columns?: { table: string; named: boolean };
+  /** Issues-3 D194: one column by its exact name, answered from its own sources (no retriever call). */
+  field?: { name: string; table: string };
+  /** Issues-3 D197: the city in focus (never named in the message) whose figure for `metric` the reply offers. */
+  figure?: { city: string };
   /** D142: passages already shown for this question, so "tell me more" adds only new ones. Ids, or "<id>#full". */
   seen?: string[];
 }

@@ -15,11 +15,21 @@ import { closedAfterListing, formatDateLabel } from "../../presentation/property
 import { provenanceFromFacts } from "../../presentation/market-facts.js";
 import { computeMarketFacts, type MarketDeps } from "../market-analytics/agent.js";
 import { type AgentReply } from "../property-search/agent.js";
+import { withInlineHint, type InlineHint, type ReplyAction } from "../../presentation/follow-up.js";
 
 export const CLOSING_THANKS = "Thank you for reaching out. I'm glad I could help. If you have more questions about homes or the California housing market, please don't hesitate to ask.";
 export const DELIVERY_FAILED = "I couldn't send your email, so nothing was sent. You can try again in a little while.";
 export const DELIVERY_UNCONFIRMED = "I couldn't confirm that your email was sent: the mail service didn't answer in time. Please check the inbox before asking for another.";
 export const SEND_WORD = 'To email it, reply "send". To drop it, reply "cancel".';
+
+/** UI formatting F5 (D179): a typed hint in an email reply; the web shows `web` (or nothing) and buttons instead. */
+function hint(text: string, web?: string, actions: ReplyAction[] = []): Partial<AgentReply> {
+  return { followUp: withInlineHint(undefined, { text, ...(web ? { web } : {}) }, actions) };
+}
+/** The preview's approval: two buttons, each good for this preview only. */
+const SEND_HINT = () => hint(SEND_WORD, undefined, [{ label: "Send", message: "send", once: true }, { label: "Cancel", message: "cancel", once: true }]);
+const OPEN_TO_EMAIL = "Open a home and choose Email me this listing to prepare one.";
+const PREPARE_HINT = 'Say "email me listings #1 and #3" to prepare one.';
 /** Homes one listing email may hold: a short list, not a search result. */
 export const MAX_LISTING_EMAIL_HOMES = 5;
 
@@ -82,7 +92,7 @@ function notSent(state: Pick<EmailState, "kind" | "city" | "listingLabel" | "lis
  * A read-back or a preview that the next message did not answer is set aside: the draft can no longer be
  * approved, and a later "yes" or "send" finds nothing waiting. Returns the state to keep and what to tell the user.
  */
-export async function setAsideEmailStep(state: EmailState, owner: string, now: number): Promise<{ email: EmailState; note: string } | null> {
+export async function setAsideEmailStep(state: EmailState, owner: string, now: number): Promise<{ email: EmailState; note: string; hint?: InlineHint & { actions: ReplyAction[] } } | null> {
   if (state.stage !== "preview" && state.stage !== "confirm_address") return null;
   // If this fails the draft is still unreachable: approving needs the id and hash the session is about to forget.
   if (state.draftId) await safely(() => cancelDraft(state.draftId!, owner, now));
@@ -93,11 +103,13 @@ export async function setAsideEmailStep(state: EmailState, owner: string, now: n
   if (state.stage === "confirm_address") {
     return { email: { ...clearStep(state), stage: "address", to: undefined, confirmed: false }, note: "I still need a confirmed email address before I can send anything. Type the address when you're ready." };
   }
-  const note =
-    state.kind === "listing"
-        ? `I haven't sent the listing for ${state.listingLabel}. Open it and say "email me this listing" to see it again.`
-        : `I haven't sent the ${state.city} market report. Say "email me a market report for ${state.city}" to see it again.`;
-  return { email: clearStep(state), note };
+  const ask = state.kind === "listing" ? 'Open it and say "email me this listing" to see it again.' : `Say "email me a market report for ${state.city}" to see it again.`;
+  const note = state.kind === "listing" ? `I haven't sent the listing for ${state.listingLabel}. ${ask}` : `I haven't sent the ${state.city} market report. ${ask}`;
+  // F5: the web shows the report's ask as a button, and the listing's as the detail view's own button.
+  const hint: InlineHint & { actions: ReplyAction[] } = state.kind === "listing"
+    ? { text: ask, web: "Open it and choose Email me this listing to see it again.", actions: [] }
+    : { text: ask, actions: [{ label: `Email the ${state.city} report`, message: `email me a market report for ${state.city}` }] };
+  return { email: clearStep(state), note, hint };
 }
 
 async function safely<T>(fn: () => Promise<T>): Promise<T | null> {
@@ -127,7 +139,7 @@ async function previewReport(session: UserSession, state: EmailState, deps: Emai
     `Inside: the ${city} market report: ${c.n.toLocaleString("en-US")} closed sales${median}, data through ${formatDateLabel(facts.window.dataThrough) ?? facts.window.dataThrough} (sale prices, not asking prices).`,
     SEND_WORD,
   ].join("\n");
-  return say(session, preview, `showed the ${city} market report email for approval`, { ...state, kind: "report", stage: "preview", draftId: stored.draftId, draftHash: stored.hash, redraft: undefined });
+  return say(session, preview, `showed the ${city} market report email for approval`, { ...state, kind: "report", stage: "preview", draftId: stored.draftId, draftHash: stored.hash, redraft: undefined }, SEND_HINT());
 }
 
 async function previewListing(session: UserSession, state: EmailState, deps: EmailDeps, note = ""): Promise<AgentReply> {
@@ -160,14 +172,14 @@ async function previewListing(session: UserSession, state: EmailState, deps: Ema
     ...(missing > 0 ? [`${missing} of the homes is no longer in the listing feed and is left out.`] : []),
     SEND_WORD,
   ].join("\n");
-  return say(session, preview, `showed the listing email for ${found.map((h) => h.listingId).join(",")} for approval`, { ...state, kind: "listing", stage: "preview", draftId: stored.draftId, draftHash: stored.hash, redraft: undefined });
+  return say(session, preview, `showed the listing email for ${found.map((h) => h.listingId).join(",")} for approval`, { ...state, kind: "listing", stage: "preview", draftId: stored.draftId, draftHash: stored.hash, redraft: undefined }, SEND_HINT());
 }
 
 /** What happens once the address is known and confirmed. */
 async function proceed(session: UserSession, state: EmailState, deps: EmailDeps, note = ""): Promise<AgentReply> {
   if (state.kind === "report") return previewReport(session, state, deps, note);
   if (state.kind === "listing") return previewListing(session, state, deps, note);
-  return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", undefined);
+  return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", undefined, SUMMARY_HINT());
 }
 
 function takeAddress(session: UserSession, state: EmailState, ask: Pick<EmailAsk, "address" | "problem">, note = ""): AgentReply {
@@ -188,6 +200,8 @@ function takeAddress(session: UserSession, state: EmailState, ask: Pick<EmailAsk
 
 export const EMAIL_WHICH = 'What should I email? I can send a market report (say "email me a market report for Pasadena") or a listing (open the home, for example "#2", then say "email me this listing").';
 export const SUMMARY_EMAIL_REMOVED = 'Conversation summaries by email are no longer available. I can email the listings you select (for example "email me listings #1 and #3") or a market report. Say "what did we talk about?" for a recap in this chat.';
+const EMAIL_WHICH_HINT = 'I can send a market report (say "email me a market report for Pasadena") or a listing (open the home, for example "#2", then say "email me this listing").';
+const SUMMARY_HINT = () => hint('I can email the listings you select (for example "email me listings #1 and #3") or a market report. Say "what did we talk about?" for a recap in this chat.', "I can email a listing you open or a market report.", [{ label: "Recap this chat", message: "what did we talk about?" }]);
 
 export async function emailAgent(session: UserSession, interp: Interpretation, deps: EmailDeps): Promise<AgentReply> {
   const ask: EmailAsk = interp.email ?? { action: "request" };
@@ -196,15 +210,19 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
   // D76: "email me this" with nothing on screen to say what "this" is.
   if (ask.action === "clarify") {
     const aside = state ? await setAsideEmailStep(state, deps.owner, deps.now) : null;
-    return say(session, `${aside?.note ? `${aside.note} ` : ""}${EMAIL_WHICH}`, "asked what to email", aside?.email ?? state);
+    // F5 review: the set-aside note's own typed ask is replaced on the web too, and its button (the email set aside)
+    // stands in for the example report button.
+    const which = hint(EMAIL_WHICH_HINT, "A market report for a city, or a listing: open a home and choose Email me this listing.", aside?.hint?.actions.length ? [] : [{ label: "Email a Pasadena market report", message: "email me a market report for Pasadena" }]);
+    const followUp = aside?.hint ? withInlineHint(which.followUp, { text: aside.hint.text, ...(aside.hint.web ? { web: aside.hint.web } : {}) }, aside.hint.actions) : which.followUp;
+    return say(session, `${aside?.note ? `${aside.note} ` : ""}${EMAIL_WHICH}`, "asked what to email", aside?.email ?? state, { followUp });
   }
 
   if (ask.action === "unsupported" || (!ask.kind && ask.action === "request")) {
     const aside = state ? await setAsideEmailStep(state, deps.owner, deps.now) : null;
-    return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", aside?.email ?? state);
+    return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", aside?.email ?? state, SUMMARY_HINT());
   }
 
-  if (state?.kind === "summary") return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", undefined);
+  if (state?.kind === "summary") return say(session, SUMMARY_EMAIL_REMOVED, "conversation-summary email unavailable", undefined, SUMMARY_HINT());
 
   switch (ask.action) {
     case "request": {
@@ -220,7 +238,7 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
       const kept = state ? clearStep(state) : undefined;
       // The city comes from this message or the market on screen, never from an earlier report.
       const city = ask.city;
-      if (kind === "report" && !city) return say(session, `${note}Which California city should the market report cover? For example "email me a market report for Pasadena".`, "asked which city the report covers", kept);
+      if (kind === "report" && !city) return say(session, `${note}Which California city should the market report cover? For example "email me a market report for Pasadena".`, "asked which city the report covers", kept, hint('For example "email me a market report for Pasadena".', undefined, [{ label: "Pasadena", message: "email me a market report for Pasadena" }]));
       const picked = kind === "listing" ? (deps.listings ?? []) : [];
       // Closed-sale records (from a sold search) have no listing to send; listings that later sold are kept and labelled.
       const homes = picked.filter((h) => !isSoldHome(h) && !isSoldId(h.listingId)).slice(0, MAX_LISTING_EMAIL_HOMES);
@@ -233,6 +251,7 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
             : `${note}Which home should I email? Open one first ("#2"), or name it by its address, then say "email me this listing".`,
           picked.length ? "the homes are closed sales" : "asked which home to email",
           kept,
+          picked.length ? {} : hint('Open one first ("#2"), or name it by its address, then say "email me this listing".', "Open one and choose Email me this listing, or name it by its address."),
         );
       }
       if (deps.unmatched) note += `I couldn't match ${deps.unmatched === 1 ? "one of the addresses" : `${deps.unmatched} of the addresses`} you named to a home I've shown, so ${deps.unmatched === 1 ? "it is" : "they are"} not included. `;
@@ -252,7 +271,7 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
       return say(session, `${note}Sure. What email address should I use?`, `asked for an email address for ${what(next)}`, next);
     }
     case "address":
-      if (!state) return say(session, 'Say "email me listings #1 and #3" first, and I\'ll ask for the address.', "an address with nothing to send", state);
+      if (!state) return say(session, 'Say "email me listings #1 and #3" first, and I\'ll ask for the address.', "an address with nothing to send", state, hint('Say "email me listings #1 and #3" first, and I\'ll ask for the address.', "Open a home and choose Email me this listing first, and I'll ask for the address."));
       return takeAddress(session, state, ask);
     case "confirm_yes":
       if (!state?.to) return say(session, "What email address should I use?", "asked for the address", state ? { ...state, stage: "address" } : state);
@@ -277,17 +296,17 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
       return say(session, `${note}${CLOSING_THANKS}`, "said goodbye", current, { endsConversation: true });
     }
     case "nudge":
-      if (state?.stage !== "preview") return say(session, 'There\'s no email waiting to be sent. Say "email me listings #1 and #3" to prepare one.', "nothing to send", state);
-      return say(session, SEND_WORD, "asked for the word send", state);
+      if (state?.stage !== "preview") return say(session, `There's no email waiting to be sent. ${PREPARE_HINT}`, "nothing to send", state, hint(PREPARE_HINT, OPEN_TO_EMAIL));
+      return say(session, SEND_WORD, "asked for the word send", state, hint(SEND_WORD, "Send the email or drop it with the buttons below.", [{ label: "Send", message: "send", once: true }, { label: "Cancel", message: "cancel", once: true }]));
     case "cancel": {
       const open = state && state.stage !== "idle";
       if (!state || !open) return say(session, "There's no email being prepared, so nothing will be sent.", "nothing to cancel", state);
       if (state.draftId) await cancelDraft(state.draftId, deps.owner, deps.now);
-      return say(session, 'Okay, nothing was sent. Ask me anything else, or say "bye" when you\'re done.', "cancelled the email", clearStep(state));
+      return say(session, 'Okay, nothing was sent. Ask me anything else, or say "bye" when you\'re done.', "cancelled the email", clearStep(state), hint('Ask me anything else, or say "bye" when you\'re done.', "Ask me anything else."));
     }
 
     case "send": {
-      if (!state?.draftId || !state.draftHash || state.stage !== "preview") return say(session, 'There\'s no email waiting to be sent. Say "email me listings #1 and #3" to prepare one.', "nothing to send", state);
+      if (!state?.draftId || !state.draftHash || state.stage !== "preview") return say(session, `There's no email waiting to be sent. ${PREPARE_HINT}`, "nothing to send", state, hint(PREPARE_HINT, OPEN_TO_EMAIL));
       const outcome = await approveAndSend(state.draftId, deps.owner, state.draftHash, deps.now);
       const idle = clearStep(state);
       switch (outcome) {
@@ -305,7 +324,10 @@ export async function emailAgent(session: UserSession, interp: Interpretation, d
         case "limit":
           return say(session, `${LIMIT_TEXT[(await limitReached(deps.owner, deps.now, false)) ?? "sender"]} Nothing was sent.`, "daily email limit reached", idle);
         default:
-          return say(session, `That draft is no longer current, so nothing was sent. Say "${state.kind === "listing" ? "email me this listing" : `email me a market report for ${state.city}`}" to prepare a new one.`, "the draft was not current", idle);
+          {
+            const again = state.kind === "listing" ? "email me this listing" : `email me a market report for ${state.city}`;
+            return say(session, `That draft is no longer current, so nothing was sent. Say "${again}" to prepare a new one.`, "the draft was not current", idle, hint(`Say "${again}" to prepare a new one.`, undefined, [{ label: "Prepare a new one", message: again }]));
+          }
       }
     }
     default:

@@ -4,7 +4,7 @@ import type { ResultPage, ResultType } from "../../src/presentation/result-page.
 // baths and size; chips for the HOA fee, year built and days on market when the record has them; and a save heart.
 // Four per turn, the rest shown in place. The card's main area stays one button that opens the home.
 
-import { Heart } from "lucide-react";
+import { Heart, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { HomeArt } from "./home-art.js";
@@ -39,9 +39,9 @@ function hoaChip(h: Home): string | null {
 }
 
 /** The listing photo, or the illustration when there is none or the link no longer loads (D150). */
-export function HomeImage({ home }: { home: Home }) {
+export function HomeImage({ home, bare = false }: { home: Pick<Home, "id" | "name" | "city" | "photoUrl" | "kind">; bare?: boolean }) {
   const [failed, setFailed] = useState(false);
-  if (!home.photoUrl || failed) return <HomeArt id={home.id} kind={home.kind} />;
+  if (!home.photoUrl || failed) return <HomeArt id={home.id} kind={home.kind} bare={bare} />;
   return (
     <img
       className="card-photo"
@@ -64,6 +64,10 @@ export function HomeCards({
   onNext,
   onFilter,
   onSimilar,
+  onHide,
+  hiddenIds,
+  onDismiss,
+  onRestore,
   notice,
 }: {
   homes: Home[];
@@ -71,6 +75,12 @@ export function HomeCards({
   onNext: () => void;
   onFilter: (type: ResultType) => void;
   onSimilar: (home: Home) => void;
+  /** A recommendation card's Hide button (D173): drops that listing from the list, as "not #N" does on WhatsApp. */
+  onHide?: (home: Home) => void;
+  /** F7 (D182): search and sold cards hidden from this list in this browser, and the controls that change it. */
+  hiddenIds?: readonly string[];
+  onDismiss?: (home: Home) => void;
+  onRestore?: () => void;
   notice?: string;
   busy: boolean;
   isSaved: (id: string) => boolean;
@@ -80,9 +90,12 @@ export function HomeCards({
   const [all, setAll] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>());
-  const shown = resultPage || all ? homes : homes.slice(0, CARDS_PER_TURN);
-  const hidden = homes.length - shown.length;
-  const pins: MapPin[] = homes
+  // A recommendation list hides on the server (D173); search and sold lists hide here, for this list only (D182).
+  const local = resultPage?.mode !== "recommend" && onDismiss ? homes.filter((h) => !hiddenIds?.includes(h.id)) : homes;
+  const dismissed = homes.length - local.length;
+  const shown = resultPage || all ? local : local.slice(0, CARDS_PER_TURN);
+  const hidden = local.length - shown.length;
+  const pins: MapPin[] = local
     .filter((h) => h.lat != null && h.lng != null)
     .map((h) => ({ id: h.id, lat: h.lat!, lng: h.lng!, label: pinLabel(h.askingPrice), title: `${h.name}, ${h.city}` }));
   return (
@@ -90,7 +103,7 @@ export function HomeCards({
       {pins.length ? (
         <MapCard
           pins={pins}
-          total={homes.length}
+          total={local.length}
           activeId={active}
           onActivate={setActive}
           onOpen={(id) => {
@@ -103,7 +116,7 @@ export function HomeCards({
               card?.focus({ preventScroll: true });
             });
           }}
-          title={`Where these ${homes.length} homes are`}
+          title={`Where these ${local.length} homes are`}
         />
       ) : null}
       {shown.length ? (
@@ -151,15 +164,24 @@ export function HomeCards({
                       ))}
                     </span>
                   ) : null}
-                  <small className="price-kind">
-                    {!resultPage && h.position ? `#${h.position} · ` : ""}
-                    {status === "Sold" ? "Sale price · not for sale" : h.priceLabel ?? "sample asking price"}
-                  </small>
+                  {h.note ? <small className="home-note">{h.note}</small> : null}
+                  {/* D173: no "#N" on the web; a card is named by its address and every button carries its listing. */}
+                  <small className="price-kind">{status === "Sold" ? "Sale price · not for sale" : h.priceLabel ?? "sample asking price"}</small>
                   <span className="home-open">{status === "Sold" ? "View sale details" : "View details"}</span>
                 </button>
                 {h.pageId && (
                   <button type="button" className="similar-home" disabled={busy} onClick={() => onSimilar(h)} aria-label={`More like ${h.name}`}>
                     More like this
+                  </button>
+                )}
+                {h.pageId && resultPage?.mode === "recommend" && onHide && (
+                  <button type="button" className="hide-home" disabled={busy} onClick={() => onHide(h)} aria-label={`Hide ${h.name} from these recommendations`} title="Hide">
+                    <X size={18} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                )}
+                {resultPage?.mode !== "recommend" && onDismiss && (
+                  <button type="button" className="hide-home" onClick={() => onDismiss(h)} aria-label={`Hide ${h.name} from this list`} title="Hide from this list">
+                    <X size={18} strokeWidth={1.75} aria-hidden="true" />
                   </button>
                 )}
                 <button
@@ -183,14 +205,17 @@ export function HomeCards({
               Show more homes
             </button>
           )}
-          <div className="type-filter" role="group" aria-label="Property type">
-            <span className="type-filter-label">Property type:</span>
-            {TYPE_PILLS.filter(([value], i) => i < 4 || value === resultPage.type).map(([value, label]) => (
-              <button key={label} type="button" disabled={busy} aria-pressed={resultPage.type === value} onClick={() => onFilter(value)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          {/* A ranked recommendation list and a list matched to one home keep their own scope: no type filter. */}
+          {resultPage.mode ? null : (
+            <div className="type-filter" role="group" aria-label="Property type">
+              <span className="type-filter-label">Property type:</span>
+              {TYPE_PILLS.filter(([value], i) => i < 4 || value === resultPage.type).map(([value, label]) => (
+                <button key={label} type="button" disabled={busy} aria-pressed={resultPage.type === value} onClick={() => onFilter(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {notice ? (
             <p className="browse-notice" role="status">
               {notice}
@@ -198,6 +223,14 @@ export function HomeCards({
           ) : null}
         </>
       )}
+      {dismissed > 0 && onRestore ? (
+        <p className="hidden-homes" role="status">
+          {dismissed} {dismissed === 1 ? "home" : "homes"} hidden from this list.{" "}
+          <button type="button" className="text-button" onClick={onRestore}>
+            Show {dismissed === 1 ? "it" : "them"} again
+          </button>
+        </p>
+      ) : null}
       {hidden > 0 ? (
         <button type="button" className="show-more-homes" onClick={() => setAll(true)}>
           Show {hidden} more {hidden === 1 ? "home" : "homes"}

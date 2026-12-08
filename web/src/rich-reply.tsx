@@ -16,21 +16,98 @@ function inline(text: string): ReactNode {
   ));
 }
 
-/** Retain legacy WhatsApp bold while supporting the sold-card Markdown list and divider. */
+// UI formatting plan D175: a whole line "Label: value" is a labelled fact. The label is short (at most 40 characters),
+// starts with a capital, and has no period, asterisk or colon of its own, so a time ("10:30"), a link ("https://…") or
+// a sentence is never taken for one. A value of two sentences or more than 200 characters is prose ("Note: …. …"), and
+// stays a paragraph. The label may be bold either side of the colon ("*Pool:* Yes", "**Pool**: Yes").
+const LABEL_ROW = /^\*{0,2}([A-Z][^:.*\n]{0,39}?)(?::\*{0,2}|\*{0,2}:)\s+(\S.*)$/;
+const BULLET = /^(?:\*|•|-)\s+(.+)$/;
+
+export function labelRow(line: string): { label: string; value: string } | undefined {
+  const m = LABEL_ROW.exec(line.trim());
+  if (!m) return undefined;
+  const [, label, value] = m as unknown as [string, string, string];
+  if (/https?$/i.test(label) || value.length > 200 || /[.!?]\s+[A-Z"“]/.test(value)) return undefined;
+  return { label: label.trim(), value };
+}
+
+type Block = { kind: "paragraph" | "list"; lines: string[] } | { kind: "rows"; rows: Array<{ label: string; value: string }> } | { kind: "rule" } | { kind: "source"; line: string };
+
+// D177: the source line is the answer's caption, kept visible and word for word, not a labelled fact.
+const SOURCE = /^Source:\s/;
+
+/**
+ * Retain legacy WhatsApp bold while supporting lists and dividers. Bullets ("* ", "• ", "- ") and "Label: value" lines
+ * draw on the spec's indentation rail; everything else stays a paragraph, word for word.
+ */
 export function RichReply({ text }: { text: string }) {
-  const blocks: Array<{ kind: "paragraph" | "list" | "rule"; lines: string[] }> = [];
-  let current: { kind: "paragraph" | "list"; lines: string[] } | undefined;
-  const flush = () => { if (current) blocks.push(current); current = undefined; };
+  const blocks: Block[] = [];
+  let current: Block | undefined;
+  const flush = () => {
+    if (current) blocks.push(current);
+    current = undefined;
+  };
   for (const line of text.split("\n")) {
-    if (!line.trim()) { flush(); continue; }
-    if (line.trim() === "---") { flush(); blocks.push({ kind: "rule", lines: [] }); continue; }
-    const bullet = /^\*\s+(.+)$/.exec(line);
+    if (!line.trim()) {
+      flush();
+      continue;
+    }
+    if (line.trim() === "---") {
+      flush();
+      blocks.push({ kind: "rule" });
+      continue;
+    }
+    if (SOURCE.test(line.trim())) {
+      flush();
+      blocks.push({ kind: "source", line: line.trim() });
+      continue;
+    }
+    const bullet = BULLET.exec(line.trim());
+    const row = bullet ? undefined : labelRow(line);
+    if (row) {
+      if (current?.kind !== "rows") {
+        flush();
+        current = { kind: "rows", rows: [] };
+      }
+      current.rows.push(row);
+      continue;
+    }
     const kind = bullet ? "list" : "paragraph";
-    if (current?.kind !== kind) { flush(); current = { kind, lines: [] }; }
-    current!.lines.push(bullet ? bullet[1]! : line);
+    if (current?.kind !== kind) {
+      flush();
+      current = { kind, lines: [] };
+    }
+    (current as { lines: string[] }).lines.push(bullet ? bullet[1]! : line);
   }
   flush();
-  return <>{blocks.map((block, i) => block.kind === "rule" ? <hr key={i} /> : block.kind === "list"
-    ? <ul key={i}>{block.lines.map((line, j) => <li key={j}>{inline(line)}</li>)}</ul>
-    : <p key={i}>{inline(block.lines.join("\n"))}</p>)}</>;
+  return (
+    <>
+      {blocks.map((block, i) =>
+        block.kind === "rule" ? (
+          <hr key={i} />
+        ) : block.kind === "source" ? (
+          <p className="answer-fine text-source" key={i}>
+            {inline(block.line)}
+          </p>
+        ) : block.kind === "rows" ? (
+          <dl className="text-rows" key={i}>
+            {block.rows.map((r, j) => (
+              <div key={j}>
+                <dt>{r.label}:</dt>
+                <dd className="spec-indented-group">{inline(r.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : block.kind === "list" ? (
+          <ul className="spec-indented-group" key={i}>
+            {block.lines.map((line, j) => (
+              <li key={j}>{inline(line)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>{inline(block.lines.join("\n"))}</p>
+        ),
+      )}
+    </>
+  );
 }

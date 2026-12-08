@@ -8,7 +8,7 @@ import type { LastSale } from "../../data/sold-homes.js";
 import type { Focus, PendingConfirmation, UserSession } from "../../memory/session.js";
 import type { Interpretation, QuestionSlot, Refinement } from "../../nlu/interpretation.js";
 import { priceBand, type PropertyFilters } from "../../nlu/property-filters.js";
-import { followUp, type FollowUp } from "../../presentation/follow-up.js";
+import { followUp, withInlineHint, type FollowUp, type ReplyAction } from "../../presentation/follow-up.js";
 import type { ReplyView } from "../../presentation/reply-view.js";
 import { formatListingsForWhatsApp, lastSaleNote, listingsSourceLine } from "../../presentation/property-cards.js";
 import { soldHomesAgent, type SoldDeps, type SoldHomesOptions } from "./sold.js";
@@ -87,15 +87,27 @@ const TYPE_LABELS: Record<string, string> = {
   ManufacturedOnLand: "manufactured home",
 };
 
+/** The budget question's typed hint; on the web its examples are buttons (UI formatting F5, D179). */
+export const BUDGET_HINT = 'Give a maximum purchase price ("under $800k"), a monthly housing budget ("$3,500 a month"), or say "show me" to see a few options first.';
+export const BUDGET_ACTIONS: ReplyAction[] = [
+  { label: "Under $800k", message: "under $800k" },
+  { label: "$3,500 a month", message: "$3,500 a month" },
+  // "show me" declines the budget question only while it is pending, so the button is good for this question only.
+  { label: "Show me a few", message: "show me", once: true },
+];
+/** The budget question on the web: the examples are the buttons; the visitor can still write their own. */
+export const BUDGET_WEB = "Pick one below, or tell me a maximum price or a monthly budget.";
+export const budgetFollowUp = (base?: FollowUp): FollowUp => withInlineHint(base, { text: BUDGET_HINT, web: BUDGET_WEB }, BUDGET_ACTIONS);
+
 export const QUESTIONS = {
   city: 'Which city should I search? (for example "Pasadena", or describe the home you want)',
-  budget: 'What price range should I search? Give a maximum purchase price ("under $800k"), a monthly housing budget ("$3,500 a month"), or say "show me" to see a few options first.',
+  budget: `What price range should I search? ${BUDGET_HINT}`,
   type: 'Any preference on type: condo, townhome, or single family? (or "no preference")',
   beds: 'Any minimum number of bedrooms? Or say "more" for the next page.',
 } as const;
 
 export function budgetQuestionFor(city: string): string {
-  return `What price range should I search in ${city}? Give a maximum purchase price ("under $800k"), a monthly housing budget ("$3,500 a month"), or say "show me" to see a few options first.`;
+  return `What price range should I search in ${city}? ${BUDGET_HINT}`;
 }
 
 export const REPHRASED_QUESTIONS = {
@@ -499,7 +511,27 @@ export function statedPriceNote(interp: Pick<Interpretation, "priceMeaning" | "f
   if (interp.priceMeaning !== "stated" || interp.filters.priceTarget == null) return null;
   const target = interp.filters.priceTarget;
   const band = priceBand(target);
-  return `reading ${money(target)} as around ${money(target)} (${money(band.minPrice)}-${money(band.maxPrice)}); say "up to ${shortMoney(target)}" for a ceiling or "exactly ${shortMoney(target)}"`;
+  return `reading ${money(target)} as around ${money(target)} (${money(band.minPrice)}-${money(band.maxPrice)})${statedPriceAsk(target)}`;
+}
+
+const statedPriceAsk = (target: number) => `; say "up to ${shortMoney(target)}" for a ceiling or "exactly ${shortMoney(target)}"`;
+
+/** A sales-only flag's note ends in this typed ask (listings and descriptions alike). */
+export const SOLD_ONLY_ASK = '; say "homes that sold" to filter sales on it';
+
+/**
+ * UI formatting F5 (D179): the typed asks inside a reply's notes, as hints the web replaces with buttons: how a bare
+ * price was read, and a flag only sales have. Each is offered only when its words are in the reply.
+ */
+export function noteHints(interp: Pick<Interpretation, "priceMeaning" | "filters">, reply: string): Array<{ text: string; actions: ReplyAction[] }> {
+  const hints: Array<{ text: string; actions: ReplyAction[] }> = [];
+  const target = interp.priceMeaning === "stated" ? interp.filters.priceTarget : undefined;
+  if (target != null && reply.includes(statedPriceAsk(target))) {
+    const short = shortMoney(target);
+    hints.push({ text: statedPriceAsk(target), actions: [{ label: `Up to ${short}`, message: `up to ${short}` }, { label: `Exactly ${short}`, message: `exactly ${short}` }] });
+  }
+  if (reply.includes(SOLD_ONLY_ASK)) hints.push({ text: SOLD_ONLY_ASK, actions: [{ label: "Homes that sold", message: "homes that sold" }] });
+  return hints;
 }
 
 export async function propertySearchAgent(
@@ -533,7 +565,7 @@ export async function propertySearchAgent(
   const unsupported = unsupportedNote(interp);
   if (unsupported) notes.push(unsupported);
   const soldOnly = [soldOnlyWaterfront ? "waterfront" : null, soldOnlyBasement ? "basement" : null].filter(Boolean);
-  if (soldOnly.length) notes.push(`the listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale; say "homes that sold" to filter sales on it`);
+  if (soldOnly.length) notes.push(`the listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale${SOLD_ONLY_ASK}`);
   if (interp.transaction === "buy" && !unsupported) notes.push("got it, you're buying");
 
   // A place this message names but the data does not know is asked about, even with another city remembered:
@@ -581,6 +613,7 @@ export async function propertySearchAgent(
       provenance: [],
       pendingQuestion: "budget",
       sessionChanges: { ...changes, budgetAsked: true },
+      followUp: budgetFollowUp(),
     };
   }
 
@@ -672,12 +705,14 @@ export async function propertySearchAgent(
   // Review F9: the bedrooms question already says "or say more for the next page"; the line is not repeated.
   const pagingInQuestion = /say "more"/i.test(invitation.text) && !generic;
   const hint = [morePages && !pagingInQuestion ? 'Reply "more" for the next page.' : "", generic ? invitation.text : ""].filter(Boolean).join(" ");
-  const next = hint
+  const closing = hint
     ? followUp(hint, [
         ...(morePages && !pagingInQuestion ? [{ label: "More homes", message: "more" }] : []),
         ...(generic ? [{ label: "Recent sales here", message: "what sold here" }, { label: "Market summary", message: "how's the market there" }] : []),
       ])
     : undefined;
+  // F5 (D179): the budget question under the homes keeps its sentence on WhatsApp; the web answers it with buttons.
+  const next = invitation.slot === "budget" ? budgetFollowUp(closing) : closing;
   const prefix = notes.length ? `${capitalize(notes.join(". "))}.\n\n` : "";
 
   const focus: Focus = {
@@ -710,7 +745,11 @@ async function discoverCities(filters: Partial<PropertyFilters>, options: Proper
   const asOf = await (options.asOf ?? getListingsAsOf)();
   const what = describeFilters(statewide);
   if (!rows.length) {
-    return { reply: `No California city has active listings matching ${what}. Loosen a requirement or say "no max".`, summary: `no cities for ${what}`, provenance: [], pendingQuestion: null };
+    return {
+      reply: `No California city has active listings matching ${what}. Loosen a requirement or say "no max".`, summary: `no cities for ${what}`, provenance: [], pendingQuestion: null,
+      // F5 review: on the web the typed "no max" is a button when there is a price to drop, and otherwise just leaves.
+      followUp: withInlineHint(undefined, { text: ' or say "no max"' }, filters.maxPrice != null ? [{ label: "No price limit", message: "no max" }] : []),
+    };
   }
   const lines = rows.map((r) => `• ${r.city}: ${r.count} ${r.count === 1 ? "listing" : "listings"}, asking ${r.minPrice === r.maxPrice ? money(r.minPrice) : `${money(r.minPrice)} to ${money(r.maxPrice)}`}`);
   const total = rows.reduce((n, r) => n + r.count, 0);

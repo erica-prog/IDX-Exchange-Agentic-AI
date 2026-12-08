@@ -31,15 +31,19 @@ export function whereText(subject: CompSubject, radiusMiles: number | null): str
   return subject.latitude == null || subject.longitude == null ? `in ${subject.city}, since the listing has no map location` : `in ${subject.city}, since too few sold within 2 miles`;
 }
 
-export function criteriaText(subject: CompSubject, radiusMiles: number | null): string {
-  const parts = [
+/** The matching rules, one per item: the brief stacks them (UI formatting D176), the text joins them. */
+export function criteriaParts(subject: CompSubject, radiusMiles: number | null): string[] {
+  return [
     subject.type ? "same property type" : null,
     subject.beds != null && subject.baths != null ? "beds and baths within one" : subject.beds != null ? "beds within one" : subject.baths != null ? "baths within one" : null,
     subject.sqft != null ? `size within 20% of ${subject.sqft.toLocaleString("en-US")} sq ft` : null,
     subject.yearBuilt != null ? `built within 20 years of ${subject.yearBuilt}` : null,
     whereText(subject, radiusMiles),
   ].filter((p): p is string => Boolean(p));
-  return parts.join(", ");
+}
+
+export function criteriaText(subject: CompSubject, radiusMiles: number | null): string {
+  return criteriaParts(subject, radiusMiles).join(", ");
 }
 
 /**

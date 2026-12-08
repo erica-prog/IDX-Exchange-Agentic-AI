@@ -13,6 +13,8 @@ import type { SoldComp } from "../../src/data/sold.js";
 import { MemoryOutbox, useOutbox } from "../../src/email/outbox.js";
 import { MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
 import { orchestrate, type OrchestratorDeps, type TurnResult } from "../../src/orchestrator/orchestrate.js";
+import type { BriefView } from "../../src/presentation/reply-view.js";
+import { toWebReply } from "../../src/channels/web/server.js";
 import { KNOWN_CITIES } from "./router.test.js";
 
 function home(id: string, address: string, city: string, price: number, beds: number, sqft: number): ActiveListing {
@@ -399,5 +401,234 @@ describe("the buyer journey: search, select, investigate", () => {
     const [, , offer3] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], partial, "u3");
     assert.match(offer3!.reply, /3 of them closed after this asking price was set \(Jun 1, 2026\), so they show later prices than the seller had\./);
   });
+
+  // UI formatting F1 (Intent A, D175-D178, AC-U1..U3): the same figures as the text, drawn as a brief on the web.
+  const brief = (turn: TurnResult): BriefView => {
+    assert.equal(turn.view?.kind, "brief", "the negotiating picture carries a brief");
+    return turn.view as BriefView;
+  };
+  const rows = (view: BriefView, card: string) => view.cards.find((c) => c.title === card)?.rows ?? [];
+
+  test("IDX-NEG-004 the negotiating picture is a brief: status pill, one-sentence lead, four dated KPIs, the comparable sales as label rows with the matching rules stacked, the other facts, what the feed can't show, and the text's own source line; the closing question becomes buttons and the WhatsApp text is unchanged", async () => {
+    const h = ripplingHarness((r) => (r === 2 ? NEAR_SALES : []));
+    const [, , offer, yes] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?", "yes"], h);
+    const view = brief(offer!);
+    assert.equal(view.title, "19 Rippling, Irvine");
+    assert.deepEqual(view.status, { label: "Mixed signals", tone: "neutral" });
+    assert.equal(view.lead, "The asking price is within what the comparable homes sold for, while other facts suggest some room to negotiate.");
+    assert.equal(view.lead.split(/[.!?](\s|$)/).filter((p) => p && p.trim()).length, 1, "the lead is one sentence");
+    assert.deepEqual(view.kpis, [
+      { label: "Asking price", value: "$2,999,000", detail: "In the listing feed as of Apr 11, 2026; not confirmed still listed" },
+      { label: "Days on market", value: "299 days", detail: "Feed's count as of Apr 11, 2026; listed Jun 15, 2025" },
+      { label: "Price reductions", value: "Reduced", detail: "From $3,199,000 on Jul 19, 2025; the latest change the feed shows" },
+      { label: "Irvine sale-to-list", value: "99.5%", detail: "Sale ÷ final list price, mean of 400 sales of all types, closed Mar 31, 2026 to Aug 13, 2026" },
+    ]);
+    assert.deepEqual(rows(view, "Comparable sales"), [
+      { label: "Sales found", value: "4 comparable sales, $2,950,000 to $3,730,000 (sale prices)", notes: ["Closed May 11, 2026 to Aug 14, 2026"] },
+      { label: "Matched on", value: "", items: ["Same property type", "Beds and baths within one", "Size within 20% of 2,769 sq ft", "Built within 20 years of 1976", "Within 2 miles"] },
+      { label: "Implied value", value: "About $2,885,000 to $3,647,000", notes: ["At $1,042 to $1,317 per sq ft for 2,769 sq ft", "An estimate, not an appraisal"] },
+      { label: "Timing", value: "All closed after the asking price was set (Jul 19, 2025)", notes: ["They show what similar homes fetched later, not what the seller priced against"] },
+    ]);
+    // Mixed signals are not a strength: the card is untinted, and its two items read as one value (fewer than three).
+    const other = view.cards.find((c) => c.title === "Other facts")!;
+    assert.equal(other.tone, undefined);
+    assert.deepEqual(other.rows, [{ label: "Suggesting some room", value: "The earlier price cut (Jul 19, 2025) and the long time on market (as of Apr 11, 2026)" }]);
+    assert.deepEqual(rows(view, "What the feed can't show").map((r) => r.label), ["Condition", "Seller's situation", "Competing offers"]);
+    const sourceLine = offer!.reply.split("\n\n").at(-1)!;
+    assert.match(sourceLine, /^Source: MLS listing feed \(asking price, as of Apr 11, 2026\) and MLS closed sales/);
+    assert.equal(view.source, sourceLine, "the caption is the text's source line, word for word");
+    assert.ok(!/#\d/.test(JSON.stringify(view)), "no #N anywhere in the brief");
+
+    // D178: WhatsApp keeps the closing question in place, before the source line, and nothing is appended after it.
+    assert.match(offer!.reply, /\n\nWould you like to see those comparable sales, with how each one differs\?\n\nSource: [^\n]*$/);
+    assert.equal(offer!.followUp?.inReply, true);
+    // The bare "yes" only answers this reply's question, so the web shows it on the latest answer only.
+    assert.deepEqual(offer!.followUp?.actions, [
+      { label: "See the 4 comparable sales", message: "yes", once: true },
+      { label: "Compare with the Irvine market", message: "how is the market in Irvine?" },
+    ]);
+    const web = toWebReply(offer!);
+    assert.equal(web.view?.kind, "brief");
+    assert.deepEqual(web.actions?.map((a) => a.label), ["See the 4 comparable sales", "Compare with the Irvine market"]);
+    assert.equal(web.actions?.[0]?.once, true);
+    // The web's text (kept for Copy) loses the question the buttons answer, and keeps the source line.
+    assert.ok(!/Would you like/.test(web.text));
+    assert.match(web.text, /\n\nSource: MLS listing feed/);
+    // The first button's message is the pending confirmation's yes, so it opens the comparable sales.
+    assert.match(yes!.reply, /^\*Sales most like 19 Rippling, Irvine\*/);
+    // The second, sent instead of yes, reaches the city's market answer, not the pending confirmation.
+    const h2 = ripplingHarness((r) => (r === 2 ? NEAR_SALES : []));
+    const [, , , market] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?", offer!.followUp!.actions[1]!.message], h2, "u-market");
+    assert.equal(market!.interpretation.intent, "market");
+    assert.ok(!/Sales most like/.test(market!.reply));
+  });
+
+  test("IDX-NEG-005 each verdict gets its own status and lead, and missing facts read Unavailable, not zero: a thin sample, a price below the comps, a hot market, a reset day count, no price history, and no comparable sales at all", async () => {
+    // A thin sample: no lean, an alert pill, a sample row, no implied value, and the city's ratio still shown.
+    const thin = ripplingHarness((r) => (r === 1 ? NEAR_SALES.slice(0, 2) : []));
+    const [, , t] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], thin);
+    const tv = brief(t!);
+    assert.deepEqual(tv.status, { label: "Limited comp sample", tone: "alert" });
+    assert.equal(tv.lead, "There are too few close comparable sales to say whether there is room below asking.");
+    assert.deepEqual(rows(tv, "Comparable sales").find((r) => r.label === "Sample"), { label: "Sample", value: "Too few to judge the asking price", notes: ["At least 3 are needed before leaning either way"] });
+    assert.ok(!rows(tv, "Comparable sales").some((r) => r.label === "Implied value"));
+    assert.ok(!tv.cards.some((c) => c.title === "Other facts"), "no lean, so no list of facts leaning one way");
+
+    // Below the comps, with a reset day count: Unavailable with the reason, never "0 days".
+    const pricey = NEAR_SALES.map((c) => ({ ...c, closePrice: c.closePrice + 1_000_000, pricePerSqft: (c.pricePerSqft ?? 0) + 400 }));
+    const below = ripplingHarness((r) => (r === 1 ? pricey : []), { daysOnMarket: 0, onMarketDate: "2025-06-25", updatedAt: "2025-10-09", previousPrice: 2_900_000 });
+    const [, , b] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], below, "u2");
+    const bv = brief(b!);
+    assert.deepEqual(bv.status, { label: "Priced below comps", tone: "alert" });
+    assert.equal(bv.lead, "The asking price is below what the comparable homes sold for, so they don't support a lower offer.");
+    assert.deepEqual(bv.kpis[1], { label: "Days on market", value: "Unavailable", detail: "Listed Jun 25, 2025; the feed's day count was reset" });
+    // A raise is not "0 cuts": the feed keeps one earlier price, so an earlier cut cannot be ruled out.
+    assert.deepEqual(bv.kpis[2], { label: "Price reductions", value: "None seen", detail: "Raised from $2,900,000; earlier changes are not shown" });
+    assert.match(b!.reply, /No price reduction recorded\./, "the text's wording for the same case is unchanged");
+
+    // A hot market: fresh listing, no cut, the city at or above list.
+    const hot = ripplingHarness((r) => (r === 1 ? NEAR_SALES : []), { daysOnMarket: 9, previousPrice: null, priceChangedAt: null });
+    hot.market = { ...hot.market!, stats: async (city: string) => ({ ...(await harness().market!.stats!(city, { start: "2025-08-14", end: "2026-08-14", months: 12 })), listToClosePct: 101.2 }) };
+    const [, , w] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], hot, "u3");
+    const wv = brief(w!);
+    assert.deepEqual(wv.status, { label: "Low offer less likely", tone: "alert" });
+    assert.equal(wv.lead, "The asking price is within what the comparable homes sold for, it has been listed under 3 weeks, and Irvine homes of all types sold at or above list on average, so a low offer is less likely to land.");
+    assert.match(w!.reply, /homes in the city sold at or above list on average, so a low offer is less likely to land/, "the text took the same branch");
+    // No recorded history is unavailable, not "none".
+    assert.deepEqual(wv.kpis[2], { label: "Price reductions", value: "Unavailable", detail: "No price history is recorded for this listing" });
+    // A count across relistings says so, and is not taken for one listing's time (so not "hot").
+    const relisted = ripplingHarness((r) => (r === 1 ? NEAR_SALES : []), { daysOnMarket: 9, cumulativeDaysOnMarket: 329, previousPrice: null, priceChangedAt: null, updatedAt: "2025-12-31" });
+    relisted.market = hot.market;
+    const [, , rl] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], relisted, "u5");
+    const rv = brief(rl!);
+    assert.deepEqual(rv.kpis[1], { label: "Days on market", value: "329 days", detail: "Total across relistings, as of Dec 31, 2025; not one listing's time" });
+    assert.deepEqual(rv.status, { label: "In line with comps", tone: "neutral" });
+
+    // No comparable sales: the card says so, and the one button asks for recent sales.
+    const none = ripplingHarness(() => []);
+    const [, , n] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], none, "u4");
+    const nv = brief(n!);
+    assert.deepEqual(nv.status, { label: "No comparable sales", tone: "alert" });
+    assert.equal(nv.lead, "No close comparable sales were found, so there is no basis to judge the asking price.");
+    assert.deepEqual(rows(nv, "Comparable sales")[0], { label: "Sales found", value: "None like it", notes: ["So there is no comparable range"] });
+    assert.deepEqual(n!.followUp?.actions, [{ label: "Recent sales in Irvine", message: "what sold recently in Irvine" }]);
+    assert.match(n!.reply, /\n\nSay "what sold recently there" for the nearest sales I do have\.\n\nSource: [^\n]*$/, "WhatsApp text unchanged");
+    // The typed command leaves the web's text; the button carries it.
+    assert.ok(!/Say "/.test(toWebReply(n!).text), "no typed command in the web text or Copy");
+  });
+
+  test("IDX-NEG-006 a city ratio from fewer than 10 sales decides nothing: it neither makes a fresh listing 'less likely to land' nor adds a 'mixed' signal, in the text or the brief, and the ratio KPI says why it is missing", async () => {
+    const fewSales = (pct: number) => async (city: string) => ({ ...(await harness().market!.stats!(city, { start: "2025-08-14", end: "2026-08-14", months: 12 })), soldCount: 6, listToClosePct: pct });
+    // 6 sales at 101.2% and a 9-day-old listing: was "Low offer less likely".
+    const hot = ripplingHarness((r) => (r === 1 ? NEAR_SALES : []), { daysOnMarket: 9, previousPrice: null, priceChangedAt: null });
+    hot.market = { ...hot.market!, stats: fewSales(101.2) };
+    const [, , a] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], hot);
+    assert.ok(!/sold at or above list on average/.test(a!.reply), "the text draws no conclusion from 6 sales");
+    assert.match(a!.reply, /The asking price is within what the comparable homes sold for, so there is no strong basis for a lower offer\./);
+    const av = brief(a!);
+    assert.deepEqual(av.status, { label: "In line with comps", tone: "neutral" });
+    assert.deepEqual(av.kpis[3], { label: "Irvine sale-to-list", value: "Unavailable", detail: "Only 6 sales in the period" });
+    // 6 sales at 97% and nothing else leaning: was "Mixed signals" on the ratio alone.
+    const soft = ripplingHarness((r) => (r === 1 ? NEAR_SALES : []), { daysOnMarket: 30, previousPrice: null, priceChangedAt: null });
+    soft.market = { ...soft.market!, stats: fewSales(97) };
+    const [, , b] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], soft, "u2");
+    assert.ok(!/sale-to-list ratio suggest|Mixed:/.test(b!.reply), "no signal from 6 sales in the text");
+    assert.deepEqual(brief(b!).status, { label: "In line with comps", tone: "neutral" });
+    assert.ok(!brief(b!).cards.some((c) => c.title === "Other facts"));
+    // With 10 or more sales the same 97% still counts.
+    const enoughSales = ripplingHarness((r) => (r === 1 ? NEAR_SALES : []), { daysOnMarket: 30, previousPrice: null, priceChangedAt: null });
+    enoughSales.market = { ...enoughSales.market!, stats: async (city: string) => ({ ...(await fewSales(97)(city)), soldCount: 10 }) };
+    const [, , c] = await talk(["Find three-bedroom homes in Irvine", "#2", "can I offer less?"], enoughSales, "u3");
+    assert.match(c!.reply, /Mixed: the asking price is within what the comparable homes sold for, while the city-wide sale-to-list ratio suggests? some room to negotiate\./);
+    assert.deepEqual(brief(c!).status, { label: "Mixed signals", tone: "neutral" });
+  });
 });
 
+
+// Issues-3 U3 (docs/plans/issues-3-plan.md, D198, AC-I5): the buttons on one home's details name that home and carry
+// its ID, so they act on it even after another home took the focus, or in a chat opened from Saved Homes with nothing
+// on screen. WhatsApp keeps its closing line, word for word.
+describe("buttons on a home's details carry the home (Issues-3 U3)", () => {
+  const PASADENA_SALE = {
+    ...home("sold:900", "308 N Oak Avenue", "Pasadena", 1_200_000, 3, 1_800), status: "sold", listingKey: 900, closePrice: 1_200_000, listPrice: 1_150_000,
+    originalListPrice: 1_150_000, closeDate: "2026-08-01", yearBuilt: 1950, lotSqft: null, levels: "One", garageSpaces: 2,
+  } as unknown as ActiveListing;
+  function soldHarness(): Harness {
+    const h = harness();
+    h.sold = {
+      ...h.sold!,
+      byIds: async (ids: readonly string[]) => (ids.includes("sold:900") ? [PASADENA_SALE as never] : []),
+      details: async (id: string) => (id === "sold:900" ? ({ ...PASADENA_SALE, state: "CA", listingContractDate: "2026-06-01", purchaseContractDate: "2026-07-01", lotAcres: null, parkingTotal: 2, flags: { pool: false, view: false, attachedGarage: true, fireplace: false, newConstruction: false, basement: null, waterfront: null }, latitude: null, longitude: null, subdivision: null, highSchoolDistrict: null, highSchool: null, middleSchool: null, listAgent: null, listOffice: null, buyerAgent: null, buyerOffice: null } as never) : null),
+    };
+    return h;
+  }
+  const bound = (h: Harness, action: { ask: string; home: string; status: "Active" | "Sold" }) => ({ ...h, resultAction: { kind: "homeAsk", ...action } as never });
+
+  test("IDX-UI-090 AC-I5, D198: an active home's buttons are 'More like <address>', 'Can I offer less on <address>?' and '<City> market summary', each bound to the listing ID; they act on that home after another home is opened; WhatsApp's line is unchanged", async () => {
+    const h = harness();
+    const [, bronze, rippling] = await talk(["Find three-bedroom homes in Irvine", "tell me about #1", "tell me about #2"], h);
+    assert.match(bronze!.reply, /Say "more like this" for similar homes, "can I offer less\?" for the negotiating picture, or "how's the market there" for the numbers\./, "WhatsApp: the same closing line");
+    assert.deepEqual(bronze!.followUp?.actions, [
+      { label: "More like 320 Bronze", message: "More like 320 Bronze", resultAction: { kind: "homeAsk", ask: "similar", home: "10", status: "Active" } },
+      { label: "Can I offer less on 320 Bronze?", message: "Can I offer less on 320 Bronze?", resultAction: { kind: "homeAsk", ask: "negotiate", home: "10", status: "Active" } },
+      { label: "Irvine market summary", message: "Irvine market summary", resultAction: { kind: "homeAsk", ask: "market", home: "10", status: "Active" } },
+    ]);
+    assert.equal(rippling!.followUp?.actions[1]?.label, "Can I offer less on 19 Rippling?");
+    assert.deepEqual(toWebReply(bronze!).actions?.map((a) => a.resultAction), bronze!.followUp?.actions.map((a) => a.resultAction), "the web keeps the binding");
+
+    // 19 Rippling is now the home in focus; the buttons on 320 Bronze's details still mean 320 Bronze.
+    const offer = await orchestrate("u", "Can I offer less on 320 Bronze?", bound(h, { ask: "negotiate", home: "10", status: "Active" }));
+    assert.equal(offer.interpretation.intent, "negotiate");
+    assert.match(offer.reply, /320 Bronze/);
+    assert.ok(!/19 Rippling/.test(offer.reply), "not the home opened last");
+    const market = await orchestrate("u", "Irvine market summary", bound(h, { ask: "market", home: "10", status: "Active" }));
+    assert.equal(market.interpretation.intent, "market");
+    assert.deepEqual(market.interpretation.market?.scope.cities, ["Irvine"]);
+
+    // A chat opened from Saved Homes has no list on screen: "More like" still starts from the bound home.
+    await orchestrate("saved", "View details for 320 Bronze", { ...h, resultAction: { kind: "openHome", home: "10", status: "Active" } });
+    await orchestrate("saved", "View details for 19 Rippling", { ...h, resultAction: { kind: "openHome", home: "11", status: "Active" } });
+    const like = await orchestrate("saved", "More like 320 Bronze", bound(h, { ask: "similar", home: "10", status: "Active" }));
+    assert.equal(like.interpretation.intent, "recommend");
+    assert.match(like.reply, /like 320 Bronze/i);
+    assert.ok(!/like 19 Rippling/i.test(like.reply));
+  });
+
+  test("IDX-UI-092 AC-I5, D198: a sold home's buttons are 'Homes for sale like <address>', 'Sales like <address>' and '<City> market summary', bound to the sale; 'Sales like' finds sales like that home; a gone listing says so", async () => {
+    const h = soldHarness();
+    const sold = await orchestrate("u", "View details for 308 N Oak Avenue", { ...h, resultAction: { kind: "openHome", home: "sold:900", status: "Sold" } });
+    assert.match(sold.reply, /Say \*\*"more like this"\*\* for homes for sale like it, \*\*"similar sales"\*\* for what homes like it sold for, or \*\*"how's the market there"\*\* for the numbers\./);
+    assert.deepEqual(sold.followUp?.actions, [
+      { label: "Homes for sale like 308 N Oak Avenue", message: "Homes for sale like 308 N Oak Avenue", resultAction: { kind: "homeAsk", ask: "similar", home: "sold:900", status: "Sold" } },
+      { label: "Sales like 308 N Oak Avenue", message: "Sales like 308 N Oak Avenue", resultAction: { kind: "homeAsk", ask: "sales", home: "sold:900", status: "Sold" } },
+      { label: "Pasadena market summary", message: "Pasadena market summary", resultAction: { kind: "homeAsk", ask: "market", home: "sold:900", status: "Sold" } },
+    ]);
+    await talk(["Find three-bedroom homes in Irvine", "tell me about #1"], h);
+    const sales = await orchestrate("u", "Sales like 308 N Oak Avenue", bound(h, { ask: "sales", home: "sold:900", status: "Sold" }));
+    assert.equal(sales.interpretation.intent, "sold_search");
+    // 320 Bronze, Irvine is the home in focus; the button means the Pasadena sale (the stub has no sales to show).
+    assert.match(sales.reply, /no sales matching in Pasadena, same type \(single family\), 2-4 beds, about 1,440-2,160 sqft/);
+    assert.ok(!/Irvine/.test(sales.reply));
+    // A listing that has left the feed is said plainly, as Saved Homes does; nothing runs on another home.
+    const gone = await orchestrate("u", "Can I offer less on 1 Gone Street?", bound(h, { ask: "negotiate", home: "99", status: "Active" }));
+    assert.match(gone.reply, /^That home is no longer in the active listings\./);
+  });
+
+  test("IDX-RTR-281 'is it a good price?' about the home in view is the negotiating picture for that home, not 'I'm not sure' or a city snapshot; with a price named it stays a price check", async () => {
+    const h = harness();
+    await talk(["Find three-bedroom homes in Irvine", "tell me about #1"], h);
+    for (const ask of ["is it a good price?", "is this a fair price?", "is that a good deal?", "is the price reasonable?"]) {
+      const turn = await orchestrate("u", ask, h);
+      assert.equal(turn.interpretation.intent, "negotiate", ask);
+      assert.match(turn.reply, /320 Bronze/, ask);
+    }
+    const named = await orchestrate("u", "is $900k a good price for a 3 bed in Irvine?", h);
+    assert.equal(named.interpretation.intent, "price_check");
+    // With no home in view, a city's price question keeps its old route.
+    await orchestrate("m", "how's the market in Irvine?", h);
+    assert.equal((await orchestrate("m", "is this a fair price?", h)).interpretation.intent, "price_check");
+    // Review F1: a city named in the message beats the home in view.
+    await talk(["Find three-bedroom homes in Irvine", "tell me about #1"], h, "p");
+    assert.notEqual((await orchestrate("p", "is it a good price to buy in Pasadena right now?", h)).interpretation.intent, "negotiate");
+  });
+});

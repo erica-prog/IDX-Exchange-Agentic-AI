@@ -21,17 +21,18 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { copyText } from "./copy-text";
 import { ListingDescription } from "./listing-description.js";
 import { RichReply } from "./rich-reply.js";
 import { AnswerView } from "./answers.js";
-import { HomeCards } from "./home-cards.js";
-import { loadSaved, storeSaved, toggleSaved, type SavedHome } from "./saved.js";
+import { HomeCards, HomeImage } from "./home-cards.js";
+import { homeStatus, loadSaved, storeSaved, toggleSaved, type SavedHome } from "./saved.js";
 import { SavedDrawer } from "./saved-drawer.js";
 import { ListingPhoto } from "./photo-gallery.js";
 import { chatClient } from "./client.js";
 import { scenarios } from "./demo.js";
-import { appendReply, loadChats, saveChats } from "./store.js";
-import type { ChatMessage, Conversation, SourceCard } from "./types.js";
+import { appendReply, loadChats, patchMessage, saveChats } from "./store.js";
+import type { ChatMessage, Conversation, Home, MessageHome, ReplyAction, SourceCard } from "./types.js";
 import "./style.css";
 import { Landing } from "./landing.js";
 import { NotFound, PrimerLesson, PrimerOverview } from "./primer.js";
@@ -42,6 +43,34 @@ import { lessonBySlug } from "./content/primer.js";
 import { BrandMark } from "./brand.js";
 
 const uid = () => crypto.randomUUID();
+
+/** The chip a user bubble shows for a card action (D173). */
+function chip(h: Home, action: string): MessageHome {
+  return { id: h.id, name: h.name, city: h.city, action, ...(h.photoUrl ? { photoUrl: h.photoUrl } : {}), ...(h.kind ? { kind: h.kind } : {}) };
+}
+function savedChip(h: SavedHome, action: string): MessageHome {
+  return { id: h.id, name: h.name, city: h.city, action, ...(h.photo ? { photoUrl: h.photo } : {}), ...(h.kind ? { kind: h.kind } : {}) };
+}
+const ACTION_WORDS: Partial<Record<ResultAction["kind"], string>> = { why: "Why this home?", negotiate: "Can I offer less?", hide: "Hide this home" };
+/** Issues-3 D198: what the bubble says a details button did, beside the home's photo and address. */
+const DETAIL_WORDS = { similar: "More like this", negotiate: "Can I offer less?", sales: "Sales like it", market: "Market summary" } as const;
+/**
+ * A follow-up button bound to one card's listing shows that home in the bubble too. A button on one home's details
+ * (Issues-3 D198) takes the home from that details view and its photo.
+ */
+function actionChip(a: ReplyAction, m: Pick<ChatMessage, "homes" | "view" | "photo">): MessageHome | undefined {
+  const bound = a.resultAction && "home" in a.resultAction ? a.resultAction : undefined;
+  if (!bound) return undefined;
+  if (bound.kind === "homeAsk") {
+    const detail = m.view?.kind === "homeDetail" && m.view.id === bound.home ? m.view : undefined;
+    if (!detail) return undefined;
+    const action = bound.ask === "similar" && bound.status === "Sold" ? "Homes for sale like it" : DETAIL_WORDS[bound.ask];
+    return { id: detail.id, name: detail.address, city: detail.place.split(",")[0]!.trim(), action, kind: detail.homeKind, ...(m.photo?.url ? { photoUrl: m.photo.url } : {}) };
+  }
+  const home = m.homes?.find((h) => h.id === bound.home);
+  return home ? chip(home, ACTION_WORDS[bound.kind] ?? a.label) : undefined;
+}
+
 function initial() {
   try {
     return loadChats(window.localStorage);
@@ -311,13 +340,13 @@ function App() {
       });
     }
   }
-  async function send(value = draft, resultAction?: ResultAction) {
+  async function send(value = draft, resultAction?: ResultAction, home?: MessageHome) {
     const text = value.trim();
     if (!text) return;
     const id = activeId ?? uid();
     if (pendingRef.current.has(id)) return;
     const history = active?.messages ?? [];
-    const message: ChatMessage = { id: uid(), role: "user", text };
+    const message: ChatMessage = { id: uid(), role: "user", text, ...(home ? { home } : {}) };
     setChats((all) =>
       activeId
         ? all.map((c) =>
@@ -368,7 +397,7 @@ function App() {
   }
   async function copy(message: ChatMessage) {
     try {
-      await navigator.clipboard.writeText(message.text);
+      await navigator.clipboard.writeText(copyText(message));
       setCopied(message.id);
       setTimeout(() => setCopied(null), 1800);
     } catch {
@@ -595,6 +624,16 @@ function App() {
             persisted={savedPersisted}
             onClose={closeSaved}
             onRemove={(id) => updateSaved(saved.filter((s) => s.id !== id))}
+            busy={busy}
+            // D170: by the home's ID, not a result page, because the shortlist outlives the server's pages.
+            onOpen={(h) => {
+              closeSaved();
+              void send(`View details for ${h.name}`, { kind: "openHome", home: h.id, status: h.status }, savedChip(h, h.status === "Sold" ? "View sale details" : "View details"));
+            }}
+            onEmail={(h) => {
+              closeSaved();
+              void send(`Email me the listing for ${h.name}`, { kind: "openHome", home: h.id, status: h.status, email: true }, savedChip(h, "Email me this listing"));
+            }}
           />
         ) : null}
         {warning && (
@@ -655,7 +694,22 @@ function App() {
                   }
                 >
                   {m.role === "user" ? (
-                    <div className="user-bubble">{m.text}</div>
+                    m.home ? (
+                      // D173: the home the visitor acted on, by its photo and address, never "#N".
+                      <div className="user-bubble with-home">
+                        <span className="bubble-thumb" aria-hidden="true">
+                          <HomeImage home={m.home} bare />
+                        </span>
+                        <span className="bubble-home">
+                          <small>{m.home.action}</small>
+                          <strong>
+                            {m.home.name}, {m.home.city}
+                          </strong>
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="user-bubble">{m.text}</div>
+                    )
                   ) : (
                     <>
                       <div className="assistant-label">
@@ -667,7 +721,13 @@ function App() {
                       {m.photo ? <ListingPhoto photo={m.photo} /> : null}
                       {m.view ? (
                         // D138: the answer as components; its text stays for Copy.
-                        <AnswerView view={m.view} onSend={(message) => void send(message)} busy={busy} />
+                        <AnswerView
+                          view={m.view}
+                          onSend={(message) => void send(message)}
+                          busy={busy}
+                          mapRemoved={m.mapRemoved}
+                          onMapRemoved={(removed) => active && setChats(all => patchMessage(all, active.id, m.id, { mapRemoved: removed }))}
+                        />
                       ) : (
                       <div className="answer-text">
                         {m.live
@@ -690,11 +750,19 @@ function App() {
                           notice={browseNotes[m.id]}
                           onNext={() => m.resultPage && void browse(m, { kind: "next", page: m.resultPage.id })}
                           onFilter={type => m.resultPage && type !== m.resultPage.type && void browse(m, { kind: "filter", type, page: m.resultPage.id })}
-                          onSimilar={h => h.pageId && void send(`More like ${h.name}`, { kind: "similar", page: h.pageId, home: h.id })}
+                          onSimilar={h => h.pageId && void send(`More like ${h.name}`, { kind: "similar", page: h.pageId, home: h.id }, chip(h, "More like this"))}
+                          onHide={h => h.pageId && void send(`Hide ${h.name}`, { kind: "hide", page: h.pageId, home: h.id }, chip(h, "Hide this home"))}
+                          hiddenIds={m.hiddenHomes}
+                          onDismiss={h => active && setChats(all => patchMessage(all, active.id, m.id, { hiddenHomes: [...(m.hiddenHomes ?? []), h.id] }))}
+                          onRestore={() => active && setChats(all => patchMessage(all, active.id, m.id, { hiddenHomes: [] }))}
                           busy={busy}
                           isSaved={(id) => saved.some((s) => s.id === id)}
                           onToggleSave={(home) => updateSaved(toggleSaved(saved, home))}
-                          onOpen={(h, i) => h.pageId ? void send(`View details for ${h.name}`, { kind: "open", page: h.pageId, home: h.id }) : void send(h.position ? `#${h.position}` : `Tell me about #${i + 1}`)}
+                          // D173: every card click carries the listing's ID: by its result page, or by ID alone (as Saved Homes does).
+                          onOpen={(h) => {
+                            const label = homeStatus(h) === "Sold" ? "View sale details" : "View details";
+                            void send(`View details for ${h.name}`, h.pageId ? { kind: "open", page: h.pageId, home: h.id } : { kind: "openHome", home: h.id, status: homeStatus(h) }, chip(h, label));
+                          }}
                         />
                       )}
                       {m.description ? <ListingDescription key={m.id} description={m.description} /> : null}
@@ -774,14 +842,15 @@ function App() {
                             : "Sample data · not verified MLS records"}
                         </span>
                       </div>
-                      {m.actions?.length ? (
+                      {/* A "once" button answers only its own message's question, so it shows on the latest answer only. */}
+                      {m.actions?.some((a) => !a.once || m === active.messages.at(-1)) ? (
                         <div className="reply-actions" role="group" aria-label="Follow-up actions">
-                          {m.actions.map((a) => (
+                          {m.actions.filter((a) => !a.once || m === active.messages.at(-1)).map((a) => (
                             <button
                               type="button"
                               disabled={busy}
                               key={a.message}
-                              onClick={() => void send(a.message)}
+                              onClick={() => void send(a.message, a.resultAction, actionChip(a, m))}
                             >
                               {a.label}
                             </button>

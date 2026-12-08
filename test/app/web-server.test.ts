@@ -7,10 +7,13 @@ import { after, before, beforeEach, describe, test } from "node:test";
 
 import type { SearchFn } from "../../src/agents/property-search/agent.js";
 import { followUp, mergeFollowUps } from "../../src/presentation/follow-up.js";
-import { createWebServer, MAX_BODY_BYTES, toWebReply, TURNS_PER_MINUTE, VISITOR_COOKIE, withoutFollowUp, type WebReply } from "../../src/channels/web/server.js";
+import { createWebServer, MAX_BODY_BYTES, toWebReply, TURNS_PER_MINUTE, VISITOR_COOKIE, webActions, withoutFollowUp, type WebHome, type WebReply } from "../../src/channels/web/server.js";
+import type { RecommendFn, RecommendRequest } from "../../src/agents/recommendation/python-bridge.js";
 import type { ActiveListing } from "../../src/data/listings.js";
 import type { SoldHome, SoldHomeDetails } from "../../src/data/sold-homes.js";
 import { getSession, MemorySessionStore, useSessionStore } from "../../src/memory/session.js";
+import { MemoryOutbox, useOutbox } from "../../src/email/outbox.js";
+import { useEmailTransport } from "../../src/email/send.js";
 import { orchestrate, type OrchestratorDeps } from "../../src/orchestrator/orchestrate.js";
 import { KNOWN_CITIES } from "../orchestrator/router.test.js";
 
@@ -256,7 +259,8 @@ describe("web chat server", () => {
     assert.deepEqual(first.reply.actions?.map((a) => a.message), ["what sold here", "how's the market there"], "the invitations are buttons");
     const detail = await post({ conversationId: CHAT_B, message: "#1" }, { Cookie: first.cookie! });
     assert.doesNotMatch(visible(detail.reply), /Say "/);
-    assert.ok(detail.reply.actions?.some((a) => a.message === "more like this"));
+    // Issues-3 D198: the details buttons name the home and carry its ID.
+    assert.ok(detail.reply.actions?.some((a) => a.message === "More like 1 Sample Ave" && a.resultAction?.kind === "homeAsk"));
   });
 
   test("IDX-WEB-011 web details carry full remarks once and keep the footer after the expandable description", async () => {
@@ -268,7 +272,7 @@ describe("web chat server", () => {
     assert.ok(!detail.reply.text.includes("A spacious home"), "the description isn't duplicated above the control");
     // D139: the "more like this" hint is buttons on the web, not text under the description.
     assert.doesNotMatch(detail.reply.after!, /Say "/);
-    assert.deepEqual(detail.reply.actions?.map((a) => a.message), ["more like this", "can I offer less?", "how's the market there"]);
+    assert.deepEqual(detail.reply.actions?.map((a) => a.message), ["More like 2 Sample Ave", "Can I offer less on 2 Sample Ave?", "Hemet market summary"], "Issues-3 D198: bound to the home");
     assert.match(detail.reply.after!, /Source: active MLS listing/);
     const short = await post({ conversationId: CHAT_A, message: "#1" }, { Cookie: first.cookie! });
     assert.deepEqual(short.reply.description, { preview: "A quiet home.", full: "A quiet home." });
@@ -532,3 +536,362 @@ describe("web chat server", () => {
 
 });
 
+
+// Issues-2 S1 (docs/plans/issues-2-parity-plan.md, D170, AC-S2/AC-S3): the Saved Homes drawer opens and emails a home
+// by its ID, with no result page, because the shortlist outlives the server's pages.
+describe("Saved Homes actions (Issues-2 S1)", () => {
+  const soldHome = { ...listing(101, "Pasadena"), status: "sold", listingId: "sold:101", listingKey: 101, closePrice: 870_000, listPrice: 860_000, originalListPrice: 860_000, closeDate: "2026-08-10", yearBuilt: 2005, lotSqft: null, levels: "One", garageSpaces: 2 } as unknown as SoldHome;
+  let gone = "";
+  const lookedUp: string[][] = [];
+  const savedDeps = (): OrchestratorDeps => ({
+    ...deps(),
+    byIds: async (ids) => {
+      lookedUp.push([...ids]);
+      return ids.filter((id) => id !== gone).map((id) => listing(Number(id)));
+    },
+    details: async (id) => (id === gone ? null : ({ ...listing(Number(id)), remarks: "A quiet home.", yearBuilt: 1990 } as never)),
+    sold: {
+      search: async () => ({ homes: [], page: 1, limit: 5 }),
+      byIds: async (ids) => (ids.includes("sold:101") ? [soldHome] : []),
+      details: async (id) => (id === "sold:101" ? ({ ...soldHome, state: "CA", listingContractDate: "2026-07-01", purchaseContractDate: "2026-07-15", lotAcres: null, parkingTotal: 2, flags: { pool: false, view: false, attachedGarage: true, fireplace: false, newConstruction: false, basement: null, waterfront: null }, latitude: null, longitude: null, subdivision: null, highSchoolDistrict: null, highSchool: null, middleSchool: null, listAgent: null, listOffice: null, buyerAgent: null, buyerOffice: null } as unknown as SoldHomeDetails) : null),
+      dataThrough: async () => "2026-08-14",
+      dataFrom: async () => "2026-03-31",
+    },
+  });
+  const savedServer = createWebServer({ deps: savedDeps });
+  let url = "";
+  const send = async (body: unknown, cookie?: string | null) => {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+    const set = res.headers.get("set-cookie");
+    return { status: res.status, reply: (await res.json()) as WebReply & { error?: string }, cookie: set ? set.split(";")[0]! : (cookie ?? null) };
+  };
+  before(async () => {
+    await new Promise<void>((resolve) => savedServer.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${(savedServer.address() as AddressInfo).port}/api/chat`;
+  });
+  after(() => new Promise<void>((resolve) => void savedServer.close(() => resolve())));
+  beforeEach(() => {
+    useSessionStore(new MemorySessionStore());
+    process.env.IDX_VOICE = "off";
+    gone = "";
+    lookedUp.length = 0;
+  });
+
+  test("IDX-WEB-025 AC-S2: 'View details' from Saved Homes opens that home by its ID in a fresh chat (no result page), reads it again from the feed, opens a closed sale's record, and says plainly when a listing is gone", async () => {
+    const open = await send({ conversationId: CHAT_A, message: "View details for 3 Sample Ave", resultAction: { kind: "openHome", home: "3", status: "Active" } });
+    assert.equal(open.status, 200);
+    assert.equal(open.reply.view?.kind, "homeDetail");
+    assert.match(open.reply.view?.kind === "homeDetail" ? open.reply.view.address : "", /3 Sample Ave/);
+    assert.match(open.reply.view?.kind === "homeDetail" ? open.reply.view.source ?? "" : "", /^Active MLS listing \(asking price\), feed updated Apr 28, 2026\.$/);
+    assert.deepEqual(lookedUp, [["3"]], "read again by ID, not from the drawer's copy");
+    // The opened home is now the subject: a typed follow-up about "this home" refers to it.
+    const sold = await send({ conversationId: CHAT_B, message: "View details for 101 Sample Ave", resultAction: { kind: "openHome", home: "sold:101", status: "Sold" } }, open.cookie);
+    assert.equal(sold.reply.view?.kind, "homeDetail");
+    assert.equal(sold.reply.view?.kind === "homeDetail" ? sold.reply.view.status : "", "Sold");
+    gone = "4";
+    const vanished = await send({ conversationId: CHAT_A, message: "View details for 4 Sample Ave", resultAction: { kind: "openHome", home: "4", status: "Active" } }, open.cookie);
+    assert.equal(vanished.status, 200);
+    assert.match(vanished.reply.text, /^That home is no longer in the active listings\. It may have sold or been taken off the market\.$/);
+    assert.equal(vanished.reply.view, undefined);
+  });
+
+  test("IDX-WEB-032 Issues-3 D198: a details button posts its home by ID and is answered about that home; a malformed or page-bound home ask is refused", async () => {
+    const offer = await send({ conversationId: CHAT_A, message: "Sales like 3 Sample Ave", resultAction: { kind: "homeAsk", ask: "sales", home: "3", status: "Active" } });
+    assert.equal(offer.status, 200);
+    assert.ok(lookedUp.length && lookedUp.every((ids) => ids.length === 1 && ids[0] === "3"), "the home is read again by its ID, and only it");
+    gone = "4";
+    const vanished = await send({ conversationId: CHAT_A, message: "Can I offer less on 4 Sample Ave?", resultAction: { kind: "homeAsk", ask: "negotiate", home: "4", status: "Active" } }, offer.cookie);
+    assert.match(vanished.reply.text, /^That home is no longer in the active listings\./);
+    for (const bad of [
+      { kind: "homeAsk", ask: "email", home: "3", status: "Active" },
+      { kind: "homeAsk", ask: "negotiate", home: "3 OR 1=1", status: "Active" },
+      { kind: "homeAsk", ask: "negotiate", home: "3", status: "Pending" },
+      { kind: "homeAsk", ask: "negotiate", home: "3", status: "Active", page: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    ]) {
+      const refused = await send({ conversationId: CHAT_A, message: "x", resultAction: bad }, offer.cookie);
+      assert.equal(refused.status, 400, JSON.stringify(bad));
+    }
+  });
+
+  test("IDX-WEB-026 AC-S3, ADR-0009: 'Email me listing' from Saved Homes asks for the address, reads it back, previews, and sends only on 'send'; a gone or sold home has no listing to email; malformed actions are refused", async () => {
+    const outbox = new MemoryOutbox();
+    const transport = { sent: [] as Array<{ to: string; subject: string; text?: string }>, async sendMail(m: { to: string; subject: string; html: string; text?: string }) { this.sent.push(m); return {}; } };
+    useOutbox(outbox);
+    useEmailTransport(transport);
+    process.env.EMAIL_USER = "assistant@example.com";
+    try {
+      const ask = await send({ conversationId: CHAT_A, message: "Email me the listing for 3 Sample Ave", resultAction: { kind: "openHome", home: "3", status: "Active", email: true } });
+      assert.equal(ask.status, 200);
+      assert.equal(ask.reply.text, "Sure. What email address should I use?");
+      const cookie = ask.cookie;
+      const readBack = await send({ conversationId: CHAT_A, message: "pat@example.com" }, cookie);
+      assert.equal(readBack.reply.text, "I'll send the listing for 3 Sample Ave, Hemet to pat@example.com. Is that address right?");
+      const preview = await send({ conversationId: CHAT_A, message: "yes" }, cookie);
+      assert.match(preview.reply.text, /^\*Ready to send to pat@example\.com\*\nSubject: 3 Sample Ave, Hemet: listing details/);
+      assert.equal(transport.sent.length, 0, "nothing is sent before 'send'");
+      const sent = await send({ conversationId: CHAT_A, message: "send" }, cookie);
+      assert.equal(sent.reply.text, "The listing for 3 Sample Ave, Hemet was accepted for delivery to your confirmed email address.");
+      assert.equal(transport.sent.length, 1);
+      assert.match(transport.sent[0]!.subject, /^3 Sample Ave, Hemet: listing details$/);
+
+      gone = "4";
+      const goneHome = await send({ conversationId: CHAT_B, message: "Email me the listing for 4 Sample Ave", resultAction: { kind: "openHome", home: "4", status: "Active", email: true } }, cookie);
+      assert.match(goneHome.reply.text, /^That home is no longer in the active listings, so there is no listing to email\./);
+      const soldHomeEmail = await send({ conversationId: CHAT_B, message: "Email me the listing for 101 Sample Ave", resultAction: { kind: "openHome", home: "sold:101", status: "Sold", email: true } }, cookie);
+      assert.match(soldHomeEmail.reply.text, /^101 Sample Ave, Pasadena is a closed sale, not a listing, so there is no listing to email\.$/);
+      assert.equal(transport.sent.length, 1, "neither sent anything");
+
+      for (const bad of [
+        { kind: "openHome", home: "3; DROP TABLE x", status: "Active" },
+        { kind: "openHome", home: "../../etc", status: "Active" },
+        { kind: "openHome", home: "3", status: "Pending" },
+        { kind: "openHome", home: "3", status: "Active", email: "yes" },
+        { kind: "openHome", home: "3", status: "Active", page: "11111111-1111-4111-8111-111111111111" },
+        { kind: "openHome", home: "x".repeat(41), status: "Active" },
+      ]) {
+        const refused = await send({ conversationId: CHAT_A, message: "View details", resultAction: bad }, cookie);
+        assert.equal(refused.status, 400, JSON.stringify(bad));
+      }
+    } finally {
+      useEmailTransport(null);
+    }
+  });
+});
+
+describe("Recent sales as cards (Issues-2 G1)", () => {
+  const sale = (n: number) => ({ listingKey: 200 + n, address: `${n} Sold St`, city: "Pasadena", closeDate: `2026-08-${String(14 - n).padStart(2, "0")}`, closePrice: 900_000 + n * 1_000, listPrice: 899_000, livingArea: 1_400, beds: 3, baths: 2, daysOnMarket: 12, pricePerSqft: 643 + n });
+  // Odd sales are condos, so the type pill has something to filter.
+  const isCondo = (key: number) => key % 2 === 1;
+  const soldHome = (id: string): SoldHome => {
+    const key = Number(id.slice(5));
+    const n = key - 200;
+    return { ...listing(key, "Pasadena"), type: isCondo(key) ? "Condominium" : "SingleFamilyResidence", address: `${n} Sold St`, status: "sold", listingId: id, listingKey: key, price: 899_000, closePrice: 900_000 + n * 1_000, listPrice: 899_000, originalListPrice: 899_000, closeDate: sale(n).closeDate, yearBuilt: 2001, lotSqft: null, levels: "One", garageSpaces: 1, listingContractDate: null } as unknown as SoldHome;
+  };
+  let missing = "";
+  const typesAsked: Array<string | undefined> = [];
+  const salesDeps = (): OrchestratorDeps => ({
+    ...deps(),
+    sold: {
+      search: async () => ({ homes: [], page: 1, limit: 5 }),
+      byIds: async (ids) => ids.filter((id) => id !== missing).map(soldHome),
+      details: async (id) => ({ ...soldHome(id), state: "CA", purchaseContractDate: null, lotAcres: null, parkingTotal: null, flags: { pool: false, view: false, attachedGarage: null, fireplace: null, newConstruction: null, basement: null, waterfront: null }, latitude: null, longitude: null, subdivision: null, highSchoolDistrict: null, highSchool: null, middleSchool: null, mainLevelBedrooms: null, listAgent: null, listOffice: null, buyerAgent: null, buyerOffice: null }) as unknown as SoldHomeDetails,
+      dataThrough: async () => "2026-08-14",
+      dataFrom: async () => "2026-03-31",
+    },
+    market: {
+      dataThrough: async () => "2026-08-14",
+      stats: async () => { throw new Error("not used"); },
+      monthly: async () => [],
+      trend: async () => null,
+      ranking: async () => [],
+      comps: async (_city, _window, options) => {
+        typesAsked.push(options.type);
+        return Array.from({ length: 12 }, (_, i) => sale(i + 1)).filter((c) => !options.type || isCondo(c.listingKey) === (options.type === "Condominium")).slice(0, options.limit);
+      },
+      qualifiedComps: async () => [],
+      knownCities: async () => KNOWN_CITIES,
+    },
+  });
+  const salesServer = createWebServer({ deps: salesDeps });
+  let url = "";
+  const send = async (body: unknown, cookie?: string | null) => {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+    const set = res.headers.get("set-cookie");
+    return { status: res.status, reply: (await res.json()) as WebReply & { error?: string }, cookie: set ? set.split(";")[0]! : (cookie ?? null) };
+  };
+  before(async () => {
+    await new Promise<void>((resolve) => salesServer.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${(salesServer.address() as AddressInfo).port}/api/chat`;
+  });
+  after(() => new Promise<void>((resolve) => void salesServer.close(() => resolve())));
+  beforeEach(() => {
+    useSessionStore(new MemorySessionStore());
+    process.env.IDX_VOICE = "off";
+    missing = "";
+    typesAsked.length = 0;
+  });
+
+  const SOURCE = /^Source: MLS closed sales \(sale prices, not asking prices\), closed Aug \d+, 2026( to Aug \d+, 2026)?; newest first from the sales of Aug 14, 2025 to Aug 14, 2026; data through Aug 14, 2026\. These homes sold; they are not for sale\.$/;
+
+  test("IDX-WEB-027 AC-G1/G2, D172: recent sales and older sales come back as sold cards on a result page, with the source line under them, no 'Open sale #N', a type pill that filters the sales, and cards that open the sale", async () => {
+    const first = await send({ conversationId: CHAT_A, message: "what sold recently in Pasadena" });
+    assert.equal(first.status, 200);
+    assert.equal(first.reply.text, "*Recent sales in Pasadena*");
+    assert.deepEqual(first.reply.homes?.map((h) => [h.position, h.id, h.priceKind, h.closeDate]), [1, 2, 3, 4, 5].map((n) => [n, `sold:${200 + n}`, "sale", sale(n).closeDate]));
+    assert.deepEqual(first.reply.homes?.map((h) => h.price), [1, 2, 3, 4, 5].map((n) => 900_000 + n * 1_000));
+    assert.equal(first.reply.homes?.[0]?.address, "1 Sold St");
+    assert.equal(first.reply.homes?.[0]?.beds, 3);
+    assert.deepEqual(first.reply.resultPage && { type: first.reply.resultPage.type, more: first.reply.resultPage.more }, { type: null, more: true });
+    assert.match(first.reply.after ?? "", SOURCE);
+    const labels = (first.reply.actions ?? []).map((a) => a.label);
+    assert.ok(!labels.some((l) => /#\d|Older sales/.test(l)), `no numbered or paging button: ${labels.join(", ")}`);
+    assert.doesNotMatch(`${first.reply.text}\n${first.reply.after}`, /#\d/);
+
+    const older = await send({ conversationId: CHAT_A, message: "next", resultAction: { page: first.reply.resultPage!.id, kind: "next" } }, first.cookie);
+    assert.equal(older.reply.text, "*More sales in Pasadena* (sale prices)");
+    assert.deepEqual(older.reply.homes?.map((h) => h.position), [6, 7, 8, 9, 10]);
+    assert.match(older.reply.after ?? "", SOURCE);
+
+    const condos = await send({ conversationId: CHAT_A, message: "filter", resultAction: { page: first.reply.resultPage!.id, kind: "filter", type: "Condominium" } }, first.cookie);
+    assert.equal(condos.reply.resultPage?.type, "Condominium");
+    assert.equal(condos.reply.text, "*Recent sales in Pasadena (condo)*");
+    assert.ok(condos.reply.homes?.length && condos.reply.homes.every((h) => isCondo(Number(h.id.slice(5)))), "only condo sales");
+    assert.equal(typesAsked.at(-1), "Condominium");
+
+    const opened = await send({ conversationId: CHAT_A, message: "View sale details for 2 Sold St", resultAction: { page: first.reply.resultPage!.id, kind: "open", home: "sold:202" } }, first.cookie);
+    assert.equal(opened.status, 200);
+    assert.equal(opened.reply.view?.kind, "homeDetail");
+    assert.match(opened.reply.text, /2 Sold St, Pasadena\*\* \(sold, not for sale\)/);
+  });
+
+  test("IDX-WEB-028 D172: the cards replace the lines only when every sale is found; WhatsApp keeps the numbered text, now with its source line; a sales page's controls leave the search filters alone", async () => {
+    missing = "sold:203";
+    const partial = await send({ conversationId: CHAT_B, message: "what sold recently in Pasadena" });
+    assert.equal(partial.reply.homes, undefined);
+    assert.equal(partial.reply.resultPage, undefined);
+    assert.match(partial.reply.text, /^\*Recent sales in Pasadena\*\n#1 2026-08-13: 1 Sold St sold for \$901,000/);
+    assert.ok((partial.reply.actions ?? []).some((a) => a.label === "Open sale #1"), "the text keeps its numbered button");
+
+    const whatsapp = await orchestrate("whatsapp:+15550000027", "what sold recently in Pasadena", salesDeps());
+    assert.equal(whatsapp.shown, undefined, "WhatsApp gets no cards");
+    assert.equal(whatsapp.resultPage, undefined);
+    assert.match(whatsapp.reply, /^\*Recent sales in Pasadena\*\n#1 2026-08-13: 1 Sold St sold for \$901,000 \| 1,400 sqft \| \$644\/sqft\n#2 /);
+    assert.match(whatsapp.reply.split("\n\n")[1]!, SOURCE);
+
+    missing = "";
+    const web = { ...salesDeps(), webGrid: true as const };
+    const user = "web:g1-filters";
+    await orchestrate(user, "homes in Hemet under $600k", web);
+    const sales = await orchestrate(user, "what sold recently in Pasadena", web);
+    assert.ok(sales.resultPage);
+    const filtered = await orchestrate(user, "filter", { ...web, resultAction: { page: sales.resultPage!.id, kind: "filter", type: "Condominium" } });
+    const paged = await orchestrate(user, "next", { ...web, resultAction: { page: filtered.resultPage!.id, kind: "next" } });
+    assert.equal(paged.session.city, "Hemet", "the search's city stays");
+    assert.equal(paged.session.maxPrice, 600_000, "the search's budget stays");
+    assert.equal(paged.session.type ?? null, null, "the sales pill is not a search filter");
+    assert.ok(paged.session.discourse.lastListings?.itemIds.every((id) => !id.startsWith("sold:")), "the last search list is still the homes for sale");
+    assert.deepEqual(paged.shown?.map((h) => h.listingId), ["sold:211"], "older condo sales continue after the five shown");
+  });
+});
+
+describe("Homes by identity, not #N, on the web (Issues-2 N1)", () => {
+  // Odd listings are in San Jacinto, even ones in Hemet, so "Same city only" has a city to name.
+  const city = (id: string) => (Number(id) % 2 ? "San Jacinto" : "Hemet");
+  const requests: RecommendRequest[] = [];
+  const engine: RecommendFn = async (request) => {
+    requests.push(request);
+    const excluded = new Set([...(request.exclude ?? []), ...(request.dislike ?? []), ...(request.seedId ? [request.seedId] : [])]);
+    const pool = Array.from({ length: 20 }, (_, i) => String(10 + i)).filter((id) => !excluded.has(id) && (!request.filters?.city || city(id) === request.filters.city));
+    return {
+      seedKind: request.seedId ? "listing" : "criteria", ...(request.seedId ? { seedId: request.seedId } : {}), profile: "baseline", candidates: 99, dataThrough: "2026-08-14",
+      items: pool.slice(0, request.topK ?? 5).map((id, i) => ({ listingId: id, score: 80 - i, notes: ["price within $50k"], why: null, comps: { verdict: "in line with comps", compCount: 12, compPrice: 415_000, deltaPct: 1, window: { start: "2026-02-14", end: "2026-08-14", months: 6, dataThrough: "2026-08-14" } } })),
+    };
+  };
+  const recDeps = (): OrchestratorDeps => ({
+    ...deps(),
+    byIds: async (ids) => ids.map((id) => listing(Number(id), city(id))),
+    recommendation: { engine },
+  });
+  const recServer = createWebServer({ deps: recDeps });
+  let url = "";
+  const send = async (body: unknown, cookie?: string | null) => {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+    const set = res.headers.get("set-cookie");
+    return { status: res.status, reply: (await res.json()) as WebReply & { error?: string }, cookie: set ? set.split(";")[0]! : (cookie ?? null) };
+  };
+  before(async () => {
+    await new Promise<void>((resolve) => recServer.listen(0, "127.0.0.1", resolve));
+    url = `http://127.0.0.1:${(recServer.address() as AddressInfo).port}/api/chat`;
+  });
+  after(() => new Promise<void>((resolve) => void recServer.close(() => resolve())));
+  beforeEach(() => {
+    useSessionStore(new MemorySessionStore());
+    process.env.IDX_VOICE = "off";
+    requests.length = 0;
+  });
+  /** AC-N1: every string the page would draw, the source lines aside (they are the agent's method notes). */
+  const drawn = (r: WebReply) => JSON.stringify({ ...r, sourceLines: undefined });
+
+  test("IDX-WEB-029 AC-N1/N2, D173: recommendations come back as a result page of cards with no '#N' anywhere; the numbered buttons are bound to a listing and named by its address; Show more pages them", async () => {
+    const search = await send({ conversationId: CHAT_A, message: "homes in Hemet under 600k" });
+    const recs = await send({ conversationId: CHAT_A, message: "more like #1" }, search.cookie);
+    assert.equal(recs.status, 200);
+    const page = recs.reply.resultPage!;
+    assert.deepEqual({ type: page.type, more: page.more, mode: page.mode }, { type: null, more: true, mode: "recommend" });
+    assert.deepEqual(recs.reply.homes?.map((h) => h.id), ["10", "11", "12", "13", "14"]);
+    assert.doesNotMatch(drawn(recs.reply), /#\d/, "no card, button or hint names a home by number");
+    assert.deepEqual(recs.reply.actions?.map((a) => [a.label, a.message, a.resultAction]), [
+      ["Why 10 Sample Ave?", "Why 10 Sample Ave?", { page: page.id, kind: "why", home: "10" }],
+      ["Can I offer less on 10 Sample Ave?", "Can I offer less on 10 Sample Ave?", { page: page.id, kind: "negotiate", home: "10" }],
+      ["Same city only (Hemet)", "same city only", undefined],
+    ]);
+    assert.match(recs.reply.after ?? "", /Use Hide on a card to drop a home, or More like on a card for homes like it\.$/);
+
+    const more = await send({ conversationId: CHAT_A, message: "Show more homes", resultAction: { page: page.id, kind: "next" } }, recs.cookie);
+    assert.equal(more.status, 200);
+    assert.deepEqual(more.reply.homes?.map((h) => h.id), ["15", "16", "17", "18", "19"]);
+    assert.equal(more.reply.resultPage?.mode, "recommend");
+    assert.ok(["10", "11", "12", "13", "14"].every((id) => requests.at(-1)?.exclude?.includes(id)), "the next page leaves out what was shown");
+    assert.doesNotMatch(drawn(more.reply), /#\d/);
+
+    // A card-bound Why on page 2 explains that card's home, by address.
+    const why = await send({ conversationId: CHAT_A, message: "Why 17 Sample Ave?", resultAction: { page: more.reply.resultPage!.id, kind: "why", home: "17" } }, more.cookie);
+    assert.match(why.reply.text, /^\*Why 17 Sample Ave, San Jacinto\*/);
+    assert.doesNotMatch(drawn(why.reply), /#\d/);
+  });
+
+  test("IDX-WEB-030 AC-N3, D173: Hide drops exactly that card's listing after paging and after another search; a filter on a ranked list is refused as expired; WhatsApp keeps its numbers (AC-N4)", async () => {
+    const search = await send({ conversationId: CHAT_A, message: "homes in Hemet under 600k" });
+    const recs = await send({ conversationId: CHAT_A, message: "more like #1" }, search.cookie);
+    const more = await send({ conversationId: CHAT_A, message: "Show more homes", resultAction: { page: recs.reply.resultPage!.id, kind: "next" } }, recs.cookie);
+    const hidden = await send({ conversationId: CHAT_A, message: "Hide 17 Sample Ave", resultAction: { page: more.reply.resultPage!.id, kind: "hide", home: "17" } }, more.cookie);
+    assert.equal(hidden.status, 200);
+    assert.deepEqual(requests.at(-1)?.dislike, ["17"], "the hidden card's listing, not the 2nd home of page 1");
+    assert.match(hidden.reply.text, /^Less like 17 Sample Ave\. Homes like/);
+    assert.ok(!hidden.reply.homes?.some((h) => h.id === "17"));
+    assert.equal(hidden.reply.resultPage?.mode, "recommend");
+
+    // Another search, then Hide on a card of the first recommendation page: still that card's listing.
+    const other = await send({ conversationId: CHAT_A, message: "show me 4 bedroom homes in Pasadena under 900k" }, hidden.cookie);
+    assert.ok(other.reply.resultPage && other.reply.resultPage.mode === undefined, `a search page in between: ${other.reply.text.slice(0, 160)}`);
+    const late = await send({ conversationId: CHAT_A, message: "Hide 12 Sample Ave", resultAction: { page: recs.reply.resultPage!.id, kind: "hide", home: "12" } }, other.cookie);
+    assert.equal(late.status, 200);
+    assert.ok(requests.at(-1)?.dislike?.includes("12"), `dislike ${JSON.stringify(requests.at(-1)?.dislike)}`);
+    assert.match(late.reply.text, /^Less like 12 Sample Ave\./);
+
+    const filtered = await send({ conversationId: CHAT_A, message: "Condo", resultAction: { page: late.reply.resultPage!.id, kind: "filter", type: "Condominium" } }, late.cookie);
+    assert.equal(filtered.status, 409, "a ranked list has no type filter");
+
+    // AC-N4: WhatsApp keeps the numbered cards, the numbered hint, and "not #N" typing.
+    const h = recDeps();
+    await orchestrate("whatsapp:n1", "homes in Hemet under 600k", h);
+    const text = await orchestrate("whatsapp:n1", "more like #1", h);
+    assert.match(text.reply, /^#1 \*10 Sample Ave, Hemet\*$/m);
+    assert.match(text.reply, /Say "why #2\?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1\?"\./);
+    assert.equal(text.resultPage, undefined, "no result page off the web");
+    const typed = await orchestrate("whatsapp:n1", "not #3", h);
+    assert.match(typed.reply, /^Less like 12 Sample Ave\./);
+  });
+
+  test("IDX-WEB-031 D173: on a result page a numbered button becomes a card-bound one or is left out; a matched list's difference becomes the card's note; without a page the buttons are the agent's own", () => {
+    const page = { id: "33333333-cccc-4ccc-8ccc-cccccccccccc", type: null, more: false } as const;
+    const homes = [{ id: "sold:7", position: 1, address: "7 Sold St" }, { id: "sold:8", position: 2, address: "8 Sold St" }] as WebHome[];
+    const actions = [
+      { label: "Why #2?", message: "why #2?" }, { label: "More like #1", message: "more like #1" }, { label: "More", message: "more" },
+      { label: "Open #9", message: "#9" }, { label: "Can I offer less on #1?", message: "can I offer less on #1?" }, { label: "Same city only", message: "same city only" },
+    ];
+    assert.deepEqual(webActions(actions, page, homes), [
+      { label: "Why 8 Sold St?", message: "Why 8 Sold St?", resultAction: { page: page.id, kind: "why", home: "sold:8" } },
+      { label: "Can I offer less on 7 Sold St?", message: "Can I offer less on 7 Sold St?", resultAction: { page: page.id, kind: "negotiate", home: "sold:7" } },
+      { label: "Same city only", message: "same city only" },
+    ]);
+    assert.deepEqual(webActions(actions, undefined, undefined), actions, "WhatsApp-style buttons stay off a result page");
+
+    const sold = (n: number) => ({ ...listing(n, "Pasadena"), listingId: `sold:${n}`, address: `${n} Sold St`, status: "sold", closePrice: 900_000 + n, closeDate: "2026-08-01", yearBuilt: 2001 }) as unknown as ActiveListing;
+    const reply = "*Sales most like 3 Sample Ave*\nMatched on: beds.\n#1 2026-08-01: 7 Sold St sold for $900,007 (1 more bed, 0.4 mi away)\n#2 2026-08-01: 8 Sold St sold for $900,008 (built 1990, 11 years older)\n\nSource: MLS closed sales.";
+    const matched = toWebReply({ reply, provenance: [], shown: [sold(7), sold(8)], resultPage: { ...page, mode: "matched" } });
+    assert.deepEqual(matched.homes?.map((h) => [h.id, h.note]), [["sold:7", "1 more bed, 0.4 mi away"], ["sold:8", "built 1990, 11 years older"]]);
+    const plain = toWebReply({ reply, provenance: [], shown: [sold(7), sold(8)], resultPage: page });
+    assert.deepEqual(plain.homes?.map((h) => h.note), [undefined, undefined], "only a matched list's parentheses are differences");
+  });
+});

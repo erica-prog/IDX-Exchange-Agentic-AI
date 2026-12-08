@@ -77,7 +77,9 @@ export function PrimerOverview() {
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+/** One lesson block. The chat's lesson card draws its stepper, table and list with this too (Issues-2 R3), marking
+ * the stage an answer is about with `current`. */
+export function BlockView({ block, current }: { block: Block; current?: number }) {
   switch (block.kind) {
     case "p":
       return <p className="lesson-p">{block.text}</p>;
@@ -91,7 +93,7 @@ function BlockView({ block }: { block: Block }) {
                   →
                 </li>
               )}
-              <li className="lesson-flow-step">
+              <li className={i === current ? "lesson-flow-step is-current" : "lesson-flow-step"} aria-current={i === current ? "step" : undefined}>
                 <small>{pad(i + 1)}</small>
                 <strong>{step}</strong>
               </li>

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { freshSession, type Focus, type UserSession } from "../../src/memory/session.js";
 import type { Intent, Interpretation, QuestionSlot } from "../../src/nlu/interpretation.js";
 import { classifyByRules, resolveDeixis } from "../../src/orchestrator/router.js";
+import { LESSONS } from "../../web/src/content/primer.js";
 
 export const KNOWN_CITIES = [
   "Irvine", "Pasadena", "Glendale", "San Diego", "Los Angeles", "Topanga", "Lake Arrowhead", "La Jolla",
@@ -334,7 +335,8 @@ const forSaleFixtures: Fixture[] = [
   // knowledge (ADR-0008): definitions before the market rules; a city plus a metric is mixed
   { id: "IDX-RTR-170", text: "What does DOM mean?", intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.query, i.knowledge?.metric], ["What does DOM mean?", "dom"]) },
   { id: "IDX-RTR-171", text: "what is a list-to-close ratio?", intent: "knowledge", check: (i) => assert.equal(i.knowledge?.metric, "sale_to_list") },
-  { id: "IDX-RTR-172", text: "What columns are in california_sold?", intent: "knowledge", check: (i) => assert.equal(i.knowledge?.query, "What columns are in california_sold?") },
+  // F4 follow-up (IDX-RTR-272): a column-list question names its table rather than going to the retriever as typed.
+  { id: "IDX-RTR-172", text: "What columns are in california_sold?", intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.query, i.knowledge?.columns], ["columns of california_sold", { table: "california_sold", named: true }]) },
   { id: "IDX-RTR-173", text: "which column holds the HOA fee", intent: "knowledge" },
   { id: "IDX-RTR-174", text: "how do you compute the trend?", intent: "knowledge", check: (i) => assert.equal(i.knowledge?.metric, "trend") },
   { id: "IDX-RTR-175", text: "what did your Pasadena summary say", intent: "knowledge", check: (i) => assert.equal(i.filters.city, undefined) },
@@ -342,7 +344,8 @@ const forSaleFixtures: Fixture[] = [
   { id: "IDX-RTR-177", text: "what is a condo", intent: "knowledge", check: (i) => assert.deepEqual(i.filters, {}) },
   { id: "IDX-RTR-178", text: "what is the difference between list price and close price", intent: "knowledge" },
   { id: "IDX-RTR-179", text: "what is DOM in Irvine?", intent: "mixed", check: (i) => assert.deepEqual([i.secondary, i.knowledge?.query, i.market?.scope.cities, i.market?.metrics], ["knowledge", "what is DOM?", ["Irvine"], ["dom"]]) },
-  { id: "IDX-RTR-17A", text: "what does sale-to-list mean?", ctx: MARKET, intent: "mixed", check: (i) => assert.deepEqual([i.secondary, i.market?.scope.cities, i.knowledge?.metric], ["knowledge", ["Pasadena"], "sale_to_list"]) },
+  // Issues-3 D197: the city only in focus makes it the definition alone, with the figure offered for that city.
+  { id: "IDX-RTR-17A", text: "what does sale-to-list mean?", ctx: MARKET, intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.metric, i.knowledge?.figure, i.filters, i.market], ["sale_to_list", { city: "Pasadena" }, {}, undefined]) },
   { id: "IDX-RTR-17B", text: "what does that mean?", ctx: { focus: { kind: "market", city: "Pasadena", market: { metrics: ["dom"], scope: { cities: ["Pasadena"] }, depth: "quick" } }, lastIntent: "market" }, intent: "knowledge", check: (i) => assert.deepEqual([i.knowledge?.deictic, i.knowledge?.metric, i.knowledge?.query], [true, "dom", "what does days on market mean"]) },
   { id: "IDX-RTR-17C", text: "what does that mean?", ctx: LISTINGS, intent: "knowledge", check: (i) => assert.equal(i.knowledge?.query, "") },
   // ... and what stays where it was
@@ -569,5 +572,364 @@ describe("router rules: definition questions by named term (D80)", () => {
       const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
       assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
     }
+  });
+});
+
+// Issues-2 parity, slice R1 (AC-R8): every primer concept, asked the way a reader asks it, reaches the knowledge agent.
+describe("router rules: primer concepts by any phrasing (Issues-2 R1)", () => {
+  const isDefinition = (i: Interpretation) => i.intent === "knowledge" || (i.intent === "mixed" && i.secondary === "knowledge");
+
+  test("IDX-RTR-265 'what is the sale-to-list ratio?' defines the ratio; a city in focus is offered (D197), a named one adds the figure", async () => {
+    for (const text of ["What is the sale-to-list ratio?", "What is the list-to-close ratio?"]) {
+      const fresh = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(fresh.intent, "knowledge", `${text}: ${fresh.intent} (${fresh.reasoning})`);
+    }
+    const metric = await classifyByRules("What is the sale-to-list ratio?", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(metric.knowledge?.metric, "sale_to_list", "this assistant's own rule is shown beside the document's");
+    const inFocus = await classifyByRules("What is the sale-to-list ratio?", { session: sessionWith(MARKET), knownCities: KNOWN_CITIES });
+    assert.deepEqual([inFocus.intent, inFocus.knowledge?.figure], ["knowledge", { city: "Pasadena" }], "after a Pasadena snapshot (D197): the definition, with Pasadena's figure offered");
+    const named = await classifyByRules("What is sale-to-list in Pasadena?", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.deepEqual([named.intent, named.secondary, named.filters.city], ["mixed", "knowledge", "Pasadena"], "the city named: definition plus the figure");
+  });
+
+  test("IDX-RTR-266 'how do commissions work?' is an explanation question; 'how does this work?' is not", async () => {
+    for (const [text, subject] of [["How do commissions work?", "commissions"], ["How does escrow work?", "escrow"], ["how does a contingency work", "contingency"]] as const) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.match(i.knowledge?.query ?? "", new RegExp(subject, "i"));
+    }
+    for (const text of ["how does this work?", "how does it work", "how does the search work?", "how do you work?", "how does the market work in Pasadena?"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+    }
+  });
+
+  test("IDX-RTR-267 every Guides lesson's 'Ask the primer' question is a definition on any screen", async () => {
+    const contexts: Array<[string, Ctx | undefined]> = [["fresh", undefined], ["market on screen", MARKET], ["after a listing search", LISTINGS]];
+    for (const lesson of LESSONS) {
+      for (const [where, ctx] of contexts) {
+        const i = await classifyByRules(lesson.ask, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+        assert.ok(isDefinition(i), `lesson ${lesson.number} "${lesson.ask}" ${where}: ${i.intent} (${i.reasoning})`);
+      }
+    }
+  });
+
+  test("IDX-RTR-268 primer terms that start like data or skip a qualifier are still definitions", async () => {
+    for (const text of ["What is price per square foot?", "What is home financing?", "What are the status codes?", "What is cumulative days on market?", "what does cumulative days on market mean?"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+    }
+    // CDOM is its own measure: this assistant's days-on-market rule is not attached to it.
+    const cdom = await classifyByRules("What is cumulative days on market?", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(cdom.knowledge?.metric, undefined);
+    const dom = await classifyByRules("What is days on market?", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(dom.knowledge?.metric, "dom", "the metric's own name keeps its rule");
+  });
+
+  test("IDX-RTR-269 the R1 terms keep data questions as data: a city, a filter, or an everyday figure", async () => {
+    const expected: Array<[string, Intent]> = [
+      ["what is price per square foot in Pasadena", "market"],
+      ["what are homes in Irvine", "search"],
+    ];
+    for (const [text, intent] of expected) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(i.intent, intent, `${text}: ${i.intent} (${i.reasoning})`);
+    }
+    for (const text of ["what is the median price", "what is the price range", "what is the median sale price", "what is the average sale price"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.notEqual(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+    }
+  });
+});
+
+describe("router rules: empty recommendation relaxations (UI formatting F3)", () => {
+  test("IDX-RTR-270 F3, D180: the empty recommendation's buttons route to a new recommendation: a raised budget keeps the numbered home as the seed with the new cap, and 'recommend homes like it' on a list keeps its seed with no new filter", async () => {
+    const raised = await classifyByRules("homes like #2 under $650,000", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES });
+    assert.equal(raised.intent, "recommend", raised.reasoning);
+    assert.equal(raised.reference?.index, 2);
+    assert.equal(raised.filters.maxPrice, 650_000);
+    const wider = await classifyByRules("recommend homes like it", { session: sessionWith(RECOMMENDING), knownCities: KNOWN_CITIES });
+    assert.equal(wider.intent, "recommend", wider.reasoning);
+    assert.equal(wider.feedback, undefined, "no 'same city only' is carried");
+    assert.deepEqual(Object.entries(wider.filters).filter(([, v]) => v != null), [], "no new filter, so the list's seed is kept");
+    assert.equal(wider.description, undefined);
+  });
+
+  test("IDX-RTR-271 defect: a bare new city on a recommendation list starts a search, not a re-run of the list; on a search list it is still the same search in another city, and 'cheaper' on a recommendation list is still a refinement", async () => {
+    const leave = await classifyByRules("homes in Pasadena", { session: sessionWith(RECOMMENDING), knownCities: KNOWN_CITIES });
+    assert.equal(leave.intent, "search", leave.reasoning);
+    assert.equal(leave.filters.city, "Pasadena");
+    const move = await classifyByRules("homes in Glendale", { session: sessionWith(LISTINGS), knownCities: KNOWN_CITIES });
+    assert.equal(move.intent, "refine", move.reasoning);
+    const cheaper = await classifyByRules("cheaper", { session: sessionWith(RECOMMENDING), knownCities: KNOWN_CITIES });
+    assert.equal(cheaper.intent, "refine", cheaper.reasoning);
+  });
+});
+
+describe("router rules: a table's column list (UI formatting F4 follow-up)", () => {
+  test("IDX-RTR-272 F4 (owner-approved): 'what columns are in the dataset?', 'what columns are in the sold homes table?' and 'list the columns of the dataset' ask for a table's column list, the sales table by default; a named table is kept; a question about one column, or a column phrase with a city, is not one", async () => {
+    const expected: Array<[string, string, boolean]> = [
+      ["what columns are in the dataset?", "california_sold", false],
+      ["what columns are in the sold homes table?", "california_sold", true],
+      ["list the columns of the dataset", "california_sold", false],
+      ["what columns does california_sold have?", "california_sold", true],
+      ["what columns does rets_property have?", "rets_property", true],
+      ["what are the columns of the listings table?", "rets_property", true],
+      ["show me the columns", "california_sold", false],
+      ["what fields are there?", "california_sold", false],
+    ];
+    for (const [text, table, named] of expected) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.deepEqual(i.knowledge?.columns, { table, named }, text);
+    }
+    for (const text of ["which column holds the HOA fee?", "what columns hold the price?", "what columns are there for price?"]) {
+      const i = await classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+      assert.equal(i.knowledge?.columns, undefined, `${text}: ${i.reasoning}`);
+    }
+    const search = await classifyByRules("list the homes in Pasadena", { session: sessionWith(), knownCities: KNOWN_CITIES });
+    assert.equal(search.knowledge?.columns, undefined, search.reasoning);
+  });
+});
+
+describe("router rules: adding a city to a comparison (D193)", () => {
+  const COMPARED = (cities: string[], extra: Partial<Focus> = {}): Ctx => ({
+    focus: { kind: "market", market: { metrics: ["sale_to_list"], scope: { cities, windowMonths: 6, windowLabel: "the last 6 months" }, comparison: "cities", depth: "quick" }, ...extra },
+    lastIntent: "market",
+  });
+
+  test("IDX-RTR-273 D193: after a city comparison, 'and Glendale', 'add Glendale', 'also Glendale too' and 'add Orange and Hemet to the comparison' widen it, keeping its metrics and window; past five the new cities are left out; 'what about Glendale', a snapshot, a types comparison or a message with its own question keep today's routing", async () => {
+    const widen = async (text: string, cities: string[]) => {
+      const i = await classifyByRules(text, { session: sessionWith(COMPARED(cities)), knownCities: KNOWN_CITIES });
+      assert.equal(i.intent, "market", `${text}: ${i.intent} (${i.reasoning})`);
+      return i.market!;
+    };
+    for (const text of ["and Glendale", "add Glendale", "also Glendale too", "Add Glendale please.", "plus Glendale", "include Glendale as well", "and Glendale?"]) {
+      const m = await widen(text, ["Irvine", "Pasadena"]);
+      assert.equal(m.comparison, "cities", text);
+      assert.deepEqual(m.scope.cities, ["Glendale", "Irvine", "Pasadena"], text);
+      assert.deepEqual(m.metrics, ["sale_to_list"], `${text}: the comparison's metrics are kept`);
+      assert.equal(m.scope.windowMonths, 6, `${text}: the comparison's window is kept`);
+      assert.equal(m.leftOutCities, undefined, text);
+    }
+    const two = await widen("add Orange and Hemet to the comparison", ["Irvine", "Pasadena"]);
+    assert.deepEqual(two.scope.cities, ["Hemet", "Irvine", "Orange", "Pasadena"]);
+    const already = await widen("and Pasadena", ["Irvine", "Pasadena"]);
+    assert.deepEqual(already.scope.cities, ["Irvine", "Pasadena"], "a city already compared is not added twice");
+    const full = await widen("add Hemet and Chico", ["Glendale", "Irvine", "Orange", "Pasadena"]);
+    assert.deepEqual(full.scope.cities, ["Glendale", "Hemet", "Irvine", "Orange", "Pasadena"]);
+    assert.deepEqual(full.leftOutCities, ["Chico"], "past five, the new city that does not fit is named as left out");
+
+    const snapshot = async (text: string, ctx: Ctx) => {
+      const i = await classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+      assert.notEqual(i.market?.comparison, "cities", `${text}: ${i.intent} (${i.reasoning})`);
+    };
+    await snapshot("what about Glendale", COMPARED(["Irvine", "Pasadena"]));
+    await snapshot("and Glendale", MARKET);
+    await snapshot("and Glendale", { focus: { kind: "market", market: { metrics: [], scope: { cities: ["Irvine"] }, comparison: "types", types: ["Condominium", "SingleFamilyResidence"], depth: "quick" } }, lastIntent: "market" });
+    const own = await classifyByRules("and how are condos doing in Glendale", { session: sessionWith(COMPARED(["Irvine", "Pasadena"])), knownCities: KNOWN_CITIES });
+    assert.notDeepEqual(own.market?.scope.cities, ["Glendale", "Irvine", "Pasadena"], own.reasoning);
+  });
+});
+
+describe("router rules: the F8 routing defects (Issues-3 R1, D184)", () => {
+  const route = (text: string) => classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+
+  test("IDX-RTR-274 F8: 'how have prices changed in Irvine this year?' and its variants ask for the price trend, not a budget; 'this year' is the last 12 months", async () => {
+    for (const text of [
+      "how have prices changed in Irvine this year?",
+      "how have home prices changed in Irvine?",
+      "how much have prices changed in Irvine over the last 6 months?",
+      "how did prices change in Irvine this year",
+      "have prices gone up in Irvine?",
+      "have home values gone down in Irvine?",
+    ]) {
+      const i = await route(text);
+      assert.equal(i.intent, "market", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.ok(i.market?.metrics.includes("trend"), `${text}: metrics ${JSON.stringify(i.market?.metrics)}`);
+      assert.deepEqual(i.market?.scope.cities, ["Irvine"], text);
+    }
+    assert.equal((await route("how have prices changed in Irvine this year?")).market?.scope.windowMonths, 12);
+    assert.equal((await route("3 bed homes in Irvine under $1.2M")).intent, "search", "a plain search stays a search");
+  });
+
+  test("IDX-RTR-275 F8: 'which cities are the most expensive?' and the same question in other words rank cities, not the greeting", async () => {
+    const expected: Array<[string, string, "asc" | "desc"]> = [
+      ["which cities are the most expensive?", "median_price", "desc"],
+      ["which cities are the cheapest?", "median_price", "asc"],
+      ["what cities are the most affordable?", "median_price", "asc"],
+      ["which towns are the priciest", "median_price", "desc"],
+      ["which areas are the hottest right now?", "dom", "asc"],
+    ];
+    for (const [text, by, order] of expected) {
+      const i = await route(text);
+      assert.equal(i.intent, "market", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.deepEqual([i.market?.ranking?.by, i.market?.ranking?.order], [by, order], text);
+      assert.deepEqual(i.market?.scope.cities, [], text);
+    }
+  });
+
+  test("IDX-RTR-276 F8: 'what are the stages of a home sale?' asks for the primer's transaction lifecycle section, not a description search", async () => {
+    for (const text of [
+      "what are the stages of a home sale?",
+      "what are the steps in buying a home?",
+      "what are the transaction stages?",
+      "how does a home sale work?",
+      "what are the phases of a real estate transaction",
+    ]) {
+      const i = await route(text);
+      assert.equal(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.equal(i.knowledge?.section, "primer:2", text);
+    }
+    assert.equal((await route("what property types are there?")).knowledge?.section, "primer:9", "the property types section is unchanged");
+    assert.equal((await route("What is the transaction lifecycle?")).knowledge?.section, undefined, "the term question keeps its definition card and its own tell-me-more");
+    assert.notEqual((await route("homes in escrow in Irvine")).knowledge?.section, "primer:2", "a listing request is not the section");
+  });
+});
+
+describe("router rules: a spelling suggestion can be confirmed (Issues-3 R2, D201)", () => {
+  const cities = [...KNOWN_CITIES, "Glendora"];
+  const asked = async (text: string, choose: boolean) => {
+    const original = await classifyByRules(text, { session: sessionWith(), knownCities: cities });
+    const session = sessionWith();
+    const suggestions = original.unknownCity?.suggestions ?? [];
+    session.discourse.pendingConfirmation = choose
+      ? { kind: "spelling", city: suggestions[0], interpretation: { ...original, unknownCity: undefined, filters: { ...original.filters, city: suggestions[0] } } }
+      : { kind: "spelling", choices: suggestions, interpretation: original };
+    return (reply: string) => classifyByRules(reply, { session, knownCities: cities });
+  };
+
+  test("IDX-RTR-277 D201: after 'Did you mean Hemet?', yes runs the corrected request with its other filters, no asks for the city, a named city replaces it, and an unrelated message is routed on its own", async () => {
+    const reply = await asked("3 bed homes in Hermet under $600k", true);
+    const yes = await reply("YES");
+    assert.equal(yes.intent, "search", yes.reasoning);
+    assert.deepEqual([yes.filters.city, yes.filters.beds, yes.filters.maxPrice, yes.confirmation], ["Hemet", 3, 600_000, "yes"]);
+    assert.equal(yes.unknownCity, undefined);
+
+    const no = await reply("no");
+    assert.equal(no.intent, "search", `a plain no keeps the request and asks for its city, not small talk (${no.reasoning})`);
+    assert.deepEqual([no.filters.city, no.confirmation, no.unknownCity], [undefined, "no", undefined]);
+    const named = await reply("no, Glendale");
+    assert.deepEqual([named.intent, named.filters.city, named.filters.beds], ["search", "Glendale", 3]);
+
+    const market = await (await asked("how's the market in Hermet", true))("no");
+    assert.deepEqual([market.intent, market.confirmation, market.market?.scope.cities], ["market", "no", []]);
+
+    // Several suggestions: a plain yes keeps the place unresolved, so the reply asks which one.
+    const several = await (await asked("homes in Glendae", false))("yes");
+    assert.deepEqual([several.intent, several.confirmation, several.filters.city, several.unknownCity?.suggestions], ["search", "yes", undefined, ["Glendale", "Glendora"]]);
+
+    const other = await reply("condos in Irvine");
+    assert.deepEqual([other.intent, other.filters.city, other.confirmation], ["search", "Irvine", undefined]);
+  });
+});
+
+describe("router rules: a column name asks for its field card (Issues-3 R3, D194)", () => {
+  const afterList = (table: string) => {
+    const session = sessionWith({ lastIntent: "knowledge" });
+    session.discourse.lastKnowledge = { query: `columns of ${table}`, columns: { table, named: true }, seen: [] };
+    return (text: string) => classifyByRules(text, { session, knownCities: KNOWN_CITIES });
+  };
+  const cold = (text: string) => classifyByRules(text, { session: sessionWith(), knownCities: KNOWN_CITIES });
+
+  test("IDX-RTR-278 D194: 'tell me more about X', 'what is X', 'explain X', 'define X', a bare 'X' and 'X?' name a column; the table comes from the message, the last column list, or the table that has it", async () => {
+    const listings = afterList("rets_property");
+    for (const text of ["tell me more about LA1_UserLastName", "what is LA1_UserLastName", "explain LA1_UserLastName", "define LA1_UserLastName", "LA1_UserLastName", "LA1_UserLastName?", "la1_userlastname", "what does LA1_UserLastName mean?"]) {
+      const i = await listings(text);
+      assert.equal(i.intent, "knowledge", `${text}: ${i.intent} (${i.reasoning})`);
+      assert.deepEqual(i.knowledge?.field, { name: "LA1_UserLastName", table: "rets_property" }, text);
+    }
+    assert.deepEqual((await listings("latlonfill")).knowledge?.field, { name: "latlonfill", table: "rets_property" }, "a plain-word column after its table's list");
+    assert.deepEqual((await afterList("california_sold")("City")).knowledge?.field, { name: "City", table: "california_sold" });
+    // A column in both tables follows the list that was shown, or the table named.
+    assert.deepEqual((await afterList("california_sold")("AssociationFee")).knowledge?.field, { name: "AssociationFee", table: "california_sold" });
+    assert.deepEqual((await cold("Explain AssociationFee (california_sold)")).knowledge?.field, { name: "AssociationFee", table: "california_sold" });
+    assert.deepEqual((await cold("explain AssociationFee in table rets_property")).knowledge?.field, { name: "AssociationFee", table: "rets_property" });
+    // With no list in the thread, an identifier-shaped name is still a column.
+    assert.deepEqual((await cold("BuyerAgentLastName")).knowledge?.field, { name: "BuyerAgentLastName", table: "california_sold" });
+    assert.deepEqual((await cold("what is BuyerAgentLastName?")).knowledge?.field, { name: "BuyerAgentLastName", table: "california_sold" });
+    assert.deepEqual((await cold("what is latlonfill")).knowledge?.field, { name: "latlonfill", table: "rets_property" }, "a cue with the column's exact spelling");
+    // Review F1/F4: a column in both tables, with no list or table named, is the table this assistant's notes explain
+    // ("meaning"), and the sales table when both do.
+    assert.deepEqual((await cold("what is DaysOnMarket?")).knowledge?.field, { name: "DaysOnMarket", table: "california_sold" });
+    assert.deepEqual((await cold("AssociationFee")).knowledge?.field, { name: "AssociationFee", table: "rets_property" });
+    assert.deepEqual((await cold("ViewYN")).knowledge?.field, { name: "ViewYN", table: "rets_property" });
+    // Not columns.
+    assert.equal((await cold("latlonfill")).knowledge?.field, undefined, "a bare plain word needs its table's list");
+    assert.equal((await cold("what is a view?")).knowledge?.field, undefined, "an ordinary word stays a term question");
+    assert.equal((await cold("homes in Irvine")).intent, "search");
+    assert.equal((await listings("what columns does california_sold have?")).knowledge?.columns?.table, "california_sold");
+  });
+});
+
+// Issues-3 U2 (D197; AC-I4): a definition asked after a snapshot is the definition; the figure is a button away.
+describe("router rules: a definition after a snapshot (Issues-3 U2, D197)", () => {
+  const MARKET_IRVINE: Ctx = { focus: { kind: "market", city: "Irvine", market: { metrics: [], scope: { cities: ["Irvine"] }, depth: "quick" } }, lastIntent: "market" };
+  const ask = (text: string, ctx: Ctx = {}) => classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+
+  test("IDX-RTR-279 D197: the city only in focus gives the definition with that city's figure offered; a city named or said as 'there' still adds the figure; every metric's figure button asks for that metric in that city", async () => {
+    const focusOnly = await ask("what does days on market mean?", MARKET_IRVINE);
+    assert.deepEqual([focusOnly.intent, focusOnly.knowledge?.metric, focusOnly.knowledge?.figure, focusOnly.filters, focusOnly.market], ["knowledge", "dom", { city: "Irvine" }, {}, undefined], focusOnly.reasoning);
+    assert.equal((await ask("what is the sale-to-list ratio?", MARKET_IRVINE)).knowledge?.figure?.city, "Irvine");
+    for (const [text, city] of [["what is DOM there?", "Irvine"], ["what is sale-to-list in Pasadena?", "Pasadena"], ["what is DOM in Irvine?", "Irvine"]] as const) {
+      const named = await ask(text, MARKET_IRVINE);
+      assert.deepEqual([named.intent, named.secondary, named.market?.scope.cities, named.knowledge?.figure], ["mixed", "knowledge", [city], undefined], `${text}: ${named.reasoning}`);
+    }
+    const cold = await ask("what does days on market mean?");
+    assert.deepEqual([cold.intent, cold.knowledge?.figure], ["knowledge", undefined], "no city anywhere: no offer");
+    // Review F1: a place the message names but this assistant does not know is never replaced by the focus city.
+    for (const text of ["what is DOM in Fresno?", "what is DOM in Irvin?"]) {
+      const unknown = await ask(text, MARKET_IRVINE);
+      assert.deepEqual([unknown.intent, unknown.knowledge?.figure, unknown.market?.scope.cities], ["knowledge", undefined, undefined], `${text}: ${unknown.reasoning}`);
+    }
+    // Review F2: after a comparison or a ranking, no one city is the subject, so none is offered or added.
+    const COMPARED: Ctx = { focus: { kind: "market", city: "Irvine", market: { metrics: [], scope: { cities: ["Irvine", "Pasadena"] }, depth: "quick" } }, lastIntent: "market" };
+    const RANKED: Ctx = { focus: { kind: "market", city: "Irvine", market: { metrics: [], scope: { cities: [] }, depth: "quick", ranking: { by: "median_price", order: "desc" } } as never }, lastIntent: "market" };
+    for (const [ctx, where] of [[COMPARED, "comparison"], [RANKED, "ranking"]] as const) {
+      const after = await ask("what does sale-to-list mean?", ctx);
+      assert.deepEqual([after.intent, after.knowledge?.metric, after.knowledge?.figure], ["knowledge", "sale_to_list", undefined], `after a ${where}: ${after.reasoning}`);
+    }
+    const { METRICS } = await import("../../src/agents/market-analytics/metrics.js");
+    const { figureAction } = await import("../../src/agents/knowledge/figure.js");
+    for (const [id, metric] of Object.entries(METRICS)) {
+      const action = figureAction(id, "Irvine");
+      assert.equal(action.label, `Irvine ${metric.label}`);
+      const sent = await ask(action.message);
+      assert.equal(sent.intent, "market", `${id}: "${action.message}" is ${sent.intent} (${sent.reasoning})`);
+      assert.deepEqual(sent.market?.scope.cities, ["Irvine"], id);
+      assert.ok(sent.market?.metrics.includes(id), `${id}: "${action.message}" asks for ${JSON.stringify(sent.market?.metrics)}`);
+    }
+  });
+});
+
+// Issues-3 U2 follow-up: "what does X mean in <city>?" and "… mean there?" name the city, so they are a definition plus
+// the figure (AC-K6), not a plain snapshot.
+describe("router rules: 'what does X mean in <city>?' (Issues-3 U2 follow-up)", () => {
+  const ask = (text: string, ctx: Ctx = {}) => classifyByRules(text, { session: sessionWith(ctx), knownCities: KNOWN_CITIES });
+
+  test("IDX-RTR-280 AC-K6: 'what does DOM mean in Irvine?' and 'what does DOM mean there?' are a definition plus that city's figure; a place that is not a city keeps the definition alone; data questions with 'what does' stay as they were", async () => {
+    for (const [text, ctx, city, query] of [
+      ["what does DOM mean in Irvine?", {}, "Irvine", "what does DOM mean?"],
+      ["What does days on market mean in Irvine", {}, "Irvine", "What does days on market mean"],
+      ["what does sale-to-list mean in Pasadena?", { focus: { kind: "market", city: "Irvine" }, lastIntent: "market" }, "Pasadena", "what does sale-to-list mean?"],
+      ["what does DOM mean there?", MARKET, "Pasadena", undefined],
+    ] as const) {
+      const i = await ask(text, ctx as Ctx);
+      assert.deepEqual([i.intent, i.secondary, i.market?.scope.cities, i.knowledge?.metric], ["mixed", "knowledge", [city], i.knowledge?.metric ?? "missing"], `${text}: ${i.intent} (${i.reasoning})`);
+      assert.ok(i.knowledge?.metric, `${text}: the metric is kept`);
+      if (query) assert.equal(i.knowledge?.query, query, `${text}: the city phrase is taken out of the question`);
+    }
+    // "it", "that" with a place still refers to the last answer's metric, never a term called "it".
+    const DOM_FOCUS: Ctx = { focus: { kind: "market", city: "Irvine", market: { metrics: ["dom"], scope: { cities: ["Irvine"] }, depth: "quick" } }, lastIntent: "market" };
+    for (const text of ["what does it mean in Irvine?", "what does that mean there?"]) {
+      const d = await ask(text, DOM_FOCUS);
+      assert.deepEqual([d.intent, d.knowledge?.deictic, d.knowledge?.metric], ["knowledge", true, "dom"], `${text}: ${d.reasoning}`);
+    }
+    const practice = await ask("what does escrow mean in real estate?");
+    assert.deepEqual([practice.intent, practice.knowledge?.figure], ["knowledge", undefined], practice.reasoning);
+    for (const [text, intent] of [["what does the market look like in Irvine?", "market"], ["how's DOM in Irvine?", "market"]] as const) {
+      assert.equal((await ask(text)).intent, intent, text);
+    }
+    assert.notEqual((await ask("what does $1M get you in Irvine?")).intent, "knowledge");
   });
 });

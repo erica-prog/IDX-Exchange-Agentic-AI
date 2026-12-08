@@ -56,7 +56,7 @@ test("IDX-EML-007 the market report is built from the market agent's own figures
     "How these numbers were computed", "Closed residential sales for Pasadena, 2026-03-31 to 2026-08-12 (441 sales).",
     "This report was requested in a chat",
   ].map((s) => s.replace("&#39;", "'")));
-  assert.match(html, /<strong>My read:<\/strong> Pasadena looks like a seller's market: sellers got 103.2% of list price on average, 55% sold above asking and 17% had a price cut before selling\. Days to contract is in the middle\. Expect competition for well-priced homes\./);
+  assert.match(html, /<strong>My read:<\/strong> Pasadena looks like a seller's market: sellers got 103.2% of the final list price on average, 55% sold above asking and 17% had a price cut before selling\. Days to contract is in the middle\. Expect competition for well-priced homes\./);
   // Excluded months are muted italics; counted months are not.
   assert.match(html, /font-style:italic;">Mar\*<\/td>/);
   assert.doesNotMatch(html, /font-style:italic;">Apr</);

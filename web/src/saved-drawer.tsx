@@ -1,9 +1,10 @@
-// The Saved Homes drawer (plan chat-ux-refresh, D147, AC-W8): opens from the header, lists the shortlist with each
-// home's status, price type and the day it was saved, and closes with Escape or its close button, returning focus
+// The Saved Homes drawer (plan chat-ux-refresh, D147, AC-W8; Issues-2 D170): opens from the header, lists the shortlist
+// with each home's photo, status, price type and the day it was saved, and its actions (View details, Email me listing
+// for an active home, Remove), and closes with Escape or its close button, returning focus
 // to the button that opened it. It exists in the page only while open, so a closed drawer is never tabbable.
 
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { HomeArt } from "./home-art.js";
 import type { SavedHome } from "./saved.js";
@@ -13,15 +14,37 @@ function savedOn(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+/** The saved photo at 16:10, or the illustration when there is none or the link has expired (D170, AC-S1). */
+function SavedThumb({ home }: { home: SavedHome }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="saved-thumb">
+      {home.photo && !failed ? (
+        <img src={home.photo} alt={`Listing photo of ${home.name}, ${home.city}`} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      ) : (
+        <HomeArt id={home.id} kind={home.kind} compact />
+      )}
+    </div>
+  );
+}
+
 export function SavedDrawer({
   homes,
   onClose,
   onRemove,
+  onOpen,
+  onEmail,
+  busy = false,
   persisted,
 }: {
   homes: SavedHome[];
   onClose: () => void;
   onRemove: (id: string) => void;
+  /** "View details": opens the home in the conversation by its ID (D170). */
+  onOpen: (home: SavedHome) => void;
+  /** "Email me listing", active homes only: starts the email preview; nothing is sent until "send". */
+  onEmail: (home: SavedHome) => void;
+  busy?: boolean;
   persisted: boolean;
 }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -69,7 +92,7 @@ export function SavedDrawer({
           <ul className="saved-list">
             {homes.map((h) => (
               <li key={h.id} className="saved-item">
-                <HomeArt id={h.id} kind={h.kind} compact />
+                <SavedThumb home={h} />
                 <div className="saved-body">
                 <div className="saved-top">
                   <strong className="tabular">${h.price.toLocaleString()}</strong>
@@ -85,7 +108,15 @@ export function SavedDrawer({
                   {h.status === "Sold" ? "Sale price, not for sale" : "Asking price"} · saved {savedOn(h.savedAt)}; check the listing source for today's status.
                 </p>
                 <div className="saved-actions">
-                  <button type="button" onClick={() => onRemove(h.id)} aria-label={`Remove ${h.name} from saved homes`}>
+                  <button type="button" className="saved-open" disabled={busy} onClick={() => onOpen(h)} aria-label={`View details for ${h.name}`}>
+                    View details
+                  </button>
+                  {h.status === "Active" ? (
+                    <button type="button" className="saved-email" disabled={busy} onClick={() => onEmail(h)} aria-label={`Email me the listing for ${h.name}`}>
+                      Email me listing
+                    </button>
+                  ) : null}
+                  <button type="button" className="saved-remove" onClick={() => onRemove(h.id)} aria-label={`Remove ${h.name} from saved homes`}>
                     Remove
                   </button>
                 </div>
@@ -100,8 +131,8 @@ export function SavedDrawer({
           </div>
         )}
         <p className="saved-foot">
-          {persisted ? "Saved homes stay in this browser only (up to 50; the oldest is dropped first)." : "This browser isn't keeping data, so the list lasts for this visit only."} To
-          ask about a home, open it from the conversation where it was shown.
+          {persisted ? "Saved homes stay in this browser only (up to 50; the oldest is dropped first)." : "This browser isn't keeping data, so the list lasts for this visit only."} View
+          details opens the home in this conversation with today's listing data.
         </p>
       </aside>
     </>

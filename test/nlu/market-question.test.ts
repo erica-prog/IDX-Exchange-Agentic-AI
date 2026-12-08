@@ -43,6 +43,40 @@ describe("market question parsing", () => {
     assert.deepEqual(q.scope.cities, ["Pasadena"]);
   });
 
+  test("IDX-MQ-023 D192: a comparison keeps the cities in the order named, not the longest names first, up to five, and lists the rest as left out", async () => {
+    const cities = ["Glendale", "Pasadena", "Burbank", "Arcadia", "Pomona", "Claremont", "Upland", "Rancho Palos Verdes", "Rolling Hills Estates"];
+    const q = await parseMarketQuestion("compare Glendale, Pasadena, Burbank, Rancho Palos Verdes and Rolling Hills Estates", cities);
+    assert.deepEqual(q.scope.cities, ["Burbank", "Glendale", "Pasadena", "Rancho Palos Verdes", "Rolling Hills Estates"]);
+    assert.equal(q.leftOutCities, undefined);
+    const four = await parseMarketQuestion("compare Pasadena, Burbank, Glendale and Arcadia", cities);
+    assert.deepEqual(four.scope.cities, ["Arcadia", "Burbank", "Glendale", "Pasadena"], "four named, four compared");
+    const seven = await parseMarketQuestion("compare Pasadena, Burbank, Glendale, Arcadia, Pomona, Claremont and Upland", cities);
+    assert.deepEqual(seven.scope.cities, ["Arcadia", "Burbank", "Glendale", "Pasadena", "Pomona"]);
+    assert.deepEqual(seven.leftOutCities, ["Claremont", "Upland"], "the first five named are kept");
+    const long = await parseMarketQuestion("compare Pomona, Claremont, Upland, Arcadia, Burbank, Rancho Palos Verdes", cities);
+    assert.deepEqual(long.leftOutCities, ["Rancho Palos Verdes"], "a long name does not jump the queue");
+  });
+
+  test("IDX-MQ-024 defect: a ranking's order follows its words: lowest, fewest and shortest rank from the bottom, and the slowest markets are the ones with the most days on market", async () => {
+    const order = async (text: string) => (await parseMarketQuestion(text, CITIES)).ranking;
+    assert.deepEqual(await order("which cities have the lowest days on market?"), { by: "dom", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities have the shortest days on market?"), { by: "dom", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities are the slowest?"), { by: "dom", order: "desc", limit: 5 });
+    assert.deepEqual(await order("slowest markets"), { by: "dom", order: "desc", limit: 5 });
+    assert.deepEqual(await order("fastest cities"), { by: "dom", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities have the lowest price per square foot?"), { by: "ppsf", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities have the highest price per sq ft?"), { by: "ppsf", order: "desc", limit: 5 });
+    assert.deepEqual(await order("cities with the fewest sales"), { by: "sold_count", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities have the most sales?"), { by: "sold_count", order: "desc", limit: 5 });
+    assert.deepEqual(await order("cheapest cities"), { by: "median_price", order: "asc", limit: 5 });
+    assert.deepEqual(await order("most affordable cities"), { by: "median_price", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities have the longest days on market?"), { by: "dom", order: "desc", limit: 5 });
+    // Review F3: the busiest markets have the most sales; the most active are the fast ones, the least active the slow ones.
+    assert.deepEqual(await order("which cities are the busiest?"), { by: "sold_count", order: "desc", limit: 5 });
+    assert.deepEqual(await order("most active markets"), { by: "dom", order: "asc", limit: 5 });
+    assert.deepEqual(await order("which cities are the least active?"), { by: "dom", order: "desc", limit: 5 });
+  });
+
   test("IDX-MQ-021 windows and target prices", () => {
     assert.deepEqual(parseWindow("over the last 6 months"), { months: 6, label: "the last 6 months" });
     assert.deepEqual(parseWindow("in the past quarter"), { months: 3, label: "the last 3 months" });

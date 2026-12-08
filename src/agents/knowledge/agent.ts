@@ -7,11 +7,16 @@ import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, KnowledgeAsk } from "../../nlu/interpretation.js";
 import { DEFAULT_SNAPSHOT_METRICS, METRICS, type MetricDef, type MetricId } from "../market-analytics/metrics.js";
 import type { AgentReply } from "../property-search/agent.js";
-import { followUp, type FollowUp } from "../../presentation/follow-up.js";
-import type { MetricCompareView, ReplyView } from "../../presentation/reply-view.js";
+import { followUp, withInlineHint, type FollowUp } from "../../presentation/follow-up.js";
+import type { ReferenceAnswerView, ReplyView } from "../../presentation/reply-view.js";
+import { lessonNamedIn } from "../../presentation/primer-lessons.js";
 import { LOW_VOLUME_SALES } from "../market-analytics/facts.js";
 import { runKnowledgeSearch, type KnowledgeFn, type KnowledgeHit, type KnowledgeResult } from "./python-bridge.js";
-import { fieldPassage, sectionOf, sectionPassages } from "./sections.js";
+import { noticeView, passageOf, referenceView } from "./reference-view.js";
+import { columnsBrief } from "./columns-brief.js";
+import { columnPassages } from "./columns.js";
+import { hasFigure, withFigureOffer } from "./figure.js";
+import { columnsPassage, fieldPassage, sectionOf, sectionPassages } from "./sections.js";
 
 export interface KnowledgeDeps {
   knowledge?: KnowledgeFn;
@@ -86,6 +91,34 @@ export const MORE_AGAIN_FOLLOW_UP = followUp('Say "tell me more" to keep going, 
 /** After a short definition: more of the passage, or its sources. */
 export const MORE_FOLLOW_UP = followUp('Say "tell me more" for the full passage, or "why?" for where it came from.', [{ label: "Tell me more", message: "tell me more" }]);
 
+/**
+ * F4: a table's column list, quoted whole in the form the california_sold notes already answered with. The short answer
+ * would keep only the intro of a list it filters as technical (the listings table's "decimal" columns).
+ */
+export function formatColumnsAnswer(hit: KnowledgeHit): FormattedKnowledge {
+  const source = `Source: ${sourceLabel(hit)}.`;
+  return { text: [`*${hit.term}*`, hit.text, source].join("\n"), shown: [hit], followUp: WHY_FOLLOW_UP, view: referenceView({ title: hit.term, lead: hit.text, hits: [hit], source }) };
+}
+
+/** F4: what each table holds, and the question that lists the other table's columns. */
+const OTHER_TABLE: Record<string, { table: string; holds: string; label: string }> = {
+  california_sold: { table: "rets_property", holds: "active listings", label: "Active listings columns" },
+  rets_property: { table: "california_sold", holds: "closed sales", label: "Sold homes columns" },
+};
+
+/**
+ * After a table's column list: the other table's list as a button. With no table named ("the dataset"), the line says
+ * which table was shown and where the other kind of home lives (owner-approved WhatsApp change).
+ */
+export function columnsFollowUp(table: string, named: boolean): { followUp: FollowUp; note?: string } | null {
+  const other = OTHER_TABLE[table];
+  if (!other) return null;
+  const message = `what columns does ${other.table} have?`;
+  const note = named ? undefined : `The data has two tables: this is ${table} (${OTHER_TABLE[other.table]!.holds}); ${other.holds} are in ${other.table}.`;
+  const text = `${note ? `${note} ` : ""}Say "${message}" for the ${other.holds} table, or "why?" for where it came from.`;
+  return { followUp: followUp(text, [{ label: other.label, message }]), ...(note ? { note } : {}) };
+}
+
 /** The first sentences of a long passage, cut at a sentence or line boundary once `words` is reached. */
 export function excerpt(text: string, words: number = SUMMARY_EXCERPT_WORDS): { text: string; truncated: boolean } {
   const pieces = text.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
@@ -100,25 +133,59 @@ export function excerpt(text: string, words: number = SUMMARY_EXCERPT_WORDS): { 
   return { text: kept.join(" ").replace(/\s+\*/g, "\n*").trim(), truncated };
 }
 
+/** Issues-2 D166: "unavailable" and "not covered" keep their own words, in the same frame as every answer. */
+const UNAVAILABLE_REPLY = (): FormattedKnowledge => ({ text: UNAVAILABLE, shown: [], view: noticeView("unavailable", UNAVAILABLE) });
+const NOT_COVERED_REPLY = (): FormattedKnowledge => ({ text: NOT_COVERED, shown: [], view: noticeView("not-covered", NOT_COVERED) });
+
+const DIFFERS = "Where the two definitions differ, the numbers I quote follow my own rule.";
+
 export function formatKnowledgeReply(result: KnowledgeResult): FormattedKnowledge {
   // "Unavailable" is not "no": the sources may well cover it, the retriever just could not run.
-  if (result.error) return { text: UNAVAILABLE, shown: [] };
-  if (result.abstain || !result.hits.length) return { text: NOT_COVERED, shown: [] };
+  if (result.error) return UNAVAILABLE_REPLY();
+  if (result.abstain || !result.hits.length) return NOT_COVERED_REPLY();
   const top = result.hits[0]!;
   const companion = companionOf(result.hits);
   const topText = top.source === "summary" ? excerpt(top.text).text : top.text;
   const blocks: string[] = [`${heading(top)}\n${topText}\n${sourceLine(top)}`];
+  const callouts: ReferenceAnswerView["callouts"] = [];
+  let summaryCity: string | undefined;
   if (companion) {
     blocks.push(`${heading(companion)}\n${companion.text}\n${sourceLine(companion)}`);
     const differs = (DOCUMENT_SOURCES.has(top.source) && OWN_SOURCES.has(companion.source)) || (OWN_SOURCES.has(top.source) && DOCUMENT_SOURCES.has(companion.source));
-    if (differs) blocks.push("Where the two definitions differ, the numbers I quote follow my own rule.");
+    if (differs) {
+      blocks.push(DIFFERS);
+      callouts.push({ label: "In this assistant's numbers", text: DIFFERS, tone: "assistant" });
+    }
   }
   if (top.source === "summary") {
     const city = top.term.replace(/\s+summary$/i, "");
-    blocks.push(`That is a saved document, not a live read. Ask "how's the market in ${city}?" for the current numbers. Ask "the full analysis for ${city}" for the whole picture.`);
+    const notLive = `That is a saved document, not a live read. ${savedSummaryAsks(city)}`;
+    blocks.push(notLive);
+    // F5 (D179): the web card says the caution plainly; its two asks are buttons.
+    callouts.push({ label: "Not a live read", text: "That is a saved document, not a live read.", tone: "note" });
+    summaryCity = city;
   }
+  const shown = companion ? [top, companion] : [top];
+  const view = referenceView({
+    title: heading(top),
+    hits: shown,
+    passages: [passageOf({ ...top, text: topText }, heading(top), sourceLine(top)), ...(companion ? [passageOf(companion, heading(companion), sourceLine(companion))] : [])],
+    callouts,
+    source: sourceLine(top),
+  });
   // D143: a stale index is named in the provenance ("why?" and the web's source disclosure), not in the answer.
-  return { text: blocks.join("\n\n"), shown: companion ? [top, companion] : [top], ...(top.source === "summary" ? {} : { followUp: WHY_FOLLOW_UP }) };
+  const live = summaryCity
+    ? withInlineHint(undefined, { text: savedSummaryAsks(summaryCity) }, [
+        { label: `Market in ${summaryCity} now`, message: `how's the market in ${summaryCity}?` },
+        { label: "Full analysis", message: `the full analysis for ${summaryCity}` },
+      ])
+    : undefined;
+  return { text: blocks.join("\n\n"), shown, view, ...(top.source === "summary" ? (live ? { followUp: live } : {}) : { followUp: WHY_FOLLOW_UP }) };
+}
+
+/** A saved summary's typed asks for the live numbers. */
+function savedSummaryAsks(city: string): string {
+  return `Ask "how's the market in ${city}?" for the current numbers. Ask "the full analysis for ${city}" for the whole picture.`;
 }
 
 /** Where a passage comes from, as a reader would name it (D82). */
@@ -169,8 +236,8 @@ function metricFor(ask: KnowledgeAsk | undefined): MetricDef | undefined {
  * then the source in one line, naming the document's own definition when it differs. Detail waits for "tell me more".
  */
 export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk): FormattedKnowledge {
-  if (result.error) return { text: UNAVAILABLE, shown: [] };
-  if (result.abstain || !result.hits.length) return { text: NOT_COVERED, shown: [] };
+  if (result.error) return UNAVAILABLE_REPLY();
+  if (result.abstain || !result.hits.length) return NOT_COVERED_REPLY();
   const top = result.hits[0]!;
   // A saved summary is a document with a date: shown as before.
   if (top.source === "summary") return formatKnowledgeReply(result);
@@ -190,34 +257,58 @@ export function formatShortKnowledge(result: KnowledgeResult, ask?: KnowledgeAsk
     ? `${metric.plain} A higher value means ${metric.higherMeans}.`
     : plainSentences(primary.text, asksMethod ? 3 : 2, asksMethod ? 90 : 60) || primary.text;
   const lines = [`*${title}*`, lead];
+  const callouts: ReferenceAnswerView["callouts"] = [];
   // Asked by another name ("list-to-close ratio"): this assistant's rule says which figure that is.
   const otherName = metric && own && !(ask?.query ?? "").toLowerCase().includes(metric.label.split(/\s+/)[0]!);
-  if (otherName) lines.push(`In this assistant's numbers: ${plainSentences(own!.text, 2, 70)}`);
-  if (!metric && own && doc && primary === doc) lines.push(`In this assistant's numbers: ${plainSentences(own.text, 1)}`);
+  if (otherName) {
+    const rule = plainSentences(own!.text, 2, 70);
+    lines.push(`In this assistant's numbers: ${rule}`);
+    callouts.push({ label: "In this assistant's numbers", text: rule, tone: "assistant" });
+  }
+  if (!metric && own && doc && primary === doc) {
+    const rule = plainSentences(own.text, 1);
+    lines.push(`In this assistant's numbers: ${rule}`);
+    callouts.push({ label: "In this assistant's numbers", text: rule, tone: "assistant" });
+  }
   let source = `Source: ${sourceLabel(primary)}.`;
   const other = primary === own ? doc : own ?? pair.find((h) => h !== primary);
   if (other && primary === own) {
     const theirs = plainSentences(other.text, 1, 30);
     source += ` The ${sourceLabel(other)}${theirs ? `, defines it as: "${theirs.replace(/\.$/, "")}."` : " also explains it."} The numbers I quote follow this assistant's rule.`;
+    if (theirs) callouts.push({ label: capitalize(sourceLabel(other)), text: theirs, tone: "document" });
   }
   // A second document (a field's standard description beside this project's column note) gets its own short line.
   if (other && primary !== own && DOCUMENT_SOURCES.has(other.source)) {
     const theirs = plainSentences(other.text, 1, 40);
-    if (theirs) lines.push(`${capitalize(sourceLabel(other))}: ${theirs}`);
+    if (theirs) {
+      lines.push(`${capitalize(sourceLabel(other))}: ${theirs}`);
+      callouts.push({ label: capitalize(sourceLabel(other)), text: theirs, tone: "document" });
+    }
   }
   lines.push(source);
-  // D138: a metric this assistant computes, with a document's own definition beside it, as two cards.
-  const view: MetricCompareView | undefined = metric && own && doc
+  const shown = other ? [primary, other] : [primary];
+  // D138, D164: a metric this assistant computes keeps its rule beside a document's definition, with the primer on or
+  // off; only the order follows the text (the primer's definition first when the primer leads).
+  const compareMetric = asksMethod ? undefined : metricFor(ask);
+  const compare: ReferenceAnswerView["compare"] = compareMetric && own && doc
     ? {
-        kind: "metricCompare",
-        title: capitalize(metric.label),
-        lead: metric.plain,
-        assistant: { title: "Assistant calculation", badge: "Used for assistant statistics", text: metric.definition, minSales: metric.minSales, cautionBelow: LOW_VOLUME_SALES },
+        order: primerFirst ? "document-first" : "assistant-first",
+        assistant: { title: "Assistant calculation", badge: "Used for assistant statistics", text: compareMetric.definition, minSales: compareMetric.minSales, cautionBelow: LOW_VOLUME_SALES },
         document: { title: `${doc.source === "primer" ? "Primer" : "Reference"} definition`, badge: capitalize(sourceLabel(doc)), text: plainSentences(doc.text, 2, 40) || doc.text },
         note: "Where the definitions differ, the figures this assistant reports follow its own calculation.",
       }
     : undefined;
-  return { text: lines.join("\n"), shown: other ? [primary, other] : [primary], followUp: MORE_FOLLOW_UP, ...(view ? { view } : {}) };
+  const view = referenceView({
+    // AC-R1: one title for one subject, whichever passage leads ("DOM" with the primer on is still "Days on market").
+    title: compareMetric && compare ? capitalize(compareMetric.label) : title,
+    lead,
+    hits: shown,
+    // The comparison shows both definitions, so the call-outs that repeat them are left to the text.
+    callouts: compare ? [] : callouts,
+    ...(compare ? { compare } : {}),
+    source: `Source: ${shown.map(sourceLabel).join("; ")}.`,
+  });
+  return { text: lines.join("\n"), shown, followUp: MORE_FOLLOW_UP, view };
 }
 
 /** "Why?" after a definition (D82): each source by name and what it contributed. Retrieval scores stay in the turn log. */
@@ -276,41 +367,52 @@ export function formatSectionAnswer(section: string, options: { strict?: boolean
   const passages = sectionPassages(section);
   if (!passages.length) return null;
   const title = sectionTitle(passages);
-  const rows = passages.filter((p) => p.chunkId.includes(":row-"));
-  const intro = passages.find((p) => !p.chunkId.includes(":row-") && !/analyst note/i.test(p.term));
-  const notes = passages.filter((p) => /analyst note/i.test(p.term));
+  // F8 (Issues-3 R1): the transaction lifecycle is told as its Stage passages in order. A stage is shortened to its
+  // first sentences, so it is left out of the seen list and "tell me more" still gives it whole.
+  const staged = section === "primer:2";
+  const stageNumber = (p: KnowledgeHit) => Number(/^Stage\s+(\d+)/i.exec(p.term)?.[1] ?? 0);
+  const isRow = (p: KnowledgeHit) => (staged ? stageNumber(p) > 0 : p.chunkId.includes(":row-"));
+  const rows = passages.filter(isRow);
+  if (staged) rows.sort((a, b) => stageNumber(a) - stageNumber(b));
+  const intro = passages.find((p) => !isRow(p) && !/analyst note/i.test(p.term));
+  const notes = passages.filter((p) => !isRow(p) && p !== intro && (staged || /analyst note/i.test(p.term)));
+  const short = (p: KnowledgeHit) => (staged ? plainSentences(p.text, 2, 60) || p.text : p.text);
+  const rowLine = (p: KnowledgeHit) => (staged ? short(p) : rowText(p));
+  const noteLabel = (p: KnowledgeHit) => (staged ? p.term : "Analyst note");
+  const counted = staged ? `${rows.length} stages this primer describes.` : `${rows.length} ${title.toLowerCase()} this primer explains, not every MLS category.`;
   const lines = [`*${title}*`];
   if (intro) lines.push(plainSentences(intro.text, 2, 60) || intro.text);
   if (rows.length) {
-    lines.push("", `The primer explains ${rows.length} ${title.toLowerCase()}:`);
+    lines.push("", staged ? `The primer describes ${rows.length} stages:` : `The primer explains ${rows.length} ${title.toLowerCase()}:`);
     // Whole rows (review F1): a shortened row would make "there is nothing more in it" untrue.
-    for (const row of rows) lines.push(`• *${row.term}*: ${rowText(row)}`);
+    for (const row of rows) lines.push(`• *${row.term}*: ${rowLine(row)}`);
   }
-  for (const note of notes) lines.push("", `Analyst note: ${note.text}`);
+  for (const note of notes) lines.push("", `${noteLabel(note)}: ${short(note)}`);
   const doc = passages[0]!;
-  let source = `Source: ${doc.title}, ${doc.section.split(",")[0]}. These are the ${rows.length} ${title.toLowerCase()} this primer explains, not every MLS category.`;
+  let source = `Source: ${doc.title}, ${doc.section.split(",")[0]}. These are the ${counted}`;
   const examples = section === "primer:9" && !options.strict ? propertyTypeExamples() : null;
   if (examples) source += ` The MLS PropertyType field also uses values such as ${examples} (Trestle field list).`;
   lines.push("", source);
+  const whole = (p: KnowledgeHit) => !staged || (p === intro ? plainSentences(p.text, 2, 60) || p.text : short(p)) === p.text;
   return {
     text: lines.join("\n"),
     shown: passages,
-    seen: passages.map((p) => p.chunkId),
+    seen: passages.filter(whole).map((p) => p.chunkId),
     ...(section === "primer:9" ? { followUp: TYPES_FOLLOW_UP } : {}),
-    view: {
-      kind: "sectionCards",
+    // D163: the whole section as the lesson card, one card per row in the primer's order.
+    view: referenceView({
       title,
-      intro: intro ? plainSentences(intro.text, 2, 60) || intro.text : "",
-      count: rows.length,
+      ...(intro ? { lead: plainSentences(intro.text, 2, 60) || intro.text } : {}),
+      hits: intro ? [intro, ...passages.filter((p) => p !== intro)] : passages,
       cards: rows.map((row) => ({
         name: row.term,
-        definition: rowText(row),
+        definition: rowLine(row),
         ...(section === "primer:9" && TYPE_SEARCH[row.term] && row.term !== "Manufactured" ? { search: TYPE_SEARCH[row.term] } : {}),
       })),
-      ...(notes.length ? { note: notes.map((n) => n.text).join(" ") } : {}),
-      source: `${doc.title}, ${doc.section.split(",")[0]}`,
+      callouts: notes.map((n) => ({ label: noteLabel(n), text: short(n), tone: "note" as const })),
       ...(examples ? { alsoKnown: `The MLS PropertyType field also uses values such as ${examples} (Trestle field list).` } : {}),
-    },
+      source: `Source: ${doc.title}, ${doc.section.split(",")[0]}. These are the ${counted}`,
+    }),
   };
 }
 
@@ -349,7 +451,14 @@ export function formatRowComparison(query: string, hits: readonly KnowledgeHit[]
   if (!left || !right || left === right) return null;
   const pair = rows.filter((r) => r === left || r === right);
   const doc = pair[0]!;
+  const view = referenceView({
+    title: `${left.term} vs. ${right.term}`,
+    hits: pair,
+    cards: pair.map((r) => ({ name: r.term, definition: rowText(r), ...(TYPE_SEARCH[r.term] && r.term !== "Manufactured" ? { search: TYPE_SEARCH[r.term] } : {}) })),
+    source: `Source: ${doc.title}, ${doc.section.split(",")[0]}.`,
+  });
   return {
+    view,
     text: [
       `*${left.term} vs. ${right.term}*`,
       ...pair.map((r) => `• *${r.term}*: ${rowText(r)}`),
@@ -386,8 +495,8 @@ const MORE_PER_TURN = 2;
  * at most two passages a turn. When nothing new is left it says so and offers a next step instead of the same text.
  */
 export function formatMoreKnowledge(result: KnowledgeResult, seen: readonly string[], subject: string, isMetric = false): IncrementalKnowledge {
-  if (result.error) return { text: UNAVAILABLE, shown: [], seen: [] };
-  if (result.abstain || !result.hits.length) return { text: NOT_COVERED, shown: [], seen: [] };
+  if (result.error) return { ...UNAVAILABLE_REPLY(), seen: [] };
+  if (result.abstain || !result.hits.length) return { ...NOT_COVERED_REPLY(), seen: [] };
   const done = new Set(seen);
   const candidates: Array<{ hit: KnowledgeHit; key: string }> = [];
   const add = (hit: KnowledgeHit, key = hit.chunkId) => {
@@ -399,23 +508,29 @@ export function formatMoreKnowledge(result: KnowledgeResult, seen: readonly stri
   const section = top.map((h) => sectionOf(h.chunkId)).find((s): s is string => Boolean(s));
   if (section) for (const h of sectionPassages(section)) add(h);
   if (!candidates.length) {
-    return {
-      text: `That's everything my reference material has on ${subject} (${result.hits.slice(0, 2).map(sourceLabel).join("; ")}).${isMetric ? ` Ask how it looks in a city, for example "${subject} in Pasadena".` : " Ask about a related term."}`,
-      shown: [],
-      seen: [],
-      followUp: WHY_FOLLOW_UP,
-    };
+    const text = `That's everything my reference material has on ${subject} (${result.hits.slice(0, 2).map(sourceLabel).join("; ")}).${isMetric ? ` Ask how it looks in a city, for example "${subject} in Pasadena".` : " Ask about a related term."}`;
+    return { text, shown: [], seen: [], followUp: WHY_FOLLOW_UP, view: noticeView("nothing-more", text, result.hits.slice(0, 2)) };
   }
   const now = candidates.slice(0, MORE_PER_TURN);
   const blocks = now.map(({ hit }) => `${heading(hit)}\n${hit.text}\n${sourceLine(hit)}`);
   const families = new Set(now.map(({ hit }) => (OWN_SOURCES.has(hit.source) ? "own" : "doc")));
-  if (families.size > 1) blocks.push("Where the two definitions differ, the numbers I quote follow my own rule.");
+  if (families.size > 1) blocks.push(DIFFERS);
   const more = candidates.length > now.length;
+  // D165: "tell me more" is the same lesson card, marked "continued", each passage under its own heading.
+  const view = referenceView({
+    title: capitalize(subject),
+    hits: now.map((c) => c.hit),
+    passages: now.map(({ hit }) => passageOf(hit, heading(hit), sourceLine(hit))),
+    callouts: families.size > 1 ? [{ label: "In this assistant's numbers", text: DIFFERS, tone: "assistant" }] : [],
+    continued: true,
+    source: `Source: ${now.map((c) => sourceLabel(c.hit)).join("; ")}.`,
+  });
   return {
     text: blocks.join("\n\n"),
     shown: now.map((c) => c.hit),
     seen: now.map((c) => c.key),
     followUp: more ? MORE_AGAIN_FOLLOW_UP : WHY_FOLLOW_UP,
+    view,
   };
 }
 
@@ -443,6 +558,8 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
         ...(ask.metric ? { metric: ask.metric } : {}),
         ...(ask.sources ? { sources: ask.sources } : {}),
         ...(ask.section ? { section: ask.section } : {}),
+        ...(ask.columns ? { columns: ask.columns } : {}),
+        ...(ask.field ? { field: ask.field } : {}),
         seen: [...new Set([...(ask.full ? ask.seen ?? [] : []), ...seen])],
       },
     },
@@ -452,14 +569,31 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
     const whole = formatSectionAnswer(ask.section, { strict: ask.strict });
     if (whole) {
       const done = new Set(ask.full ? ask.seen ?? [] : []);
-      if (ask.full && whole.seen.every((id) => done.has(id))) {
-        const subject = sectionTitle(whole.shown).toLowerCase();
+      const subject = sectionTitle(whole.shown).toLowerCase();
+      // F8: a section told in shortened passages (the transaction stages) gives them whole on "tell me more", two a turn.
+      const unseen = whole.shown.filter((p) => !done.has(p.chunkId));
+      if (ask.full && unseen.length) {
+        const more = formatMoreKnowledge({ hits: unseen, abstain: false, reason: "", bestCosine: 1, sources: [], floors: {}, stale: [] }, [...done], subject);
         return {
-          reply: `That's the whole primer section on ${subject}; there is nothing more in it. I can compare two types, or search homes of one type.`,
+          reply: more.text,
+          summary: `more of the primer's ${subject}`,
+          provenance: sectionProvenance(whole.shown, false),
+          pendingQuestion: null,
+          ...(more.followUp ? { followUp: more.followUp } : {}),
+          ...(more.view ? { view: more.view } : {}),
+          sessionChanges: remember(more.seen),
+        };
+      }
+      if (ask.full) {
+        const types = ask.section === "primer:9";
+        const reply = `That's the whole primer section on ${subject}; there is nothing more in it.${types ? " I can compare two types, or search homes of one type." : ""}`;
+        return {
+          reply,
+          view: noticeView("nothing-more", reply, whole.shown),
           summary: `nothing more on ${subject}`,
           provenance: sectionProvenance(whole.shown, false),
           pendingQuestion: null,
-          followUp: TYPES_FOLLOW_UP,
+          ...(types ? { followUp: TYPES_FOLLOW_UP } : {}),
           sessionChanges: remember([]),
         };
       }
@@ -478,11 +612,30 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
   const retrieve = deps.knowledge ?? runKnowledgeSearch;
   // D85: the primer first; every source when the primer has nothing on it.
   const sources = ask.sources ?? (ask.preferPrimer ? ["primer"] : undefined);
-  let result = await retrieve(ask.query, { topK: 3, ...(sources ? { sources } : {}) });
-  if (ask.preferPrimer && !ask.sources && !result.error && result.abstain) result = await retrieve(ask.query, { topK: 3 });
+  // F4: a table's column list is read from the schema notes, not ranked (the retriever puts other schema notes first).
+  const listed = ask.columns ? columnsPassage(ask.columns.table) : undefined;
+  // Issues-3 D194: one column, by its exact name, from its own sources; the retriever would rank another field first.
+  const fieldHits = ask.field && !ask.strict && !listed ? columnPassages(ask.field.name, ask.field.table) : [];
+  let result: KnowledgeResult = listed
+    ? { hits: [listed], abstain: false, reason: "", bestCosine: 1, sources: ["schema"], floors: {}, stale: [] }
+    : fieldHits.length
+      ? { hits: fieldHits, abstain: false, reason: `exact column name ${ask.field!.name} in ${ask.field!.table}`, bestCosine: 1, sources: [...new Set(fieldHits.map((h) => h.source))], floors: {}, stale: [] }
+      : await retrieve(ask.query, { topK: 3, ...(sources ? { sources } : {}) });
+  const exact = Boolean(listed) || fieldHits.length > 0;
+  if (!exact && ask.preferPrimer && !ask.sources && !result.error && result.abstain) result = await retrieve(ask.query, { topK: 3 });
+  // Issues-2 R2: a question that names a primer section ("explain the commission structure and agent fields") is
+  // answered from that section, not from a field list that happens to rank first on the same words.
+  const named = !exact && !ask.sources && !result.error && !ask.full ? lessonNamedIn(ask.query) : undefined;
+  if (named && result.hits[0] && (result.hits[0].source === "trestle" || result.hits[0].source === "schema")) {
+    const fromPrimer = await retrieve(ask.query, { topK: 3, sources: ["primer"] });
+    if (!fromPrimer.error && !fromPrimer.abstain && fromPrimer.hits.length) {
+      const rest = result.hits.filter((h) => !fromPrimer.hits.some((p) => p.chunkId === h.chunkId));
+      result = { ...fromPrimer, hits: [...fromPrimer.hits, ...rest].slice(0, 3) };
+    }
+  }
   // D84: the primer only, and say so plainly when it does not cover the question.
   if (ask.strict && !result.error && (result.abstain || !result.hits.length)) {
-    return { reply: PRIMER_NOT_COVERED, summary: "the primer does not cover that", provenance: ["The Real Estate Data Analyst Primer was searched and has no passage on that question."], pendingQuestion: null };
+    return { reply: PRIMER_NOT_COVERED, view: noticeView("primer-not-covered", PRIMER_NOT_COVERED), summary: "the primer does not cover that", provenance: ["The Real Estate Data Analyst Primer was searched and has no passage on that question."], pendingQuestion: null };
   }
   // A metric this assistant computes always shows its own rule beside a document's definition (AC-K9), even when the retriever ranked only documents.
   if (ask.metric && !result.error && !result.abstain && !result.hits.some((h) => OWN_SOURCES.has(h.source))) {
@@ -495,9 +648,21 @@ export async function ragAgent(session: UserSession, interp: Interpretation, dep
   // D142: "tell me more" adds only what was not shown; a saved summary keeps its own full reply.
   const incremental = ask.full && top?.source !== "summary"
     ? formatMoreKnowledge(result, ask.seen ?? [], subject, Boolean(ask.metric && ask.metric in METRICS))
-    : !ask.full && !result.error && !result.abstain ? formatRowComparison(ask.query, result.hits, session.discourse.focus?.city ?? session.discourse.lastReferencedCity) : null;
-  const formatted = incremental ?? (ask.full ? formatKnowledgeReply(result) : formatShortKnowledge(result, ask));
-  const { text, shown, followUp: next, view } = formatted;
+    : !ask.full && !exact && !result.error && !result.abstain ? formatRowComparison(ask.query, result.hits, session.discourse.focus?.city ?? session.discourse.lastReferencedCity) : null;
+  const formatted = incremental ?? (ask.full ? formatKnowledgeReply(result) : listed ? formatColumnsAnswer(listed) : formatShortKnowledge(result, ask));
+  const { text, shown } = formatted;
+  // F4 (D181): a table's column list, which the text quotes whole, is drawn as domain chip groups on the web.
+  const columns = !incremental && !ask.full && shown[0] && wholeIn(text, shown[0]) ? columnsBrief(shown[0]) : null;
+  const table = columns ? /^schema:columns:([a-z_]+?)(?:-\d+)?$/.exec(shown[0]!.chunkId)?.[1] : undefined;
+  const offer = table ? columnsFollowUp(table, ask.columns?.named ?? true) : null;
+  const shownView = columns ? { ...columns, ...(offer?.note ? { notes: [offer.note] } : {}) } : formatted.view;
+  // Issues-3 D195: a field card names its column, so the web can offer "Copy name" (the chips now explain, not copy).
+  const view = fieldHits.length && shownView?.kind === "referenceAnswer" ? { ...shownView, column: { name: ask.field!.name, table: ask.field!.table } } : shownView;
+  // Issues-3 D197: the city only in focus: its figure for this metric is offered in the closing line and as a button,
+  // also when the reference material is unavailable (the figure comes from the sales, not from it).
+  const figureCity = ask.figure?.city;
+  const offersFigure = Boolean(figureCity && ask.metric && hasFigure(ask.metric) && !ask.full && !incremental);
+  const next = offersFigure ? withFigureOffer(offer?.followUp ?? formatted.followUp, ask.metric!, figureCity!) : offer?.followUp ?? formatted.followUp;
   // Review F3: a document passage counts as seen only when every sentence of it was shown; a summary leaves the
   // rest for "tell me more". This assistant's own rule is keyed "#full" in formatMoreKnowledge, so its summary never hides it.
   const seenNow = incremental ? incremental.seen : shown.map((h) => (OWN_SOURCES.has(h.source) || wholeIn(text, h) ? h.chunkId : `${h.chunkId}#summary`));

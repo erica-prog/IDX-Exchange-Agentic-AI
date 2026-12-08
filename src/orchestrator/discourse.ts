@@ -1,6 +1,8 @@
 // Resolves follow-up language against what the conversation is focused on.
 
+import type { ExamplesView } from "../presentation/reply-view.js";
 import type { ActiveListing } from "../data/listings.js";
+import { homeLabel } from "../presentation/property-cards.js";
 import type { Discourse, Focus } from "../memory/session.js";
 import type { Reference } from "../nlu/interpretation.js";
 
@@ -73,7 +75,7 @@ function pick(
 }
 
 export function describeCandidates(candidates: Array<{ listing: ActiveListing; position: number }>): string {
-  return candidates.map((c) => `#${c.position} ${c.listing.address}, ${c.listing.city} ($${c.listing.price.toLocaleString("en-US")})`).join("\n");
+  return candidates.map((c) => `#${c.position} ${homeLabel(c.listing)} ($${c.listing.price.toLocaleString("en-US")})`).join("\n");
 }
 
 export function nothingToContinue(discourse: Discourse): string {
@@ -82,6 +84,43 @@ export function nothingToContinue(discourse: Discourse): string {
   }
   return 'There\'s nothing to page through yet. Tell me a city, describe the home you want, or ask about a market.';
 }
+
+/**
+ * UI formatting F5 (D179): Help on the web, as example buttons grouped like the text. The numbered asks ("#2", "more
+ * like #2", "email me listings #1 and #3") are each card's own buttons there, so the note names them instead.
+ */
+export const HELP_VIEW: ExamplesView = {
+  kind: "examples",
+  title: "What I can do",
+  lead: "Ask in your own words, or start with one of these.",
+  groups: [
+    { title: "Find homes", examples: [
+      { label: "3 bed condo in Irvine under $1.2M", message: "3 bed condo in Irvine under $1.2M" },
+      { label: "A quiet cabin among pines", message: "a quiet cabin among pines" },
+      { label: "Homes built after 2000 in Pasadena", message: "homes built after 2000 in Pasadena" },
+    ] },
+    { title: "Market numbers", examples: [
+      { label: "How's the market in Pasadena?", message: "how's the market in Pasadena?" },
+      { label: "Price per sq ft in San Diego", message: "price per sq ft in San Diego" },
+      { label: "Pasadena vs Glendale", message: "Pasadena vs Glendale" },
+      { label: "Which cities are selling fastest?", message: "which cities are selling fastest?" },
+    ] },
+    { title: "Recent sales", examples: [
+      { label: "What sold recently in La Jolla?", message: "what sold recently in La Jolla?" },
+      { label: "3 bed homes that sold in Pasadena under $1.5M", message: "3 bed homes that sold in Pasadena under $1.5M" },
+    ] },
+    { title: "Definitions", examples: [
+      { label: "What does DOM mean?", message: "what does DOM mean?" },
+      { label: "Which column holds the HOA fee?", message: "which column holds the HOA fee?" },
+      { label: "How do you compute the trend?", message: "how do you compute the trend?" },
+    ] },
+    { title: "Memory", examples: [
+      { label: "What did we talk about?", message: "what did we talk about?" },
+      { label: "Pick up where we left off", message: "pick up where we left off" },
+    ] },
+  ],
+  note: "On a home's card: open it, or More like this. A home's details add Can I offer less?, Market summary and Email me this listing. Email is sent only after you approve the preview.",
+};
 
 export const HELP_TEXT = [
   "*What I can do*",

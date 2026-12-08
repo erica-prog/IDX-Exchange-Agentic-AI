@@ -1,0 +1,185 @@
+/* The primer lesson blocks: the stepper, the table, the term list and the notes. They are shared by the lesson pages
+ * (guides.css, inside .site-page, which sets the --guide-* colours) and the chat's lesson card (Issues-2 D163, R3),
+ * which falls back to the same theme tokens. */
+.lesson-flow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 28px 0;
+  padding: 16px 20px 18px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--guide-soft, var(--canvas-2));
+  scroll-margin-top: 24px;
+}
+.lesson-flow-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.lesson-flow-step small {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--guide-muted, var(--ink-2));
+}
+.lesson-flow-step strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.lesson-flow-arrow {
+  margin-top: 24px;
+  font-size: 17px;
+  color: var(--guide-muted, var(--ink-2));
+}
+.lesson-note {
+  margin: 28px 0;
+  padding: 16px 20px 20px;
+  border-radius: 8px;
+  background: var(--guide-green-bg, var(--accent-tint));
+  color: var(--guide-green, var(--accent-text));
+}
+.lesson-note > span,
+.lesson-example > span {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 0.3px;
+}
+.lesson-note p {
+  margin: 11px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.lesson-assistant {
+  background: var(--canvas);
+  border: 1px solid var(--border-subtle);
+}
+.lesson-table {
+  margin: 28px 0 0;
+  scroll-margin-top: 24px;
+}
+.lesson-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--guide-line, var(--border-subtle));
+  border-radius: 6px;
+}
+.lesson-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 19px;
+}
+.lesson-table thead th {
+  padding: 14px 16px;
+  background: var(--guide-soft, var(--canvas-2));
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: var(--guide-muted, var(--ink-2));
+}
+.lesson-table tbody th,
+.lesson-table td {
+  padding: 16px;
+  border-top: 1px solid var(--guide-line, var(--border-subtle));
+  text-align: left;
+  vertical-align: top;
+}
+.lesson-table tbody th {
+  width: 33%;
+  font-weight: 500;
+  color: var(--guide-ink, var(--ink));
+}
+.lesson-table td {
+  color: var(--guide-muted, var(--ink-2));
+}
+.lesson-table td:nth-child(2) {
+  width: 20%;
+}
+.lesson-table figcaption {
+  margin-top: 15px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--guide-muted, var(--ink-2));
+}
+.lesson-list {
+  margin: 20px 0;
+  display: grid;
+  gap: 0;
+}
+.lesson-list div {
+  display: grid;
+  grid-template-columns: 212px minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--guide-line, var(--border-subtle));
+}
+.lesson-list div:last-child {
+  border-bottom: 1px solid var(--guide-line, var(--border-subtle));
+}
+.lesson-list dt {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.lesson-list dd {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--guide-muted, var(--ink-2));
+}
+
+@media (max-width: 760px) {
+  .lesson-flow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .lesson-flow-arrow {
+    margin: 0;
+    transform: rotate(90deg);
+    align-self: flex-start;
+  }
+  .lesson-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  /* Each row becomes a small card: the field, then its labelled values. */
+  .lesson-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .lesson-table tbody,
+  .lesson-table tr,
+  .lesson-table tbody th,
+  .lesson-table td {
+    display: block;
+    width: auto !important;
+  }
+  .lesson-table tr + tr {
+    border-top: 1px solid var(--guide-line, var(--border-subtle));
+  }
+  .lesson-table tbody th {
+    padding: 14px 16px 4px;
+    border-top: 0;
+  }
+  .lesson-table td {
+    padding: 2px 16px;
+    border-top: 0;
+  }
+  .lesson-table td:last-child {
+    padding-bottom: 14px;
+  }
+  .lesson-table td::before {
+    content: attr(data-label) ": ";
+    font-weight: 500;
+    color: var(--guide-ink, var(--ink));
+  }
+}

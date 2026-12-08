@@ -1,17 +1,41 @@
 // Answers drawn as components (plan chat-ux-refresh, D138, W2-W3): the primer's sections as cards, a metric's
-// two definitions side by side, and a city's closed-sales snapshot as a panel. Each is drawn from the reply's
+// two definitions side by side, a city's closed-sales snapshot as a panel, and (Issues-2 R3) every reference
+// answer as one lesson card. Each is drawn from the reply's
 // view in place of its text; the text stays for Copy. Buttons send ordinary chat messages, so every action
 // runs through the same assistant a typed message would.
 
 import { useId, useState } from "react";
 
+import type { Block } from "./content/primer.js";
 import { HomeDetail } from "./home-detail.js";
-import type { MarketMonth, MarketPanelView, MetricCompareView, ReplyView, SectionCardsView } from "./types.js";
+import { BlockView } from "./primer.js";
+import type { BriefChipGroup, BriefRow, BriefView, ExamplesView, LessonVisual, MarketMonth, MarketPanelView, MetricCompareView, ReferenceAnswerView, ReferenceFigure, ReplyView, SectionCardsView } from "./types.js";
+import "./lesson-blocks.css";
 
 type Send = (message: string) => void;
 
 function Badge({ children, tone = "reference" }: { children: string; tone?: "reference" | "history" }) {
   return <span className={`answer-badge ${tone}`}>{children}</span>;
+}
+
+function TypeCards({ cards, onSend, busy }: { cards: SectionCardsView["cards"]; onSend: Send; busy: boolean }) {
+  return (
+    <ul className="type-grid">
+      {cards.map((card) => (
+        <li className="type-card" key={card.name}>
+          <h4>{card.name}</h4>
+          <p>{card.definition}</p>
+          {card.search ? (
+            <button type="button" className="type-search" disabled={busy} onClick={() => onSend(card.search!)} aria-label={`Search ${card.search}`}>
+              Use in search
+            </button>
+          ) : (
+            <p className="type-no-search">Not a search filter in this listing feed.</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function SectionCards({ view, onSend, busy }: { view: SectionCardsView; onSend: Send; busy: boolean }) {
@@ -27,21 +51,7 @@ function SectionCards({ view, onSend, busy }: { view: SectionCardsView; onSend: 
         <span className="count-pill tabular">{view.count} in this primer</span>
         <span>The primer's own list, not every MLS category.</span>
       </p>
-      <ul className="type-grid">
-        {view.cards.map((card) => (
-          <li className="type-card" key={card.name}>
-            <h4>{card.name}</h4>
-            <p>{card.definition}</p>
-            {card.search ? (
-              <button type="button" className="type-search" disabled={busy} onClick={() => onSend(card.search!)} aria-label={`Search ${card.search}`}>
-                Use in search
-              </button>
-            ) : (
-              <p className="type-no-search">Not a search filter in this listing feed.</p>
-            )}
-          </li>
-        ))}
-      </ul>
+      <TypeCards cards={view.cards} onSend={onSend} busy={busy} />
       {view.note ? (
         <p className="answer-note">
           <strong>Analyst note:</strong> {view.note}
@@ -53,6 +63,40 @@ function SectionCards({ view, onSend, busy }: { view: SectionCardsView; onSend: 
   );
 }
 
+function CompareGrid({ assistant, document, order = "assistant-first" }: Pick<MetricCompareView, "assistant" | "document"> & { order?: "assistant-first" | "document-first" }) {
+  const rule = (
+    <article className="compare-card">
+      <span className="card-tag assistant">{assistant.badge}</span>
+      <h4>{assistant.title}</h4>
+      <p>{assistant.text}</p>
+      {assistant.minSales != null || assistant.cautionBelow != null ? (
+        <dl className="rule-figures">
+          {assistant.minSales != null ? (
+            <div>
+              <dt>Minimum to report</dt>
+              <dd className="tabular">{assistant.minSales} sales</dd>
+            </div>
+          ) : null}
+          {assistant.cautionBelow != null ? (
+            <div>
+              <dt>Sample-size caution</dt>
+              <dd className="tabular">Below {assistant.cautionBelow}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+    </article>
+  );
+  const doc = (
+    <article className="compare-card">
+      <span className="card-tag">{document.badge}</span>
+      <h4>{document.title}</h4>
+      <p>{document.text}</p>
+    </article>
+  );
+  return <div className="compare-grid">{order === "document-first" ? <>{doc}{rule}</> : <>{rule}{doc}</>}</div>;
+}
+
 function MetricCompare({ view }: { view: MetricCompareView }) {
   const titleId = useId();
   return (
@@ -62,35 +106,128 @@ function MetricCompare({ view }: { view: MetricCompareView }) {
         <Badge>Reference guide</Badge>
       </header>
       <p className="answer-lead">{view.lead}</p>
-      <div className="compare-grid">
-        <article className="compare-card">
-          <span className="card-tag assistant">{view.assistant.badge}</span>
-          <h4>{view.assistant.title}</h4>
-          <p>{view.assistant.text}</p>
-          {view.assistant.minSales != null || view.assistant.cautionBelow != null ? (
-            <dl className="rule-figures">
-              {view.assistant.minSales != null ? (
-                <div>
-                  <dt>Minimum to report</dt>
-                  <dd className="tabular">{view.assistant.minSales} sales</dd>
-                </div>
-              ) : null}
-              {view.assistant.cautionBelow != null ? (
-                <div>
-                  <dt>Sample-size caution</dt>
-                  <dd className="tabular">Below {view.assistant.cautionBelow}</dd>
-                </div>
-              ) : null}
-            </dl>
-          ) : null}
-        </article>
-        <article className="compare-card">
-          <span className="card-tag">{view.document.badge}</span>
-          <h4>{view.document.title}</h4>
-          <p>{view.document.text}</p>
-        </article>
-      </div>
+      <CompareGrid assistant={view.assistant} document={view.document} />
       <p className="answer-note">{view.note}</p>
+    </section>
+  );
+}
+
+/** A lesson's stepper, table or list as a Guides block, so the card and the lesson page look the same. */
+function visualBlock(v: LessonVisual): Block {
+  if (v.kind === "flow") return { kind: "flow", steps: v.steps };
+  if (v.kind === "table") return { kind: "table", columns: v.columns, rows: v.rows, ...(v.caption ? { caption: v.caption } : {}) };
+  return { kind: "list", items: v.items };
+}
+
+/**
+ * Issues-3 D197: a metric asked with a city named ("what is DOM in Irvine?"): the city's figure under the definition,
+ * with its period and its own source line, so the card replaces the text without losing the figure.
+ */
+function FigureBlock({ figure }: { figure: ReferenceFigure }) {
+  const id = useId();
+  return (
+    <section className="ref-figure" aria-labelledby={id}>
+      <h4 id={id}>{figure.heading}</h4>
+      <p className="ref-figure-period">{figure.period}</p>
+      {figure.kpis.length ? (
+        <dl className="kpi-grid">
+          {figure.kpis.map((k) => (
+            <div className="kpi" key={k.label}>
+              <dt>{k.label}</dt>
+              <dd className="kpi-value tabular">{k.value}</dd>
+              {k.detail ? <dd className="kpi-detail">{k.detail}</dd> : null}
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {figure.notes?.map((n, i) => (
+        <p className="answer-note" key={i}>
+          {n}
+        </p>
+      ))}
+      <p className="answer-fine ref-figure-source">{figure.source}</p>
+    </section>
+  );
+}
+
+const CALLOUT_CLASS = { assistant: "ref-callout tone-assistant", note: "ref-callout tone-note", document: "ref-callout tone-document" } as const;
+
+/**
+ * Every answer from the reference material in one frame (Issues-2 D163-D168): the lesson header and badge, the
+ * answer, the lesson's stepper or table, the passages, callouts, the takeaway and the source, then "Next" and "Open
+ * the full lesson". Trestle, schema, method and summary answers use the same frame with their own header; notices
+ * are the compact form.
+ */
+function ReferenceAnswer({ view, onSend, busy }: { view: ReferenceAnswerView; onSend: Send; busy: boolean }) {
+  const titleId = useId();
+  const notice = view.origin === "notice";
+  const visual = view.visual;
+  return (
+    <section className={`answer-view reference-answer origin-${view.origin}${notice ? " is-notice" : ""}`} aria-labelledby={titleId}>
+      <header className="ref-head">
+        <p className="ref-header">
+          <span>{view.header}</span>
+          {view.continued ? <span className="ref-continued">Continued</span> : null}
+        </p>
+        <div className="answer-view-head">
+          <h3 id={titleId}>{view.title}</h3>
+          {notice ? null : <Badge>{view.badge}</Badge>}
+        </div>
+      </header>
+      {view.lead ? <p className="answer-lead">{view.lead}</p> : null}
+      {view.compare ? <CompareGrid assistant={view.compare.assistant} document={view.compare.document} order={view.compare.order} /> : null}
+      {view.compare ? <p className="answer-note">{view.compare.note}</p> : null}
+      {visual ? (
+        <div className="ref-visual">
+          <BlockView block={visualBlock(visual)} current={visual.kind === "flow" ? visual.current : undefined} />
+        </div>
+      ) : null}
+      {view.passages.map((p, i) => (
+        <section className="ref-passage" key={`${p.heading}-${i}`}>
+          {p.heading !== view.title ? <h4>{p.heading}</h4> : null}
+          {p.paragraphs.map((t, k) => (
+            <p key={k}>{t}</p>
+          ))}
+          {p.items?.length ? (
+            <ul className="ref-items">
+              {p.items.map((item, k) => (
+                <li key={k}>
+                  {item.term ? <strong>{item.term}</strong> : null}
+                  {item.term ? " — " : null}
+                  {item.text}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {p.source && p.source !== view.source ? <p className="answer-fine">{p.source}</p> : null}
+        </section>
+      ))}
+      {view.cards?.length ? <TypeCards cards={view.cards} onSend={onSend} busy={busy} /> : null}
+      {view.alsoKnown ? <p className="answer-fine">{view.alsoKnown}</p> : null}
+      {view.callouts.map((c) => (
+        <aside className={CALLOUT_CLASS[c.tone]} key={`${c.tone}-${c.label}`}>
+          <span>{c.label}</span>
+          <p>{c.text}</p>
+        </aside>
+      ))}
+      {view.takeaway ? (
+        <p className="ref-takeaway">
+          <strong>Key takeaway</strong> {view.takeaway}
+        </p>
+      ) : null}
+      {view.source ? <p className="answer-fine ref-source">{view.source}</p> : null}
+      {view.figure ? <FigureBlock figure={view.figure} /> : null}
+      {view.column ? <CopyName name={view.column.name} /> : null}
+      {view.lesson ? (
+        <div className="ref-pills" role="group" aria-label="Lesson links">
+          {view.lesson.next ? (
+            <button type="button" disabled={busy} onClick={() => onSend(view.lesson!.next!.ask)}>
+              Next: {view.lesson.next.title}
+            </button>
+          ) : null}
+          <a href={`/primer/${view.lesson.slug}`}>Open the full lesson</a>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -318,7 +455,211 @@ function MarketPanel({ view, onSend, busy }: { view: MarketPanelView; onSend: Se
   );
 }
 
-export function AnswerView({ view, onSend, busy }: { view: ReplyView; onSend: Send; busy: boolean }) {
+/** A bold label on its own line with its value indented under it on the rail (the spec's colon rule, D176). */
+export function SpecRows({ rows }: { rows: BriefRow[] }) {
+  return (
+    <dl className="brief-rows">
+      {rows.map((r) => (
+        <div key={r.label}>
+          <dt>{r.label}:</dt>
+          <dd className="spec-indented-group">
+            {r.value ? <span className="brief-value tabular">{r.value}</span> : null}
+            {r.items?.map((item) => (
+              <span className="brief-value tabular" key={item}>
+                {item}
+              </span>
+            ))}
+            {r.notes?.map((n) => (
+              <span className="brief-subnote" key={n}>
+                {n}
+              </span>
+            ))}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Issues-3 D196: chips a group shows before its "Show all" toggle, so one long group does not stretch the card row. */
+export const CHIP_CAP = 16;
+
+function Chip({ item, table, onExplain, onCopy, busy }: { item: BriefChipGroup["items"][number]; table?: string; onExplain: (name: string) => void; onCopy: (name: string) => void; busy: boolean }) {
+  return (
+    <li>
+      <button
+        type="button"
+        className="brief-chip"
+        disabled={Boolean(table) && busy}
+        onClick={() => (table ? onExplain(item.name) : onCopy(item.name))}
+        aria-label={table ? `Explain ${item.name} in table ${table}` : `Copy ${item.name}`}
+      >
+        <code>{item.name}</code>
+        {item.type ? <span className="brief-chip-type">{item.type}</span> : null}
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Column names and other identifiers as chips. A table's columns (`table`, Issues-3 D195-D196) are a schema explorer: a
+ * click asks for that column's field card, a filter narrows them by name or type, and each group shows its first 16
+ * until expanded. Chips with no table copy their name (D181).
+ */
+function ChipGroups({ groups, table, onSend, busy }: { groups: BriefChipGroup[]; table?: string; onSend: Send; busy: boolean }) {
+  const [copied, setCopied] = useState("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const filterId = useId();
+  const copy = (name: string) => {
+    void navigator.clipboard?.writeText(name).then(
+      () => setCopied(name),
+      () => setCopied(""),
+    );
+  };
+  const explain = (name: string) => onSend(`Explain ${name} (${table})`);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  const needle = table ? query.trim().toLowerCase() : "";
+  const shown = groups
+    .map((g) => ({ group: g, items: needle ? g.items.filter((i) => i.name.toLowerCase().includes(needle) || (i.type ?? "").toLowerCase().includes(needle)) : g.items }))
+    .filter((g) => g.items.length > 0);
+  const matches = shown.reduce((n, g) => n + g.items.length, 0);
+  return (
+    <div className="brief-chip-groups">
+      {table ? (
+        <div className="brief-filter">
+          <label htmlFor={filterId}>Filter {total} columns</label>
+          <input id={filterId} type="search" value={query} placeholder="Name or type, e.g. Agent or decimal" onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
+          <p className="brief-filter-status" role="status">
+            {needle ? (matches ? `${matches} of ${total} columns match` : `No column matches "${query.trim()}".`) : ""}
+          </p>
+        </div>
+      ) : null}
+      {shown.map(({ group: g, items }) => {
+        // A filter opens every group with a match; otherwise a long group shows its first chips until expanded.
+        const expanded = Boolean(needle) || !table || open[g.title] === true;
+        const visible = expanded ? items : items.slice(0, CHIP_CAP);
+        const capped = !needle && table && items.length > CHIP_CAP;
+        const name = g.title.toLowerCase();
+        return (
+          <article className="detail-card brief-chip-card" key={g.title}>
+            <h4>
+              {g.title} <span className="brief-count tabular">({g.items.length})</span>
+            </h4>
+            <ul className="brief-chips">
+              {visible.map((i) => (
+                <Chip key={i.name} item={i} table={table} onExplain={explain} onCopy={copy} busy={busy} />
+              ))}
+            </ul>
+            {capped ? (
+              <button type="button" className="brief-chip-toggle" aria-expanded={expanded} onClick={() => setOpen((o) => ({ ...o, [g.title]: !expanded }))}>
+                {expanded ? `Show fewer ${name} columns` : `Show all ${items.length} ${name} columns`}
+              </button>
+            ) : null}
+          </article>
+        );
+      })}
+      {table ? null : (
+        <p className="brief-copied" role="status">
+          {copied ? `Copied ${copied}` : ""}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Issues-3 D195: a field card's column name to the clipboard, now that a chip click explains the column instead. */
+function CopyName({ name }: { name: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="ref-copy-name">
+      <button
+        type="button"
+        onClick={() =>
+          void navigator.clipboard?.writeText(name).then(
+            () => setCopied(true),
+            () => setCopied(false),
+          )
+        }
+      >
+        Copy name
+      </button>
+      <span role="status">{copied ? `Copied ${name}` : ""}</span>
+    </div>
+  );
+}
+
+/** The generic structured answer (D175): lead, KPI strip, cards of labelled rows, chips, cautions, source caption. */
+function Brief({ view, onSend, busy }: { view: BriefView; onSend: Send; busy: boolean }) {
+  const titleId = useId();
+  return (
+    <section className="answer-view brief-view" aria-labelledby={titleId}>
+      <header className="answer-view-head">
+        <h3 id={titleId}>{view.title}</h3>
+        {view.status ? <span className={`brief-status ${view.status.tone ?? "neutral"}`}>{view.status.label}</span> : null}
+      </header>
+      <p className="answer-lead brief-lead">{view.lead}</p>
+      {view.kpis.length ? (
+        <dl className="kpi-grid brief-kpis">
+          {view.kpis.map((k) => (
+            <div className="kpi" key={k.label}>
+              <dt>{k.label}</dt>
+              <dd className="kpi-value tabular">{k.value}</dd>
+              {k.detail ? <dd className="kpi-detail">{k.detail}</dd> : null}
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {view.cards.length ? (
+        <div className="brief-cards">
+          {view.cards.map((c) => (
+            <article className={`detail-card brief-card${c.tone ? ` ${c.tone}` : ""}`} key={c.title}>
+              <h4>{c.title}</h4>
+              <SpecRows rows={c.rows} />
+            </article>
+          ))}
+        </div>
+      ) : null}
+      {view.chips?.length ? <ChipGroups groups={view.chips} table={view.chipTable} onSend={onSend} busy={busy} /> : null}
+      {view.notes?.map((n) => (
+        <p className="answer-note brief-note" key={n}>
+          {n}
+        </p>
+      ))}
+      <p className="answer-fine brief-source">{view.source}</p>
+    </section>
+  );
+}
+
+/** F5's Help (D179): example asks grouped by what they do, each a button that sends it. */
+function Examples({ view, onSend, busy }: { view: ExamplesView; onSend: Send; busy: boolean }) {
+  const titleId = useId();
+  return (
+    <section className="answer-view examples-view" aria-labelledby={titleId}>
+      <header className="answer-view-head">
+        <h3 id={titleId}>{view.title}</h3>
+      </header>
+      <p className="answer-lead">{view.lead}</p>
+      <div className="brief-cards">
+        {view.groups.map((g) => (
+          <article className="detail-card examples-group" key={g.title}>
+            <h4>{g.title}</h4>
+            <div className="suggestions">
+              {g.examples.map((e) => (
+                <button type="button" key={e.label} disabled={busy} onClick={() => onSend(e.message)}>
+                  {e.label}
+                </button>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+      {view.note ? <p className="answer-note">{view.note}</p> : null}
+    </section>
+  );
+}
+
+export function AnswerView({ view, onSend, busy, mapRemoved, onMapRemoved }: { view: ReplyView; onSend: Send; busy: boolean; mapRemoved?: boolean; onMapRemoved?: (removed: boolean) => void }) {
   switch (view.kind) {
     case "sectionCards":
       return <SectionCards view={view} onSend={onSend} busy={busy} />;
@@ -327,6 +668,12 @@ export function AnswerView({ view, onSend, busy }: { view: ReplyView; onSend: Se
     case "marketPanel":
       return <MarketPanel view={view} onSend={onSend} busy={busy} />;
     case "homeDetail":
-      return <HomeDetail view={view} onSend={onSend} busy={busy} />;
+      return <HomeDetail view={view} onSend={onSend} busy={busy} mapRemoved={mapRemoved} onMapRemoved={onMapRemoved} />;
+    case "referenceAnswer":
+      return <ReferenceAnswer view={view} onSend={onSend} busy={busy} />;
+    case "brief":
+      return <Brief view={view} onSend={onSend} busy={busy} />;
+    case "examples":
+      return <Examples view={view} onSend={onSend} busy={busy} />;
   }
 }

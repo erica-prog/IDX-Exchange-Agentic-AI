@@ -3,7 +3,7 @@
 
 import type { LlmProvider } from "../llm/provider.js";
 import { classifyWithLlm } from "../llm/intent.js";
-import { redactContacts, redactEmails, type UserSession } from "../memory/session.js";
+import { redactContacts, redactEmails, type Focus, type UserSession } from "../memory/session.js";
 import {
   ADDRESS_NO,
   ADDRESS_YES,
@@ -31,6 +31,7 @@ import {
   GREETING_PATTERN,
   HELP_PATTERN,
   isDecline,
+  HOME_PRICE_QUESTION,
   NEGOTIATE_PATTERN,
   NO_PATTERN,
   parseAudioCommand,
@@ -47,8 +48,8 @@ import {
   YES_PATTERN,
 } from "../nlu/commands.js";
 import { CITY_DISCOVERY, descriptiveWordCount, extractDescription, FOR_SALE_NOW, looksLikeSearch, SEARCH_ACTION } from "../nlu/description.js";
-import { emptyInterpretation, hasFilters, type Interpretation, type QuestionSlot } from "../nlu/interpretation.js";
-import { collapseRepeatedWords } from "../nlu/known-terms.js";
+import { emptyInterpretation, hasFilters, type Interpretation, type MarketQuestion, type QuestionSlot } from "../nlu/interpretation.js";
+import { collapseRepeatedWords, isKnownTerm, normalizeTerm } from "../nlu/known-terms.js";
 
 /** D85: a plain yes to the primer offer; "show me" or "go ahead" are left for any question still open. */
 const PRIMER_YES = /^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|please|turn\s+it\s+on|yes,?\s+(?:please|turn\s+it\s+on))\s*(?:please)?\s*[.!]*$/i;
@@ -59,12 +60,40 @@ const PRIMER_ABOUT = /^\s*(?:what(?:'s|\s+is)\s+the\s+primer|tell\s+me\s+about\s
 
 /** "Tell me more", "more", "go on", "more detail": asked right after a definition. */
 const MORE_ABOUT = /^\s*(?:(?:can\s+you\s+|please\s+)?(?:tell\s+me|say|explain)\s+(?:a\s+(?:bit|little)\s+)?more(?:\s+(?:about\s+(?:that|it|this)|on\s+(?:that|it|this)))?|more(?:\s+(?:detail|details|please|on\s+that|about\s+that))?|go\s+on|details?\s+please|full\s+(?:passage|definition|explanation))\s*(?:please)?\s*[.!?]*$/i;
-import { NOW_QUESTION, parseKnowledgeQuestion, parseSectionQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
-import { findCityMentions, suggestCities } from "../nlu/location.js";
+import { NOW_QUESTION, parseColumnsQuestion, parseKnowledgeQuestion, parseSectionQuestion, SAVED_SUMMARY } from "../nlu/knowledge-question.js";
+import { parseColumnQuestion } from "../nlu/columns.js";
+import { escapeRegExp, findCityMentions, suggestCities } from "../nlu/location.js";
 import { isMetricId, METRICS } from "../agents/market-analytics/metrics.js";
-import { COMPS_PATTERN, MARKET_PATTERN, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
+import { COMPS_PATTERN, MARKET_PATTERN, MAX_COMPARED_CITIES, parseMarketQuestion, parseWindow, PRICE_CHECK_PATTERN } from "../nlu/market-question.js";
 import { parsePropertyQuery, withoutLocationPhrases, type PropertyFilters } from "../nlu/property-filters.js";
 import { SIMILAR_SALES_PATTERN, SOLD_HOMES_PATTERN, SOLD_STATISTICS_PATTERN } from "../nlu/sold.js";
+
+/** D193: "and Glendale", "add Glendale", "also Glendale too", "add Orange and Hemet to the comparison". */
+const ADD_CITY_LEAD = /^\s*(?:and|add|also|plus|include)\b/i;
+const ADD_CITY_FILLER = /^(?:[\s,.!?]|\b(?:and|add|also|plus|include|too|as\s+well|to|the|comparison|that|this|list|please)\b)*$/i;
+
+/**
+ * D193: a message that only adds cities, right after a city comparison, widens that comparison: same metrics, window
+ * and segment, the new cities after the old ones up to the limit, and the ones that do not fit named as left out.
+ * Anything else ("what about Glendale", a question of its own, a snapshot or a types comparison) routes as before.
+ */
+export function widenComparison(text: string, focus: Focus | undefined, knownCities: readonly string[]): MarketQuestion | null {
+  const previous = focus?.kind === "market" ? focus.market : undefined;
+  if (previous?.comparison !== "cities" || !ADD_CITY_LEAD.test(text)) return null;
+  const mentions = findCityMentions(text, knownCities).sort((a, b) => a.index - b.index);
+  if (!mentions.length) return null;
+  let words = text.replace(/\s+/g, " ");
+  for (const m of mentions) words = words.replace(new RegExp(escapeRegExp(m.city), "i"), " ");
+  if (!ADD_CITY_FILLER.test(words)) return null;
+  const added = mentions.map((m) => m.city).filter((c) => !previous.scope.cities.includes(c));
+  const room = Math.max(0, MAX_COMPARED_CITIES - previous.scope.cities.length);
+  const cities = [...previous.scope.cities, ...added.slice(0, room)].sort((a, b) => a.localeCompare(b));
+  const widened: MarketQuestion = { ...previous, scope: { ...previous.scope, cities } };
+  delete widened.leftOutCities;
+  const leftOut = added.slice(room);
+  if (leftOut.length) widened.leftOutCities = leftOut;
+  return widened;
+}
 
 export interface RouterContext {
   session: UserSession;
@@ -168,6 +197,24 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     return { ...pendingConfirmation.interpretation, filters: { ...rest, ...price }, priceMeaning: given.priceMeaning, needsConfirmation: undefined, confirmation: "no", confidence: 0.95, source: "rules", reasoning: Object.keys(price).length ? "gave a different price" : "declined the suggested price" };
   }
   if (pendingConfirmation && NO_PATTERN.test(text)) {
+    if (pendingConfirmation.kind === "spelling") {
+      // Issues-3 D201: "no" to "Did you mean Hemet?" keeps the request and asks for its city; "no, Glendale" names it.
+      const stored = pendingConfirmation.interpretation;
+      const named = findCityMentions(text, knownCities)[0]?.city;
+      const { city: _city, ...rest } = stored.filters;
+      void _city;
+      return {
+        ...stored,
+        unknownCity: undefined,
+        needsConfirmation: undefined,
+        confirmation: "no",
+        confidence: 0.95,
+        source: "rules",
+        reasoning: named ? `declined the suggested spelling and named ${named}` : "declined the suggested spelling",
+        filters: named ? { ...rest, city: named } : rest,
+        market: stored.market ? { ...stored.market, scope: { ...stored.market.scope, cities: named ? [named] : [] } } : undefined,
+      };
+    }
     if (pendingConfirmation.kind === "city") {
       const market = pendingConfirmation.interpretation.market;
       const named = findCityMentions(text, knownCities)[0]?.city;
@@ -272,6 +319,13 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     const { sources: _earlier, ...question } = lastKnowledge;
     void _earlier;
     return { ...base, intent: "knowledge", confidence: 0.9, knowledge: { ...question, full: true }, reasoning: "asked for more on the last definition" };
+  }
+  // Issues-3 D194: one column by its exact name ("tell me more about LA1_UserLastName", a bare "BuyerAgentLastName"), in
+  // the table named, the table whose column list (or column) was just shown, or the table that has it.
+  const shownTable = session.discourse.lastIntent === "knowledge" ? lastKnowledge?.columns?.table ?? lastKnowledge?.field?.table : undefined;
+  const columnQ = parseColumnQuestion(text, shownTable);
+  if (columnQ) {
+    return { ...base, intent: "knowledge", confidence: 0.9, knowledge: { query: columnQ.name, field: { name: columnQ.name, table: columnQ.table } }, reasoning: `asks about one column (${columnQ.name} in ${columnQ.table})` };
   }
   if (CONTINUE_PATTERN.test(text)) return { ...base, intent: "continue", confidence: 0.95, reasoning: "continuation word" };
   // "And now?" after a saved summary or a snapshot: the live numbers for that city.
@@ -392,9 +446,20 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   // of homes sold recently") are market or sold questions, never the primer section.
   const sectionQ = parseSectionQuestion(text);
   const cityFromThere = deixis.resolved && Boolean(filters.city);
-  const asksData = MARKET_PATTERN.test(text) || COMPS_PATTERN.test(text) || PRICE_CHECK_PATTERN.test(text) || SECTION_DATA_WORDS.test(text);
-  if (sectionQ && (!filters.city || cityFromThere) && !cityInfo.unknown && !constrainedBeyondCity && filters.maxPrice == null && !reference && !asksData) {
+  // F8: the words that named the section do not count ("the stages of a home sale" asks about the process, not sales).
+  const beyondSection = sectionQ ? text.replace(sectionQ.phrase, " ") : text;
+  const asksData = MARKET_PATTERN.test(text) || COMPS_PATTERN.test(text) || PRICE_CHECK_PATTERN.test(text) || SECTION_DATA_WORDS.test(beyondSection);
+  // "steps in buying a home": the parser's unknown place "buying a home" is part of the section's own words.
+  const unknownPlace = cityInfo.unknown && !(sectionQ && sectionQ.phrase.toLowerCase().includes(cityInfo.unknown.toLowerCase()));
+  if (sectionQ && (!filters.city || cityFromThere) && !unknownPlace && !constrainedBeyondCity && filters.maxPrice == null && !reference && !asksData) {
     return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query: collapseRepeatedWords(resolvedText), section: sectionQ.section }, filters: {}, unknownCity: undefined, reasoning: "asks for a whole primer section (D141)" };
+  }
+  // F4 (owner-approved follow-up): "what columns are in the dataset?", "list the columns of the sold homes table": the
+  // table's whole column list from the schema notes. Read from the user's own words; a city the user typed is a search.
+  // An unknown place is no bar: "in the dataset" reads as one, and the parser accepts only table words.
+  const columnsQ = parseColumnsQuestion(text);
+  if (columnsQ && (!filters.city || cityFromThere) && !reference) {
+    return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query: `columns of ${columnsQ.table}`, columns: columnsQ }, filters: {}, unknownCity: undefined, reasoning: `asks for a table's column list (${columnsQ.table}${columnsQ.named ? "" : ", by default"})` };
   }
   if (knowledgeQ && !constrainedBeyondCity && !reference && !SIMILAR_SALES_PATTERN.test(resolvedText)) {
     if (knowledgeQ.form === "deictic") {
@@ -403,15 +468,29 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
       return { ...interp, intent: "knowledge", confidence: 0.85, knowledge, filters: {}, unknownCity: undefined, reasoning: metric ? `asks what the last metric (${metric}) means` : "asks what that means with no term in focus" };
     }
     const market = await parseMarketQuestion(resolvedText, knownCities, undefined);
-    const metric = market.metrics.find(isMetricId);
+    // Issues-2 R1: a longer named term that contains a metric's name is its own concept ("cumulative days on market"
+    // is CDOM, not DOM), so this assistant's DOM rule is not attached to it.
+    const subject = normalizeTerm(knowledgeQ.subject);
+    const found = market.metrics.find(isMetricId);
+    const ownConcept = found != null && subject !== METRICS[found].label && subject.includes(METRICS[found].label) && isKnownTerm(subject);
+    const metric = ownConcept ? undefined : found;
     // The whole question goes to the retriever (a bare "DOM" embeds poorly); a city phrase is removed when the figure is asked too.
-    const city = filters.city ?? market.scope.cities[0] ?? (metric && focus?.kind === "market" ? focus.city : undefined);
+    // Issues-3 U2 review: the focus city stands in only when the message names no place (F1: "what is DOM in Fresno?"
+    // is not Irvine's), and only when the focus is one city's answer (F2: a comparison or a ranking has no one subject).
+    const placeNamed = Boolean(cityInfo.unknown || interp.unknownCity);
+    const oneCityFocus = focus?.kind === "market" && !focus.market?.ranking && (focus.market?.scope.cities.length ?? 0) <= 1;
+    const city = filters.city ?? market.scope.cities[0] ?? (metric && oneCityFocus && !placeNamed ? focus.city : undefined);
     const asked = collapseRepeatedWords(resolvedText);
     const query = city ? asked.replace(new RegExp(`\\s+(?:in|for|at|around)\\s+${city}(?=\\s*[?.!]*\\s*$)`, "i"), "") : asked;
     // "What's a good price in Pasadena?": a city with no metric word is a figure or a listing, not a term; the later rules decide.
     const figureNotTerm = knowledgeQ.form === "what_is" && Boolean(city) && !metric;
+    // Issues-3 D197: "what does DOM mean?" after a Pasadena snapshot names no city: the definition alone, with
+    // Pasadena's figure offered. A city in the message ("in Pasadena", or "there", resolved above) still adds it.
+    if (metric && city && !filters.city && !market.scope.cities.length) {
+      return { ...interp, intent: "knowledge", confidence: 0.9, knowledge: { query, metric, figure: { city } }, filters: {}, unknownCity: undefined, reasoning: "asks what a metric means; the city in focus is offered, not added" };
+    }
     if (metric && city) {
-      // "What is sale-to-list in Pasadena?", or "what does DOM mean?" after a Pasadena snapshot: the definition plus the city's current figure.
+      // "What is sale-to-list in Pasadena?": the definition plus the city's current figure.
       interp.market = { metrics: [metric], scope: { cities: [city] }, depth: "quick" };
       return { ...interp, intent: "mixed", secondary: "knowledge", confidence: 0.85, knowledge: { query, metric }, filters: { city }, reasoning: "a definition plus the city's current figure" };
     }
@@ -449,13 +528,22 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
     };
   }
 
-  if (NEGOTIATE_PATTERN.test(resolvedText)) {
+  // Issues-3 U3: "is it a good price?" with a home in view and no price named is that home's negotiating picture. A city
+  // named in the message wins ("is it a good price to buy in Irvine?" is about Irvine, review F1).
+  const homePrice = HOME_PRICE_QUESTION.test(resolvedText) && Boolean(session.discourse.lastReferencedId) && !/\$|\d/.test(resolvedText) && !namesCity;
+  if (NEGOTIATE_PATTERN.test(resolvedText) || homePrice) {
     const target = reference ?? parseEmbeddedReference(resolvedText);
     return { ...interp, intent: "negotiate", confidence: 0.9, ...(target ? { reference: target } : {}), reasoning: "asks about offering below asking" };
   }
 
   if (parsed.unclearPrice != null && parsed.transaction !== "rent") {
     return { ...interp, intent: "search", confidence: 0.8, needsConfirmation: { price: parsed.unclearPrice }, reasoning: "a price with a word that is not 'dollar'" };
+  }
+
+  const widened = widenComparison(text, focus, knownCities);
+  if (widened) {
+    interp.market = widened;
+    return { ...interp, intent: "market", confidence: 0.9, reasoning: "adds a city to the comparison" };
   }
 
   const marketish = MARKET_PATTERN.test(resolvedText);
@@ -565,7 +653,9 @@ export async function classifyByRules(message: string, ctx: RouterContext): Prom
   if (hasFilters(filters) || parsed.noMaxPrice || parsed.monthlyBudget != null) {
     const action = SEARCH_ACTION.test(resolvedText);
     const newCity = filters.city && focus?.kind === "listings" && focus.city && filters.city !== focus.city;
-    if (focus?.kind === "listings" && !action && !answered && !(newCity && Object.keys(filters).length > 1)) {
+    // A recommendation list is "homes like one home", not a search to move: a new city there starts a search.
+    const leavesRecommendation = newCity && focus?.kind === "listings" && focus.mode === "recommend";
+    if (focus?.kind === "listings" && !action && !answered && !leavesRecommendation && !(newCity && Object.keys(filters).length > 1)) {
       return { ...interp, intent: "refine", confidence: 0.8, reasoning: newCity ? "same search in another city" : "new constraint for the shown results" };
     }
     if (focus?.kind === "market" && onlyCity && !action) {

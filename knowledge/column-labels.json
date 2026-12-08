@@ -1,0 +1,28 @@
+{
+ "rets_property": {
+  "L_ListingID": "SystemID",
+  "L_DisplayId": "MLS #",
+  "L_Address": "Address",
+  "L_Zip": "Zip",
+  "LM_char10_70": "Subdivision",
+  "L_AddressStreet": "Address Street",
+  "L_City": "City",
+  "L_State": "State",
+  "L_Class": "Class",
+  "L_Type_": "Type",
+  "L_Keyword2": "# Beds",
+  "LM_Dec_3": "# Baths",
+  "L_Keyword1": "Land Size",
+  "L_Keyword5": "Garage Capacity",
+  "L_Keyword7": "Level",
+  "L_SystemPrice": "Search Price",
+  "LM_Int2_3": "Apx Fin SQFT",
+  "LMD_MP_Latitude": "Geo Latitude",
+  "LMD_MP_Longitude": "Geo Longitude",
+  "LA1_UserFirstName": "LA1Agent First Name",
+  "LA1_UserLastName": "LA1Agent Last Name",
+  "L_Status": "Status",
+  "LO1_OrganizationName": "LO1Office Name"
+ },
+ "california_sold": {}
+}

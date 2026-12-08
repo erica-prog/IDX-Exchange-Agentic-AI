@@ -11,7 +11,7 @@ import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
 import { requestedFeatures } from "../../nlu/description.js";
-import { statedPriceNote } from "../property-search/agent.js";
+import { SOLD_ONLY_ASK, statedPriceNote } from "../property-search/agent.js";
 import { formatListingsForWhatsApp, listingsSourceLine } from "../../presentation/property-cards.js";
 import { describeFilters, type AgentReply } from "../property-search/agent.js";
 
@@ -171,7 +171,7 @@ export async function semanticAgent(
   const { waterfront: soldOnlyWaterfront, basement: soldOnlyBasement, ...requested } = interp.intent === "hybrid" || interp.intent === "search" ? interp.filters : {};
   const filters: Partial<PropertyFilters> = { ...requested };
   const soldOnly = [soldOnlyWaterfront ? "waterfront" : null, soldOnlyBasement ? "basement" : null].filter(Boolean);
-  const soldOnlyNote = soldOnly.length ? `The listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale; say "homes that sold" to filter sales on it.\n\n` : "";
+  const soldOnlyNote = soldOnly.length ? `The listing feed has no ${soldOnly.join(" or ")} flag, so I can't apply that to homes for sale${SOLD_ONLY_ASK}.\n\n` : "";
   // A remembered city or budget narrows a description only when the user gave one in this search.
   if (page > 1 && focus?.filters) Object.assign(filters, focus.filters);
   // A superseded city is replaced everywhere, including inside the descriptive text.

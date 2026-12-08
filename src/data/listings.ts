@@ -64,6 +64,21 @@ export interface ListingDetails extends ActiveListing {
   /** Map coordinates from the feed, for finding nearby comparable sales (D63). */
   latitude?: number | null;
   longitude?: number | null;
+  // Issues-2 D171: the facts a sold record shows, read from the same row. Optional, so a listing built from a search
+  // row (no details read) still fits; a blank field is null and is left out of the reply, never shown as "no".
+  lotSqft?: number | null;
+  lotAcres?: number | null;
+  subdivision?: string | null;
+  highSchoolDistrict?: string | null;
+  /** Issues-3 D199: CountyOrParish, for the location card when the map cannot load (active listings only). */
+  county?: string | null;
+  mainLevelBedrooms?: number | null;
+  /** FireplaceYN and NewConstructionYN: true only for a recorded yes. The feed's blank is not a "no". */
+  fireplace?: boolean;
+  newConstruction?: boolean;
+  /** The listing agent and office, names only (D56): no contact detail is read here. */
+  listAgent?: string | null;
+  listOffice?: string | null;
 }
 
 /** The listing agent as the MLS feed reports them: business contact details, any of which may be missing. */
@@ -327,7 +342,9 @@ export async function getActiveListingsByIds(listingIds: readonly string[]): Pro
 
 export function buildListingDetailsQuery(listingId: string): BuiltQuery {
   return {
-    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt
+    sql: `SELECT ${LISTING_COLUMNS}, L_Remarks, YearBuilt,
+      LotSizeSquareFeet, LotSizeAcres, SubdivisionName, HighSchoolDistrict, CountyOrParish, MainLevelBedrooms, FireplaceYN, NewConstructionYN,
+      ListAgentFullName, LA1_UserFirstName, LA1_UserLastName, LO1_OrganizationName
     FROM rets_property WHERE L_Status = 'Active' AND L_ListingID = ? LIMIT 1`,
     params: [listingId],
   };
@@ -346,7 +363,32 @@ export async function getListingDetails(listingId: string): Promise<ListingDetai
     yearBuilt: toNumberOrNull(row.YearBuilt),
     latitude: coordinate(row.LMD_MP_Latitude, 90),
     longitude: coordinate(row.LMD_MP_Longitude, 180),
+    lotSqft: positiveOrNull(row.LotSizeSquareFeet),
+    lotAcres: positiveOrNull(row.LotSizeAcres),
+    subdivision: feedText(row.SubdivisionName),
+    highSchoolDistrict: feedText(row.HighSchoolDistrict),
+    county: feedText(row.CountyOrParish),
+    mainLevelBedrooms: positiveOrNull(row.MainLevelBedrooms),
+    fireplace: TRUE_FLAG_VALUES.includes(row.FireplaceYN),
+    newConstruction: TRUE_FLAG_VALUES.includes(row.NewConstructionYN),
+    listAgent: feedText(row.ListAgentFullName) ?? ([feedText(row.LA1_UserFirstName), feedText(row.LA1_UserLastName)].filter(Boolean).join(" ") || null),
+    listOffice: feedText(row.LO1_OrganizationName),
   };
+}
+
+// Feed placeholders that mean "no value" ("Not Applicable" subdivisions, "Other" districts).
+const PLACEHOLDER = /^(?:not\s+applicable|n\/?a|none|unknown|other|-+)$/i;
+
+/** A text field from the feed, or null for a blank or a placeholder. Shared with the sold records. */
+export function feedText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed && !PLACEHOLDER.test(trimmed) ? trimmed : null;
+}
+
+function positiveOrNull(value: unknown): number | null {
+  const n = toNumberOrNull(value);
+  return n != null && n > 0 ? n : null;
 }
 
 /** A usable coordinate, or null for blanks and the feed's 0 placeholder. */

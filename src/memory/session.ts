@@ -27,7 +27,7 @@ export interface RecommendationState {
   dislike: string[];
   profile: string;
   /** Per listing: the score notes and the comp verdict, for explanations. */
-  items: Record<string, { score: number; notes: string[]; why: string | null; comps: { verdict: string; compCount: number; compPrice: number | null; deltaPct: number | null } }>;
+  items: Record<string, { score: number; notes: string[]; why: string | null; comps: { verdict: string; compCount: number; compPrice: number | null; deltaPct: number | null; window?: { start: string; end: string } } }>;
 }
 
 export interface Focus {
@@ -72,10 +72,12 @@ export interface PriorConversation {
 }
 
 export interface PendingConfirmation {
-  kind: "city" | "comps" | "price";
+  kind: "city" | "comps" | "price" | "spelling";
   /** The interpretation to run when the user says yes. */
   interpretation: Interpretation;
   city?: string;
+  /** Issues-3 D201: the close spellings of a place I don't know, when there are several; a plain yes asks which. */
+  choices?: string[];
 }
 
 export interface Discourse {
@@ -86,7 +88,7 @@ export interface Discourse {
   /** D85: the primer was just described and a yes or no answers it (one message only). */
   primerOffered?: boolean;
   /** The last definition question, so "tell me more" shows its full passages (D81). */
-  lastKnowledge?: { query: string; metric?: string; sources?: string[]; section?: string; seen?: string[] };
+  lastKnowledge?: { query: string; metric?: string; sources?: string[]; section?: string; columns?: { table: string; named: boolean }; field?: { name: string; table: string }; seen?: string[] };
   lastReferencedCity?: string;
   /** The last listings focus, kept when the focus moves to a market snapshot, so "#2" still resolves. */
   lastListings?: Focus;

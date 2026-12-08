@@ -1,5 +1,6 @@
 import { WHATSAPP_MAX_CARDS } from "../channels/whatsapp/format.js";
-import { followUp } from "./follow-up.js";
+import { followUp, type FollowUp, type ReplyAction } from "./follow-up.js";
+import type { DetailAsk } from "./result-page.js";
 import type { ActiveListing, ListingDetails } from "../data/listings.js";
 import { isSoldHome, type LastSale, type SoldHome, type SoldHomeDetails } from "../data/sold-homes.js";
 import type { SoldComp } from "../data/sold.js";
@@ -97,6 +98,11 @@ export function formatDateLabel(iso: string | null): string | null {
   return `${names[Number(month) - 1] ?? month} ${Number(day)}, ${year}`;
 }
 
+/** "22085 Manarola Way, Walnut", or "MLS# 1118319581, Hemet" when the feed gives no street address. */
+export function homeLabel(home: { address: string; displayId: string; city: string }): string {
+  return `${home.address || `MLS# ${home.displayId}`}, ${home.city}`;
+}
+
 /** Every listing reply names its source, what the prices are, and when the data was refreshed. */
 export function listingsSourceLine(asOf: string | null): string {
   return `Source: MLS listing feed, asking prices; listings were active as of ${asOf ? formatDateLabel(asOf) : "the last feed update"} (a snapshot, so availability may have changed).`;
@@ -157,6 +163,23 @@ export function yesNo(value: boolean | null): string {
   return value == null ? "not reported" : value ? "yes" : "no";
 }
 
+/**
+ * A lot area worth stating: none over one square mile (640 acres). The feed has rows where acreage was keyed into the
+ * square-feet field (a 950 sq ft cabin on "18,490 acres"); leaving such a lot out says nothing false (Issues-2 D171).
+ */
+export const MAX_LOT_SQFT = 640 * 43_560;
+export function plausibleLot(sqft: number | null | undefined): number | null {
+  return sqft != null && sqft > 0 && sqft <= MAX_LOT_SQFT ? sqft : null;
+}
+
+/** "3,195 sq ft (0.07 acres)": a lot as the detail rows show it, or null when there is none worth stating. */
+export function lotSize(sqft: number | null | undefined, given: number | null | undefined, unit = "sq ft"): string | null {
+  const lot = plausibleLot(sqft);
+  if (!lot) return null;
+  const a = acres(lot, given ?? null);
+  return `${lot.toLocaleString("en-US")} ${unit}${a ? ` (${a})` : ""}`;
+}
+
 export function acres(sqft: number | null, given: number | null): string | null {
   const value = given ?? (sqft ? sqft / 43_560 : null);
   return value ? `${value >= 10 ? Math.round(value) : value.toFixed(2).replace(/0$/, "")} acres` : null;
@@ -190,7 +213,7 @@ export function formatSoldHomeDetails(home: SoldHomeDetails, position?: number, 
     home.baths != null ? `${home.baths} baths` : null,
     home.sqft ? `${home.sqft.toLocaleString("en-US")} sqft` : null,
   ].filter(Boolean).join(", ");
-  const lot = home.lotSqft ? `on a ${home.lotSqft.toLocaleString("en-US")} sqft lot (${acres(home.lotSqft, home.lotAcres)})` : null;
+  const lot = plausibleLot(home.lotSqft) ? `on a ${home.lotSqft!.toLocaleString("en-US")} sqft lot (${acres(home.lotSqft, home.lotAcres)})` : null;
   const garage = home.garageSpaces != null && home.garageSpaces > 0
     ? `${home.garageSpaces}-car garage${home.flags.attachedGarage ? " (attached)" : ""}`
     : home.flags.attachedGarage === true ? "attached garage" : null;
@@ -241,6 +264,38 @@ export const SOLD_DETAIL_FOLLOW_UP = followUp('Say **"more like this"** for home
   { label: "Similar sales", message: "similar sales" },
   { label: "Market summary", message: "how's the market there" },
 ]);
+
+/** The home a details reply is about: its ID, its street (or MLS number) and its city. */
+export interface DetailSubject {
+  listingId: string;
+  address: string;
+  displayId: string | number;
+  city: string;
+}
+
+/**
+ * Issues-3 D198 (AC-I5): the buttons on one home's details name the home and carry its ID, so the bubble shows the home
+ * and the ask reaches it whatever the conversation has moved to. The closing line WhatsApp shows is unchanged.
+ */
+export function boundDetailFollowUp(base: FollowUp, home: DetailSubject, status: "Active" | "Sold", asks: ReadonlyArray<readonly [DetailAsk, (street: string) => string]>): FollowUp {
+  const street = home.address || `MLS# ${home.displayId}`;
+  const actions = asks.flatMap(([ask, name]): ReplyAction[] => {
+    if (ask === "market" && !home.city) return [];
+    const label = ask === "market" ? `${home.city} market summary` : name(street);
+    return [{ label, message: label, resultAction: { kind: "homeAsk", ask, home: home.listingId, status } }];
+  });
+  return { ...base, actions };
+}
+
+/** An active listing's details: More like it, Can I offer less on it, its city's market summary. */
+export function activeDetailFollowUp(home: DetailSubject): FollowUp {
+  return boundDetailFollowUp(DETAIL_FOLLOW_UP, home, "Active", [["similar", (s) => `More like ${s}`], ["negotiate", (s) => `Can I offer less on ${s}?`], ["market", () => ""]]);
+}
+
+/** A sale's details: homes for sale like it, sales like it, its city's market summary. */
+export function soldDetailFollowUp(home: DetailSubject): FollowUp {
+  return boundDetailFollowUp(SOLD_DETAIL_FOLLOW_UP, home, "Sold", [["similar", (s) => `Homes for sale like ${s}`], ["sales", (s) => `Sales like ${s}`], ["market", () => ""]]);
+}
 
 /** Every sold-homes reply names the data, the price kind, and the period. */
 export function soldSourceLine(dataThrough: string, windowLabel: string): string {
@@ -297,15 +352,24 @@ export function listingDescription(listing: Pick<ListingDetails, "remarks">): { 
 /** A fuller card for one listing the user pointed at. */
 export function formatListingDetails(listing: ListingDetails, position?: number, lastSale?: LastSale | null): string {
   const remarks = listingDescription(listing)?.preview ?? "No description from the listing agent.";
+  const lot = lotSize(listing.lotSqft, listing.lotAcres, "sqft");
+  const agent = [listing.listAgent, listing.listOffice ? `(${listing.listOffice})` : null].filter(Boolean).join(" ");
+  // Issues-2 D171: the same facts as the detail view. A blank fireplace or new-construction flag is left out, never "no".
   const facts = [
-    listing.yearBuilt ? `Built ${listing.yearBuilt}` : null,
+    [listing.yearBuilt ? `Built ${listing.yearBuilt}` : null, listing.newConstruction ? "New construction" : null].filter(Boolean).join(", ") || null,
+    listing.mainLevelBedrooms && listing.beds ? `${listing.mainLevelBedrooms} of ${listing.beds} bedrooms on the main level` : null,
+    listing.fireplace ? "Fireplace: yes" : null,
+    lot ? `Lot: ${lot}` : null,
+    listing.subdivision ? `Subdivision: ${listing.subdivision}` : null,
+    listing.highSchoolDistrict ? `School district: ${listing.highSchoolDistrict}` : null,
     listing.onMarketDate ? `On the market since ${formatDateLabel(listing.onMarketDate)}` : null,
     listing.previousPrice && listing.previousPrice !== listing.price
-      ? `Price ${listing.previousPrice > listing.price ? "reduced" : "raised"} from ${money(listing.previousPrice)}${listing.priceChangedAt ? ` on ${formatDateLabel(listing.priceChangedAt)}` : ""}`
+      ? `Price ${listing.previousPrice > listing.price ? "reduced" : "raised"} from ${money(listing.previousPrice)} (${listing.previousPrice > listing.price ? "down" : "up"} ${money(Math.abs(listing.previousPrice - listing.price))})${listing.priceChangedAt ? ` on ${formatDateLabel(listing.priceChangedAt)}` : ""}`
       : "No price change recorded",
     listing.garage === null ? "Garage: not reported" : null,
     listing.hasHoa === true && listing.hoa == null ? "HOA fee: not reported (verify with the agent)" : null,
     lastSale ? lastSaleNote(lastSale, listing) : null,
+    agent ? `Listed by ${agent}` : null,
     listing.photoUrl
       ? `Photo (1 of ${listing.photoCount}, from the MLS feed; links can expire): ${listing.photoUrl}`
       : listing.photoCount > 0

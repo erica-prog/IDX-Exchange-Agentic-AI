@@ -179,6 +179,13 @@ export function parseFeedback(message: string): { like: Reference[]; dislike: Re
   return { like, dislike, ...(sameCityOnly ? { sameCityOnly } : {}), ...(explain ? { explain } : {}) };
 }
 
+/**
+ * Issues-3 U3: "is it a good price?", "is this a fair price?", "is the price reasonable?" with no price named. About the
+ * home in view this is its negotiating picture (asking price against comparable sales); the router checks the focus.
+ */
+export const HOME_PRICE_QUESTION =
+  /\bis\s+(?:this|that|it)(?:\s+(?:home|house|one|listing|place|condo))?\s+(?:a\s+)?(?:good|fair|reasonable|decent|great|ok|okay|sensible)\s+(?:price|deal|buy)\b|\bis\s+(?:the|its|this|that)\s+(?:asking\s+)?price\s+(?:good|fair|reasonable|ok|okay|right|too\s+high)\b|\b(?:is\s+)?(?:this|that|it)\s+(?:priced\s+(?:right|fairly|well)|worth\s+the\s+(?:price|money))\b/i;
+
 export const NEGOTIATE_PATTERN =
   /\b(?:offer\s+(?:less|below|under|lower)|(?:less|lower)\s+than\s+(?:the\s+)?asking|below\s+asking|under\s+asking|negotiat|low\s*ball|wiggle\s+room|room\s+to\s+(?:negotiate|bargain|haggle)|haggle|(?:make\s+)?a\s+lower\s+offer|is\s+the\s+price\s+firm|would\s+they\s+(?:take|accept)\s+less|(?:can|could|should)\s+i\s+offer|what\s+should\s+i\s+offer|how\s+much\s+(?:should|could)\s+i\s+offer|overpaying|good\s+deal\s+on\s+(?:this|that|#)|is\s+(?:this|that|it)\s+overpriced)\b/i;
 

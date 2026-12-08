@@ -67,7 +67,8 @@ function House({ door }: { door: string }) {
   );
 }
 
-export function HomeArt({ id, kind = "other", compact = false }: { id: string; kind?: Kind; compact?: boolean }) {
+/** `bare` draws the picture alone, for a thumbnail whose label says the rest (D173's user-bubble chip). */
+export function HomeArt({ id, kind = "other", compact = false, bare = false }: { id: string; kind?: Kind; compact?: boolean; bare?: boolean }) {
   const seed = seedOf(id);
   const door = DOORS[seed]!;
   return (
@@ -78,7 +79,7 @@ export function HomeArt({ id, kind = "other", compact = false }: { id: string; k
         <Trees />
         {kind === "condo" ? <Condo door={door} /> : kind === "townhouse" ? <Townhouse door={door} /> : <House door={door} />}
       </svg>
-      <figcaption className="home-art-label">{compact ? "Illustration" : "Illustration · no photo in the feed"}</figcaption>
+      {bare ? null : <figcaption className="home-art-label">{compact ? "Illustration" : "Illustration · no photo in the feed"}</figcaption>}
     </figure>
   );
 }

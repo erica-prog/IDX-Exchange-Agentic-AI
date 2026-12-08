@@ -1,4 +1,4 @@
-import { isResultPage } from "../../src/presentation/result-page.js";
+import { isResultAction, isResultPage } from "../../src/presentation/result-page.js";
 import { toView } from "./view-check.js";
 import type { Conversation, ChatMessage, SourceCard, Home } from "./types.js";
 // Preserve the existing key so saved conversations survive the UI rename.
@@ -46,7 +46,7 @@ const finite = (v: unknown, min: number, max: number) => typeof v === "number" &
 
 /** A restored home keeps an optional fact only when it has the shape a live reply would give it (client.ts toHome). */
 export function cleanHome(h: Home): Home {
-  const { zip, kind, hoa, hoaStatus, yearBuilt, daysOnMarket, closeDate, lat, lng, ...core } = h;
+  const { zip, kind, hoa, hoaStatus, yearBuilt, daysOnMarket, closeDate, lat, lng, note, ...core } = h;
   return {
     ...core,
     ...(typeof zip === "string" && /^\d{5}(?:-\d{4})?$/.test(zip) ? { zip } : {}),
@@ -57,7 +57,17 @@ export function cleanHome(h: Home): Home {
     ...(finite(daysOnMarket, 0, 10_000) ? { daysOnMarket } : {}),
     ...(typeof closeDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(closeDate) ? { closeDate } : {}),
     ...(finite(lat, -90, 90) && finite(lng, -180, 180) ? { lat, lng } : {}),
+    ...(typeof note === "string" && note.length > 0 && note.length <= 120 ? { note } : {}),
   };
+}
+
+/** The home a user message acted on (D173), in the shape send() gives it. */
+function messageHome(v: unknown): boolean {
+  return (
+    object(v) && typeof v.id === "string" && typeof v.name === "string" && typeof v.city === "string" && typeof v.action === "string" &&
+    (v.photoUrl === undefined || (typeof v.photoUrl === "string" && /^https:\/\/[^\s"'<>]+$/.test(v.photoUrl))) &&
+    (v.kind === undefined || (typeof v.kind === "string" && KINDS.has(v.kind)))
+  );
 }
 
 function message(v: unknown): v is ChatMessage {
@@ -66,6 +76,7 @@ function message(v: unknown): v is ChatMessage {
     typeof v.id === "string" &&
     ["user", "assistant"].includes(String(v.role)) &&
     typeof v.text === "string" &&
+    (v.home === undefined || messageHome(v.home)) &&
     (v.sources === undefined ||
       (Array.isArray(v.sources) && v.sources.every(source))) &&
     (v.resultPage === undefined || isResultPage(v.resultPage)) &&
@@ -78,6 +89,8 @@ function message(v: unknown): v is ChatMessage {
     (v.actions === undefined ||
       (Array.isArray(v.actions) && v.actions.every((a) => object(a) && typeof a.label === "string" && typeof a.message === "string"))) &&
     (v.after === undefined || typeof v.after === "string") &&
+    (v.hiddenHomes === undefined || (strings(v.hiddenHomes) && v.hiddenHomes.length <= 200)) &&
+    (v.mapRemoved === undefined || typeof v.mapRemoved === "boolean") &&
     (v.description === undefined || (object(v.description) && typeof v.description.preview === "string" && typeof v.description.full === "string")) &&
     (v.photo === undefined ||
       (object(v.photo) &&
@@ -116,7 +129,11 @@ export function loadChats(storage: StorageLike): {
       ...c,
       messages: c.messages.map((original) => {
         // Re-review F2: saved homes get the same field checks as live ones, so a malformed pin or fact is dropped.
-        const m = original.homes ? { ...original, homes: original.homes.map(cleanHome) } : original;
+        const withHomes = original.homes ? { ...original, homes: original.homes.map(cleanHome) } : original;
+        // D173: a saved button keeps its listing binding only in the shape the server accepts.
+        const m = withHomes.actions
+          ? { ...withHomes, actions: withHomes.actions.map(({ resultAction, once, ...a }) => ({ ...a, ...(isResultAction(resultAction) ? { resultAction } : {}), ...(once === true ? { once: true as const } : {}) })) }
+          : withHomes;
         if (m.view === undefined) return m;
         const view = toView(m.view);
         if (view) return { ...m, view };
@@ -144,6 +161,11 @@ export function saveChats(
     return "Browser storage is unavailable or full. Your chats will last only for this visit.";
   }
 }
+/** F7: a change the visitor made to one message (hidden cards, a removed map), saved with the chat. */
+export function patchMessage(chats: Conversation[], chatId: string, messageId: string, patch: Pick<ChatMessage, "hiddenHomes" | "mapRemoved">): Conversation[] {
+  return chats.map((c) => (c.id === chatId ? { ...c, messages: c.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m)) } : c));
+}
+
 export function appendReply(
   chats: Conversation[],
   chatId: string,

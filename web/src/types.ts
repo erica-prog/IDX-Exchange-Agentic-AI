@@ -20,7 +20,7 @@ export interface Home {
   baths: number | null;
   sqft: number | null;
   description: string;
-  /** Live replies: the home's number in the agent's list, so a click asks for "#2". */
+  /** Live replies: the home's number in the agent's list. Never shown on the web (D173); cards act by `id`. */
   position?: number;
   pageId?: string;
   /** Live replies: "asking price" or "sale price". */
@@ -38,6 +38,18 @@ export interface Home {
   /** Live replies (D154): the map pin, when the record has coordinates. */
   lat?: number;
   lng?: number;
+  /** Live replies (D173): a matched sale's difference from the home it was matched to. */
+  note?: string;
+}
+/** The home a user message acted on (D173): the bubble shows its thumbnail and "<street>, <city>", not "#N". */
+export interface MessageHome {
+  id: string;
+  name: string;
+  city: string;
+  /** What the visitor did with it: "View details", "Hide", "Why this home?". */
+  action: string;
+  photoUrl?: string;
+  kind?: Home["kind"];
 }
 export interface ListingPhotoData {
   url: string;
@@ -146,23 +158,139 @@ export interface HomeDetailView {
   representation: Array<{ label: string; value: string }>;
   /** Feed coordinates, for the map (D151); absent when the record has none. */
   location?: { lat: number; lng: number };
+  /** Issues-3 D199: address, community, ZIP, county, school district, shown when the map cannot load. */
+  locationFacts?: Array<{ label: string; value: string }>;
   /** A note the text gives beside the facts (a relisting). */
   note?: string;
   /** The text's source line: data, price kind and freshness (CLAUDE.md: every reply names them). */
   source?: string;
 }
 
-export type ReplyView = SectionCardsView | MetricCompareView | MarketPanelView | HomeDetailView;
+/** A lesson's stepper, table or term list, as the Guides draw it. */
+export type LessonVisual =
+  | { kind: "flow"; steps: string[]; /** The stage this answer is about, 0-based. */ current?: number }
+  | { kind: "table"; columns: [string, string, string]; rows: Array<[string, string, string]>; caption?: string }
+  | { kind: "list"; items: Array<{ term: string; text: string }> };
 
-/** A button under an answer that sends `message` as the next turn (D139). */
+/** One passage the text shows: its paragraphs, and the items its inline bullets list. */
+export interface ReferencePassage {
+  heading: string;
+  paragraphs: string[];
+  items?: Array<{ term?: string; text: string }>;
+  source: string;
+}
+
+/**
+ * Every answer from the reference material in one frame (Issues-2 D163-D168): a primer answer as a lesson card;
+ * Trestle fields, schema notes, this assistant's methods and saved summaries with their own header; and the
+ * "not covered" notices.
+ */
+export interface ReferenceAnswerView {
+  kind: "referenceAnswer";
+  origin: "primer" | "trestle" | "schema" | "method" | "summary" | "notice";
+  title: string;
+  /** Issues-3 D195: the column a field card explains, for its "Copy name" button. */
+  column?: { name: string; table: string };
+  header: string;
+  badge: string;
+  lesson?: { number: number; total: number; slug: string; title: string; next?: { title: string; ask: string } };
+  continued?: boolean;
+  lead?: string;
+  passages: ReferencePassage[];
+  compare?: { order: "assistant-first" | "document-first"; assistant: MetricCompareView["assistant"]; document: MetricCompareView["document"]; note: string };
+  cards?: SectionCardsView["cards"];
+  alsoKnown?: string;
+  visual?: LessonVisual;
+  callouts: Array<{ label: string; text: string; tone: "assistant" | "note" | "document" }>;
+  takeaway?: string;
+  /** Issues-3 D197: the named city's figure under the definition. */
+  figure?: ReferenceFigure;
+  source: string;
+}
+
+/** Issues-3 D197: one city's figure for the metric a definition card explains (heading, KPIs, period, source). */
+export interface ReferenceFigure {
+  heading: string;
+  kpis: MarketKpi[];
+  period: string;
+  notes?: string[];
+  source: string;
+}
+
+/** One labelled fact of a brief: a bold label with its value indented under it, and short sub-notes (D176). */
+export interface BriefRow {
+  label: string;
+  /** Empty when the row is a stacked list (`items`) instead of one value. */
+  value: string;
+  /** Three or more items stacked one per line under the label (the spec's comma rule), in the value's own style. */
+  items?: string[];
+  /** What a semicolon or a parenthetical would have chained on: a date, a sample size, a condition. */
+  notes?: string[];
+}
+
+/** A card of rows. `strength` and `alert` tint it (D185); its title always says what it is, so colour is never alone. */
+export interface BriefCard {
+  title: string;
+  tone?: "strength" | "alert";
+  rows: BriefRow[];
+}
+
+/** A group of short names drawn as chips, such as a table's columns with their types (D181; explained on click with `chipTable`, D195). */
+export interface BriefChipGroup {
+  title: string;
+  items: Array<{ name: string; type?: string }>;
+}
+
+/**
+ * The generic structured answer of the UI formatting plan (D175): a one-sentence lead, up to four KPIs, cards of
+ * labelled rows, chip groups, cautions that must stay visible, and one visible source caption (D177). Agents build it
+ * from the same values as their text; method notes stay in the reply's provenance ("Where this came from").
+ */
+export interface BriefView {
+  kind: "brief";
+  /** The entity or question: "22085 Manarola Way, Walnut", "california_sold columns". */
+  title: string;
+  status?: { label: string; tone?: "neutral" | "positive" | "alert" };
+  lead: string;
+  kpis: MarketKpi[];
+  cards: BriefCard[];
+  chips?: BriefChipGroup[];
+  /** Issues-3 D195-D196: the chips are this table's columns: each explains its column, with a filter and a cap. */
+  chipTable?: string;
+  /** Cautions the reader needs beside the figures (a small sample), never method or formulas. */
+  notes?: string[];
+  /** Source, geography, period and freshness, in one line (CLAUDE.md). */
+  source: string;
+}
+
+/**
+ * UI formatting F5 (D179): Help on the web, as grouped example buttons. Each button sends its example as the next
+ * message; the note names what each home's card offers, since those asks have no example of their own on the web.
+ */
+export interface ExamplesView {
+  kind: "examples";
+  title: string;
+  lead: string;
+  groups: Array<{ title: string; examples: Array<{ label: string; message: string }> }>;
+  note?: string;
+}
+
+export type ReplyView = SectionCardsView | MetricCompareView | MarketPanelView | HomeDetailView | ReferenceAnswerView | BriefView | ExamplesView;
+
+/** A button under an answer that sends `message` as the next turn (D139); on a result page, bound to one listing (D173). */
 export interface ReplyAction {
   label: string;
   message: string;
+  resultAction?: ResultAction;
+  /** Only meaningful as the reply to its own message (a bare "yes"): shown only on the latest answer. */
+  once?: true;
 }
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** A user message sent from a card or a card-bound button (D173). */
+  home?: MessageHome;
   sources?: SourceCard[];
   homes?: Home[];
   resultPage?: ResultPage;
@@ -179,8 +307,12 @@ export interface ChatMessage {
   live?: boolean;
   /** Live replies: follow-up buttons in place of the typed hints a text channel shows. */
   actions?: ReplyAction[];
-  /** Live replies: the answer as components, drawn in place of `text` (which Copy still uses). */
+  /** Live replies: the answer as components, drawn in place of `text`; Copy copies a brief as drawn (copy-text.ts). */
   view?: ReplyView;
+  /** F7 (D182): search and sold cards the visitor hid from this list, in this browser only. */
+  hiddenHomes?: string[];
+  /** F7: the visitor removed the map card from this home's details. */
+  mapRemoved?: boolean;
 }
 export interface Conversation {
   id: string;

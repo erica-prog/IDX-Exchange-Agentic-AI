@@ -10,7 +10,7 @@ import type { RowDataPacket } from "mysql2/promise";
 
 import type { PropertyFilters } from "../nlu/property-filters.js";
 import { getPool } from "./db.js";
-import { likePattern, MAX_PAGE_SIZE, toNumberOrNull, type ActiveListing, type BuiltQuery } from "./listings.js";
+import { feedText, likePattern, MAX_PAGE_SIZE, toNumberOrNull, type ActiveListing, type BuiltQuery } from "./listings.js";
 import { SOLD_TYPES, type MarketWindow } from "./sold.js";
 
 export const SOLD_ID_PREFIX = "sold:";
@@ -122,14 +122,8 @@ export function soldFlag(value: unknown): boolean | null {
   return false;
 }
 
-// Feed placeholders that mean "no value" ("Not Applicable" subdivisions, "Other" districts).
-const PLACEHOLDER = /^(?:not\s+applicable|n\/?a|none|unknown|other|-+)$/i;
-
-function text(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return trimmed && !PLACEHOLDER.test(trimmed) ? trimmed : null;
-}
+// A blank or a placeholder ("Not Applicable", "Other") is no value; the same rule as the active listings.
+const text = feedText;
 
 function positive(value: unknown): number | null {
   const n = toNumberOrNull(value);

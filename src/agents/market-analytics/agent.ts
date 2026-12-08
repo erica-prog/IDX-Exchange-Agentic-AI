@@ -19,7 +19,7 @@ import { soldIdFor } from "../../data/sold-homes.js";
 import type { Focus, UserSession } from "../../memory/session.js";
 import type { Interpretation, MarketQuestion } from "../../nlu/interpretation.js";
 import { suggestCitiesFromMessage } from "../../nlu/location.js";
-import { marketFollowUp, marketPanelView, provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
+import { marketBriefView, marketFollowUp, marketPanelView, provenanceFromFacts, renderComps, renderMarketFacts } from "../../presentation/market-facts.js";
 import { formatCityNotFound } from "../../presentation/market-summary.js";
 import type { AgentReply } from "../property-search/agent.js";
 import { closedRange, compDifference, findComparables, MIN_QUALIFIED_COMPS, type QualifiedCompsFn } from "./comparables.js";
@@ -152,7 +152,7 @@ export async function computeMarketFacts(question: MarketQuestion, city: string 
         return { facts: cityFactsFrom(s, t), sample: s.listingSample ?? null };
       }),
     );
-    return { ...base, kind: "comparison", cities: cities.map((c) => c.facts), listingSample: cities[0]?.sample ?? null };
+    return { ...base, kind: "comparison", cities: cities.map((c) => c.facts), listingSample: cities[0]?.sample ?? null, ...(question.leftOutCities?.length ? { leftOutCities: question.leftOutCities } : {}) };
   }
 
   if (question.targetPrice) {
@@ -254,6 +254,7 @@ export async function marketAgent(session: UserSession, interp: Interpretation, 
 function withFollowUp(facts: MarketFacts): Pick<AgentReply, "followUp" | "view"> {
   const next = marketFollowUp(facts);
   // A "no prior year" note stays in the text only; the panel would hide it, so that reply keeps the text (D138).
-  const view = facts.flags.includes("no_prior_year") ? null : marketPanelView(facts);
+  // F6: a comparison, condos vs houses, or a snapshot of named figures is a brief on the web (AC-U9).
+  const view = facts.flags.includes("no_prior_year") ? null : (marketPanelView(facts) ?? marketBriefView(facts));
   return { ...(next ? { followUp: next } : {}), ...(view ? { view } : {}) };
 }

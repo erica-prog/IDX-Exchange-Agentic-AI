@@ -17,7 +17,7 @@ import { extname, join, normalize, sep } from "node:path";
 import type { ActiveListing } from "../../data/listings.js";
 import { isSoldHome } from "../../data/sold-homes.js";
 import { clearSession } from "../../memory/session.js";
-import { isResultAction, type ResultPage } from "../../presentation/result-page.js";
+import { isResultAction, type HomeAskAction, type PageAction, type ResultPage } from "../../presentation/result-page.js";
 import { orchestrate, ResultPageExpired, type OrchestratorDeps, type TurnResult } from "../../orchestrator/orchestrate.js";
 import { homeKindOf } from "../../presentation/home-kind.js";
 import type { ReplyView } from "../../presentation/reply-view.js";
@@ -58,6 +58,17 @@ export interface WebHome {
   /** D154: the map pin, when the record has coordinates. */
   lat?: number;
   lng?: number;
+  /** D173: a matched sale's difference from the home it was matched to ("one more bed, 0.4 mi"). */
+  note?: string;
+}
+
+/** A follow-up button. On a result page it may be bound to one card's listing (D173), so it never names "#N". */
+export interface WebAction {
+  label: string;
+  message: string;
+  resultAction?: PageAction | HomeAskAction;
+  /** Valid only as the reply to its own message (see ReplyAction.once). */
+  once?: true;
 }
 
 /** D150: the illustration family for a property type code from either table. */
@@ -75,7 +86,7 @@ export interface WebReply {
   description?: { preview: string; full: string };
   photo?: { url: string; alt: string; count: number; urls?: string[]; title?: string };
   /** Buttons that send their message as the next turn (D139); the typed hint they replace is not in `text`. */
-  actions?: Array<{ label: string; message: string }>;
+  actions?: WebAction[];
   /** The answer as components (D138); the page draws it in place of `text`, which stays for Copy. */
   view?: ReplyView;
 }
@@ -85,7 +96,45 @@ export function withoutFollowUp(reply: string, followUp: TurnResult["followUp"])
   if (!followUp?.text) return reply;
   if (reply === followUp.text) return "";
   const at = reply.lastIndexOf(`\n\n${followUp.text}`);
-  return at < 0 ? reply : reply.slice(0, at) + reply.slice(at + 2 + followUp.text.length);
+  if (at >= 0) return reply.slice(0, at) + reply.slice(at + 2 + followUp.text.length);
+  // A closing line that is the last line of a list block ("• …\nScoring: …"), not a paragraph of its own (F2).
+  return followUp.inReply && reply.endsWith(`\n${followUp.text}`) ? reply.slice(0, -(followUp.text.length + 1)) : reply;
+}
+
+/**
+ * UI formatting F5 (D179): the reply as the web shows it. A hint the agent placed inside the reply (`inReply`) is
+ * replaced where it stands: its own line, or its sentence within a paragraph, gives way to the plain `web` sentence (or
+ * to nothing). Any other closing hint leaves as before, its plain sentence after the text (review F10).
+ */
+export function webReplyText(written: string, followUp: TurnResult["followUp"]): string {
+  let reply = written;
+  for (const hint of followUp?.replace ?? []) reply = replaceHint(reply, hint.text, hint.web);
+  if (followUp?.inReply && followUp.text && reply !== followUp.text && !reply.includes(`\n\n${followUp.text}`)) {
+    const at = reply.lastIndexOf(followUp.text);
+    if (at > 0) {
+      const sep = reply[at - 1] === "\n" ? "\n" : reply[at - 1] === " " ? " " : "";
+      if (sep) return `${reply.slice(0, at - 1)}${followUp.web ? `${sep}${followUp.web}` : ""}${reply.slice(at + followUp.text.length)}`;
+    }
+  }
+  if (followUp?.inReply && reply === followUp.text) return followUp.web ?? "";
+  const stripped = withoutFollowUp(reply, followUp);
+  return followUp?.web && stripped !== reply ? (stripped ? `${stripped}\n\n${followUp.web}` : followUp.web) : stripped;
+}
+
+/** One hint's words out of the reply where they stand: a whole reply, a paragraph, a line, or a sentence. */
+function replaceHint(reply: string, text: string, web: string | undefined): string {
+  if (!text) return reply;
+  if (reply === text) return web ?? "";
+  const at = reply.lastIndexOf(text);
+  if (at < 0) return reply;
+  const before = reply.slice(0, at);
+  // A hint that opens with punctuation ("; say "#2" instead") is cut from that mark; its `web` carries its own.
+  const sep = /^[\s;,.]/.test(text) ? "" : before.endsWith("\n\n") ? "\n\n" : before.endsWith("\n") ? "\n" : before.endsWith(" ") ? " " : at === 0 ? "" : null;
+  if (sep === null) return reply;
+  const rest = reply.slice(at + text.length);
+  if (web) return `${before}${web}${rest}`;
+  // Nothing in its place: the separator before it goes too, or the one after it when the hint opens the reply.
+  return at === 0 ? rest.replace(/^\s+/, "") : `${before.slice(0, before.length - sep.length)}${rest}`;
 }
 
 export interface WebServerOptions {
@@ -111,9 +160,42 @@ export const PERSON_HEADER = "x-idx-user";
 const PERSON_NAME = /^[a-z0-9._-]{1,32}$/i;
 
 const CARD_BLOCK = /^#(\d+)\s+\*/;
+// One recent sale on one line (presentation/property-cards.ts formatSoldComp, numbered by the list).
+const LIST_LINE = /^#(\d+) \d{4}-\d{2}-\d{2}: .+ sold for \$/;
 // The details card's photo line (presentation/property-cards.ts). Only an https link from the feed is passed on.
 const PHOTO_LINE = /^Photo \(1 of (\d+)[^)]*\): (https:\/\/[^\s"'<>]+)$/m;
 const DETAIL_HEADING = /^(?:#\d+\s+)?\*([^*\n]+)\*/;
+const DETAIL_NUMBER = /^#\d+\s+(?=\*)/gm;
+
+// The recommendation list's "say "same city only" to stay in <city>" clause (agents/recommendation/agent.ts topOther).
+// It ends its paragraph, so a city with a period in its name ("St. Helena") is kept whole.
+const SAME_CITY_ASK = /; say "same city only" to stay in [^\n]+?\.(?=\n|$)/;
+
+// The typed asks a text channel puts on its buttons with a number, and the card action each one is on the web (D173).
+const NUMBERED_ASKS: Array<[RegExp, "why" | "negotiate", (address: string) => string]> = [
+  [/^why #(\d+)\??$/i, "why", (a) => `Why ${a}?`],
+  [/^can i offer less on #(\d+)\??$/i, "negotiate", (a) => `Can I offer less on ${a}?`],
+];
+
+/**
+ * The follow-up buttons for the web. Without a result page they are the agent's own. With one, paging is the page's
+ * own control, a numbered ask is bound to that card's listing (by ID) and named by its address, and any other button
+ * that names "#N" is left out: the cards already open, compare and hide a home (D162, D173).
+ */
+export function webActions(actions: ReadonlyArray<{ label: string; message: string; once?: true; resultAction?: PageAction | HomeAskAction }>, page: ResultPage | undefined, homes: WebHome[] | undefined): WebAction[] {
+  const usable = actions.filter((a) => a.label.trim() && a.message.trim());
+  if (!page) return usable;
+  return usable.flatMap((a): WebAction[] => {
+    if (a.message === "more") return [];
+    for (const [pattern, kind, label] of NUMBERED_ASKS) {
+      const match = pattern.exec(a.message.trim());
+      if (!match) continue;
+      const home = homes?.find((h) => h.position === Number(match[1]));
+      return home ? [{ label: label(home.address), message: label(home.address), resultAction: { page: page.id, kind, home: home.id } }] : [];
+    }
+    return /#\d/.test(`${a.label} ${a.message}`) ? [] : [a];
+  });
+}
 
 /**
  * What the page draws for one turn. When the reply is a numbered list of homes and the agent returned exactly
@@ -122,9 +204,7 @@ const DETAIL_HEADING = /^(?:#\d+\s+)?\*([^*\n]+)\*/;
 export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" | "provenance" | "listingPhotos" | "listingDescription" | "followUp" | "view" | "trailing" | "resultPage">): WebReply {
   // Typed hints become buttons on the web (D139): the hint paragraph leaves the text; what no button can carry is
   // said as a plain sentence in its place (review F10).
-  const stripped = withoutFollowUp(turn.reply, turn.followUp);
-  const reply = turn.followUp?.web && stripped !== turn.reply ? `${stripped}\n\n${turn.followUp.web}` : stripped;
-  const actions = (turn.followUp?.actions ?? []).filter((a) => a.label.trim() && a.message.trim() && (!turn.resultPage || (a.message !== "more" && !/#\d+/.test(a.message)))) ;
+  const reply = webReplyText(turn.reply, turn.followUp);
   // A photo link becomes a picture on the page, tied to the home whose card it sits in; the long link leaves the text.
   const photoLine = PHOTO_LINE.exec(reply);
   const heading = photoLine ? DETAIL_HEADING.exec(reply) : null;
@@ -137,14 +217,22 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
   } : undefined;
   // No count here (D112): the MLS deletes most photos of a changed listing, and only the page can tell which still load.
   const written = photo ? reply.replace(PHOTO_LINE, "The listing’s first MLS photo is shown above.") : reply;
-  const blocks = written.split(/\n\s*\n/);
-  const cards = blocks.filter((b) => CARD_BLOCK.test(b));
   const shown = turn.shown ?? [];
+  // Issues-2 D172: a list of recent sales is one numbered line per sale ("#2 2026-08-12: ... sold for ..."). With a
+  // result page and exactly those sales returned, each line is set apart as its own block so it becomes a card.
+  const listed = turn.resultPage && shown.length ? written.split("\n").filter((l) => LIST_LINE.test(l)).length : 0;
+  const separated = listed > 0 && listed === shown.length ? written.replace(/\n(?=#\d+ \d{4}-\d{2}-\d{2}: )/g, "\n\n") : written;
+  const blocks = separated.split(/\n\s*\n/);
+  const isCard = (b: string) => CARD_BLOCK.test(b) || (separated !== written && LIST_LINE.test(b));
+  const cards = blocks.filter(isCard);
   let text = written;
   let after = "";
   let homes: WebHome[] | undefined;
   if (cards.length > 0 && cards.length === shown.length) {
-    const positions = cards.map((b) => Number(CARD_BLOCK.exec(b)![1]));
+    const positions = cards.map((b) => Number((CARD_BLOCK.exec(b) ?? LIST_LINE.exec(b))![1]));
+    // On a list matched to one home, each sale's line ends with its difference in parentheses; the card shows it.
+    const matched = turn.resultPage?.mode === "matched";
+    const notes = cards.map((b) => (matched && LIST_LINE.test(b) ? /\(([^()]{1,120})\)$/.exec(b.trim())?.[1] : undefined));
     homes = shown.map((home: ActiveListing, i) => {
       const sold = isSoldHome(home);
       return {
@@ -165,12 +253,14 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
         ...(home.daysOnMarket != null && home.daysOnMarket >= 0 ? { daysOnMarket: home.daysOnMarket } : {}),
         ...(sold ? { closeDate: home.closeDate } : {}),
         ...(home.latitude != null && home.longitude != null ? { lat: Number(home.latitude.toFixed(6)), lng: Number(home.longitude.toFixed(6)) } : {}),
+        ...(notes[i] ? { note: notes[i] } : {}),
       };
     });
-    const first = blocks.findIndex((b) => CARD_BLOCK.test(b));
+    const first = blocks.findIndex(isCard);
     text = blocks.slice(0, first).join("\n\n");
-    after = blocks.slice(first).filter((b) => !CARD_BLOCK.test(b)).join("\n\n");
+    after = blocks.slice(first).filter((b) => !isCard(b)).join("\n\n");
   }
+  const actions = webActions(turn.followUp?.actions ?? [], turn.resultPage, homes);
   let description: WebReply["description"];
   if (!homes && turn.listingDescription) {
     const boundary = `\n\n${turn.listingDescription.preview}\n\n`;
@@ -181,8 +271,24 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
       description = turn.listingDescription;
     }
   }
+  // UI formatting F5 (AC-U2): a details card written as text (the buying steps carry no view) keeps its heading but not
+  // its "#N"; the result cards above already number the homes.
+  if (!homes) {
+    text = text.replace(DETAIL_NUMBER, "");
+    after = after.replace(DETAIL_NUMBER, "");
+  }
+  // UI formatting F3: the list's same-city note ends with a typed ask; the "Same city only" button carries it here.
+  if (actions.some((a) => a.message === "same city only")) {
+    text = text.replace(SAME_CITY_ASK, ".");
+    after = after.replace(SAME_CITY_ASK, ".");
+  }
+  // F5 review: the welcome and the note drawn under a view carry typed asks of their own (the returning visitor's line,
+  // an email set aside); the same hints are replaced there.
+  const closing = turn.view && turn.followUp?.web && !turn.followUp.inReply ? turn.followUp.web : undefined;
+  const hinted = (s: string | undefined) => (s ? (turn.followUp?.replace ?? []).reduce((r, h) => replaceHint(r, h.text, h.web), s) : s);
+  const viewAfter = [hinted(turn.trailing), closing].filter(Boolean).join("\n\n");
   return {
-    text: [turn.welcome, text].filter(Boolean).join("\n\n"),
+    text: [hinted(turn.welcome), text].filter(Boolean).join("\n\n"),
     ...(homes ? { homes } : {}),
     ...(turn.resultPage ? { resultPage: turn.resultPage } : {}),
     ...(after ? { after } : {}),
@@ -191,8 +297,9 @@ export function toWebReply(turn: Pick<TurnResult, "reply" | "welcome" | "shown" 
     ...(description ? { description } : {}),
     ...(actions.length ? { actions } : {}),
     ...(turn.view ? { view: turn.view } : {}),
-    // The view replaces the text on the page, so what the text says after the answer is drawn under the view.
-    ...(turn.view && turn.trailing && !after ? { after: turn.trailing } : {}),
+    // The view replaces the text on the page, so what the text says after the answer is drawn under the view: the
+    // trailing note, and (F6) the follow-up's plain sentence when no button carries it ("Name a third city …").
+    ...(turn.view && !after && viewAfter ? { after: viewAfter } : {}),
   };
 }
 

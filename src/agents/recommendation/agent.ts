@@ -2,15 +2,18 @@
 // and checked against recent sales. Seeds are a listing the
 // user pointed at, the last one they opened, or their own criteria.
 
-import { followUp } from "../../presentation/follow-up.js";
+import { followUp, inlineFollowUp, type FollowUp, type ReplyAction, withInlineHint } from "../../presentation/follow-up.js";
+import type { BriefView } from "../../presentation/reply-view.js";
+import { emptyRecommendationBrief, plainNote, whyBrief, whySourceLine, type SeedKind } from "../../presentation/recommendation-brief.js";
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import { getActiveListingsByIds, getListingsAsOf, type ActiveListing } from "../../data/listings.js";
 import { isSoldHome, isSoldId, type LastSale } from "../../data/sold-homes.js";
+import { getSoldDataThrough } from "../../data/sold.js";
 import type { Focus, RecommendationState, UserSession } from "../../memory/session.js";
 import type { Interpretation, Reference } from "../../nlu/interpretation.js";
 import type { PropertyFilters } from "../../nlu/property-filters.js";
 import { resolveReference } from "../../orchestrator/discourse.js";
-import { formatDateLabel, formatPropertyCard, listingsSourceLine } from "../../presentation/property-cards.js";
+import { formatDateLabel, formatPropertyCard, homeLabel, listingsSourceLine } from "../../presentation/property-cards.js";
 import { currentFilters, describeFilters, money, type AgentReply } from "../property-search/agent.js";
 import { runRecommend, type RecommendFn, type RecommendItem } from "./python-bridge.js";
 
@@ -23,6 +26,8 @@ export interface RecommendationDeps {
   page?: number;
   /** The latest recorded sale of each listing: a home that closed after it was listed is not recommended as for sale. */
   lastSales?: (ids: readonly string[]) => Promise<Map<string, LastSale>>;
+  /** The latest closed sale on record, for an empty answer that cites a sale when the engine gave no date. */
+  dataThrough?: () => Promise<string>;
 }
 
 /** How far a recommendation may be from the home it is "like" and still be called similar. */
@@ -47,12 +52,16 @@ const HARD_FILTER_FIELDS: Array<keyof PropertyFilters> = [
 
 /** "239 S Marengo Avenue 201, Pasadena (sold Aug 12, 2026 for $840,000)": a sold seed always says it sold. */
 function seedLabel(listing: ActiveListing): string {
-  const base = `${listing.address}, ${listing.city}`;
+  const base = homeLabel(listing);
   return isSoldHome(listing) ? `${base} (sold ${formatDateLabel(listing.closeDate)} for ${money(listing.closePrice)})` : base;
 }
 
 export const RECOMMEND_QUESTION =
   'Tell me a city and either a budget or what you like ("quiet, with a yard, under $600k in Hemet"), or open a listing and say "more like that".';
+/** F5 (D179): the question's example is a button on the web, and "more like that" is a card's own button there. */
+const RECOMMEND_QUESTION_FOLLOW_UP = withInlineHint(undefined, { text: RECOMMEND_QUESTION, web: "Tell me a city and either a budget or what you like, or open a listing and choose More like this." }, [
+  { label: "Quiet, with a yard, under $600k in Hemet", message: "quiet, with a yard, under $600k in Hemet" },
+]);
 
 function compLine(item: RecommendItem, price: number): string {
   const c = item.comps;
@@ -95,7 +104,7 @@ async function resolveSeed(
     }
     const r = resolveReference(reference, listingsFocus, shown);
     if (r.kind === "one") return { seedId: r.listing.listingId, label: seedLabel(r.listing) };
-    if (r.kind === "ambiguous") return { ambiguous: `Which one did you mean?\n${r.candidates.map((c) => `#${c.position} ${c.listing.address}, ${c.listing.city}`).join("\n")}` };
+    if (r.kind === "ambiguous") return { ambiguous: `Which one did you mean?\n${r.candidates.map((c) => `#${c.position} ${homeLabel(c.listing)}`).join("\n")}` };
     return null;
   };
 
@@ -153,6 +162,40 @@ function hardFilters(session: UserSession, interp: Interpretation, seedCity: str
   return out;
 }
 
+/**
+ * D180: the relaxations an empty answer may offer, each a phrasing the router already turns into a new recommendation
+ * (checked by IDX-REC-033/034). A raised budget re-runs "homes like #N" from the same list with the cap 30% higher,
+ * offered only when the cap sits under the price limit (otherwise the limits, not the budget, held homes back).
+ * "Include other cities" re-runs a home-seeded list without "same city only", which a home seed does not keep. Fewer
+ * bedrooms, a named nearby city, and the closest held-back home have no phrasing that re-runs it, so they are not offered.
+ */
+function relaxations(args: {
+  seed: { seedId: string } | { criteria: Record<string, unknown> };
+  banded: ActiveListing | null;
+  filters: Partial<PropertyFilters>;
+  focus: Focus | undefined;
+  previous: RecommendationState | undefined;
+  sameCity: boolean;
+  /** Homes the limits held back, and whether the engine returned any at all under the cap. */
+  outsideLimits: number;
+  poolEmpty: boolean;
+}): ReplyAction[] {
+  const out: ReplyAction[] = [];
+  const { seed, banded, filters, focus } = args;
+  const cap = filters.maxPrice;
+  const position = "seedId" in seed && focus && (focus.kind === "listings" || focus.kind === "comps") ? focus.itemIds.indexOf(seed.seedId) + 1 : 0;
+  const raised = cap != null ? Math.ceil((cap * 1.3) / 5000) * 5000 : 0;
+  // Only when the higher cap reaches into the price limit (review F3-4) and the limits or an empty pool held homes back.
+  const reaches = banded != null && banded.price > 0 && cap != null && cap < banded.price * (1 + SIMILAR_PRICE_BAND) && raised >= banded.price * (1 - SIMILAR_PRICE_BAND);
+  if (banded && position > 0 && reaches && (args.outsideLimits > 0 || args.poolEmpty)) {
+    out.push({ label: `Raise the budget to ${money(raised)}`, message: `homes like #${position} under ${money(raised)}`, once: true });
+  }
+  if (args.sameCity && "seedId" in seed && args.previous?.seedId === seed.seedId && !args.previous.criteria) {
+    out.push({ label: "Include other cities", message: "recommend homes like it", once: true });
+  }
+  return out;
+}
+
 export async function recommendationAgent(session: UserSession, interp: Interpretation, deps: RecommendationDeps = {}): Promise<AgentReply> {
   const engine = deps.engine ?? runRecommend;
   const page = deps.page ?? 1;
@@ -160,7 +203,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   const previous = focus?.mode === "recommend" ? focus.recommendation : undefined;
 
   const seed = await resolveSeed(session, interp, deps);
-  if ("ask" in seed) return { reply: seed.ask, summary: "asked what to recommend from", provenance: [], pendingQuestion: "city" };
+  if ("ask" in seed) return { reply: seed.ask, summary: "asked what to recommend from", provenance: [], pendingQuestion: "city", ...(seed.ask === RECOMMEND_QUESTION ? { followUp: RECOMMEND_QUESTION_FOLLOW_UP } : {}) };
   if ("ambiguous" in seed) return { reply: seed.ambiguous, summary: "ambiguous seed", provenance: [] };
 
   // Feedback: liked and disliked listings resolved against what was shown.
@@ -221,11 +264,41 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   const scope = scopeText ? ` within ${scopeText}` : "";
 
   if (ordered.length === 0) {
+    const keptFocus = focus && focus.mode === "recommend" ? focus : undefined;
+    if (page > 1) return { reply: `That's every recommendation I have${scope}.`, summary: "no recommendations", provenance: [], focus: keptFocus };
+    const closing = leftOut ? "Tell me what may differ (a higher budget, another city, fewer bedrooms) and I'll look again." : 'Loosen a filter or say "reset".';
+    const reply = leftOut ? `I couldn't find active listings close enough to ${seed.label} to recommend${scope}: ${leftOut}. ${closing}` : `I couldn't find active listings to recommend${scope}. ${closing}`;
+    const banded = seedHome && !isSoldHome(seedHome) ? seedHome : null;
+    const sameCity = sameCityOnly && seedCity ? seedCity : null;
+    const actions = relaxations({ seed, banded, filters, focus, previous, sameCity: Boolean(interp.feedback?.sameCityOnly && sameCity), outsideLimits: tooDifferent, poolEmpty: result.items.length === 0 });
+    const sold = seedHome && isSoldHome(seedHome) ? seedHome : null;
+    const view = emptyRecommendationBrief({
+      // The short name: a sale's price and date go in the reference card, not the heading.
+      home: seedHome ? homeLabel(seedHome) : seed.label.replace(/ \(sold [^)]*\)$/, ""),
+      label: seed.label,
+      seedKind: "seedId" in seed ? (isSoldId(seed.seedId) ? "sold" : "listing") : "criteria",
+      reference: banded
+        ? { price: banded.price, priceKind: "asking", closed: null, beds: banded.beds, sqft: banded.sqft }
+        : sold
+          ? { price: sold.closePrice, priceKind: "sale", closed: formatDateLabel(sold.closeDate), beds: sold.beds, sqft: sold.sqft }
+          : null,
+      bands: banded ? { price: SIMILAR_PRICE_BAND, bedsApart: SIMILAR_BEDS_APART, size: SIMILAR_SIZE_BAND } : null,
+      // A criteria seed's label already names its filters; a city kept by "same city only" has its own row.
+      filters: "seedId" in seed ? describeFilters(sameCity ? { ...filters, city: undefined } : filters).replace(/^homes,?\s*/, "") : "",
+      sameCity,
+      heldBack: { laterSale: soldSince.length, outsideLimits: tooDifferent },
+      source: listingsSourceLine(asOf),
+      salesThrough: result.dataThrough ?? (sold || isSoldId("seedId" in seed ? seed.seedId : "") || soldSince.length ? await (deps.dataThrough ?? getSoldDataThrough)().catch(() => null) : null),
+      buttons: actions.length > 0,
+    });
     return {
-      reply: page > 1 ? `That's every recommendation I have${scope}.` : leftOut ? `I couldn't find active listings close enough to ${seed.label} to recommend${scope}: ${leftOut}. Tell me what may differ (a higher budget, another city, fewer bedrooms) and I'll look again.` : `I couldn't find active listings to recommend${scope}. Loosen a filter or say "reset".`,
+      reply,
       summary: "no recommendations",
       provenance: [],
-      focus: focus && focus.mode === "recommend" ? focus : undefined,
+      focus: keptFocus,
+      view,
+      // The closing ask stays in the WhatsApp text (D178); on the web the brief replaces it and the buttons carry it.
+      ...(actions.length ? { followUp: inlineFollowUp(closing, actions) } : {}),
     };
   }
 
@@ -234,8 +307,10 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
   const structuredSeed = result.seedKind === "sold";
   const reranked = feedbackNotes.length > 0 && (!structuredSeed || dislike.size > 0);
   const heading = `${page > 1 ? "More homes" : "Homes"} like ${seed.label}${scope}, ranked by how closely they match and checked against recent sales${page > 1 ? ` (page ${page})` : reranked ? " (re-ranked)" : ""}:`;
-  const likeNote = structuredSeed && (interp.feedback?.like?.length ?? 0) > 0 ? 'Likes do not change a ranking built from a sale\'s facts; "not #3" still removes one. ' : "";
-  const prefix = `${feedbackNotes.length ? `${feedbackNotes.join("; ")}. ` : ""}${likeNote}`;
+  // Said without a number, because the web drops a home with the card's Hide button, not "not #3" (D173).
+  const likeNote = structuredSeed && (interp.feedback?.like?.length ?? 0) > 0 ? "Likes do not change a ranking built from a sale's facts; dropping a home still does. " : "";
+  const notes = feedbackNotes.join("; ");
+  const prefix = `${notes ? `${notes[0]!.toUpperCase()}${notes.slice(1)}. ` : ""}${likeNote}`;
   const window = ordered[0]?.comps.window;
   const inCity = seedCity ? ordered.filter((i) => byId.get(i.listingId)!.city === seedCity).length : ordered.length;
   const topOther = seedCity && inCity < ordered.length
@@ -254,7 +329,7 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     like: [...like],
     dislike: [...dislike],
     profile: result.profile,
-    items: Object.fromEntries(ordered.map((i) => [i.listingId, { score: i.score, notes: i.notes, why: i.why, comps: { verdict: i.comps.verdict, compCount: i.comps.compCount, compPrice: i.comps.compPrice, deltaPct: i.comps.deltaPct } }])),
+    items: Object.fromEntries(ordered.map((i) => [i.listingId, { score: i.score, notes: i.notes, why: i.why, comps: { verdict: i.comps.verdict, compCount: i.comps.compCount, compPrice: i.comps.compPrice, deltaPct: i.comps.deltaPct, ...(i.comps.window ? { window: { start: i.comps.window.start, end: i.comps.window.end } } : {}) } }])),
   };
   const nextFocus: Focus = {
     kind: "listings",
@@ -284,33 +359,76 @@ export async function recommendationAgent(session: UserSession, interp: Interpre
     sessionChanges: { lastResults: ordered.map((i) => byId.get(i.listingId)!), page },
     // D139: the closing invitation, apart from the cards: a line on WhatsApp, buttons on the web.
     followUp: followUp('Say "why #2?", "not #3", "more like #1", "same city only", "more", or "can I offer less on #1?".', [
+      // On the web a numbered button is bound to that card's listing and named by its address, "More like" and
+      // paging are the cards' own buttons, and Hide drops a home (D173); the text keeps the numbers for WhatsApp.
       { label: "Why #1?", message: "why #1?" },
+      { label: "Can I offer less on #1?", message: "can I offer less on #1?" },
       { label: "More like #1", message: "more like #1" },
-      { label: "Same city only", message: "same city only" },
+      ...(sameCityOnly ? [] : [{ label: seedCity ? `Same city only (${seedCity})` : "Same city only", message: "same city only" }]),
       { label: "More", message: "more" },
-    ], "You can also drop a home (\"not #3\") or ask about offering less on one (\"can I offer less on #1?\")."),
+    ], "Use Hide on a card to drop a home, or More like on a card for homes like it.", { replace: [{ text: ` (${result.profile} profile)` }] }),
   };
+}
+
+/** The why answer: the text both channels share, and for the web a brief, buttons, and the home it is about. */
+export interface RecommendationWhy {
+  text: string;
+  view?: BriefView;
+  followUp?: FollowUp;
+  /** The explained home becomes "it" (and its city "there"), so "can I offer less?" is about this home. */
+  referencedId?: string;
+  referencedCity?: string;
+}
+
+/** What a stored recommendation list was built from. */
+export function seedKindOf(state: RecommendationState): SeedKind {
+  return state.criteria ? "criteria" : state.seedId && isSoldId(state.seedId) ? "sold" : "listing";
 }
 
 /** "Why #2?" from the stored breakdown; no engine call. */
 export function explainRecommendation(session: UserSession, reference: Reference, shown: ActiveListing[]): string {
+  return recommendationWhy(session, reference, shown).text;
+}
+
+export function recommendationWhy(session: UserSession, reference: Reference, shown: ActiveListing[], asOf: string | null = null): RecommendationWhy {
   const focus = session.discourse.focus;
   const state = focus?.mode === "recommend" ? focus.recommendation : undefined;
-  if (!focus || !state) return 'Nothing recommended yet. Say "more like #2" after I show listings, or "recommend something in Hemet".';
+  if (!focus || !state) {
+    const hint = 'Say "more like #2" after I show listings, or "recommend something in Hemet".';
+    return { text: `Nothing recommended yet. ${hint}`, followUp: withInlineHint(undefined, { text: hint, web: "Open a listing and choose More like this, or ask for recommendations in a city." }, [{ label: "Recommend something in Hemet", message: "recommend something in Hemet" }]) };
+  }
   const r = resolveReference(reference, focus, shown);
-  if (r.kind !== "one") return `I couldn't tell which recommendation you meant. Say "why #2?".`;
+  if (r.kind !== "one") return { text: `I couldn't tell which recommendation you meant. Say "why #2?".`, followUp: withInlineHint(undefined, { text: 'Say "why #2?".', web: "Use Why on a card to choose one." }) };
   const item = state.items[r.listing.listingId];
-  if (!item) return `#${r.position} wasn't one of my recommendations.`;
+  if (!item) return { text: `#${r.position} wasn't one of my recommendations.` };
   const c = item.comps;
   const compText =
     c.deltaPct == null || c.compPrice == null
       ? `Comps: ${c.compCount ? `only ${c.compCount}` : "no"} comparable sales, so no price check.`
-      : `Comps: ${c.compCount} similar sales suggest about ${money(c.compPrice)}; the asking price is ${c.verdict} (${c.deltaPct > 0 ? "+" : ""}${c.deltaPct}%).`;
-  return [
-    `*Why #${r.position}, ${r.listing.address}, ${r.listing.city}* (match ${Math.round(item.score)}/100, compared with ${state.seedLabel})`,
-    `• ${item.notes.join("\n• ")}`,
+      : `Comps: ${c.compCount} similar sales suggest about ${money(c.compPrice)} (estimate); the asking price is ${c.verdict} (${c.deltaPct > 0 ? "+" : ""}${c.deltaPct}%).`;
+  const closing = `Scoring: ${state.profile} profile. Say "why?" for the full method.`;
+  const home = homeLabel(r.listing);
+  const text = [
+    `*Why ${home}* (match ${Math.round(item.score)}/100, compared with ${state.seedLabel})`,
+    // D178's one exception: the similarity number becomes words on both channels.
+    `• ${item.notes.map(plainNote).join("\n• ")}`,
     ...(item.why ? [`• The description that matched best: "${item.why}"`] : []),
     `• ${compText}`,
-    `Scoring: ${state.profile} profile. Say "why?" for the full method.`,
+    // The owner approved this change to the WhatsApp text (2026-12-04): every reply names its source, period and
+    // freshness. The closing line stays last, so the web still drops it.
+    `\n${whySourceLine(asOf, item.comps.window)}`,
+    closing,
   ].join("\n");
+  return {
+    text,
+    view: whyBrief({ home, seedKind: seedKindOf(state), seedLabel: state.seedLabel, item, asOf }),
+    // On the web the closing line leaves the text (it names the profile and a typed command); buttons replace it.
+    // Both buttons depend on this answer being the latest ("it", "why?"), so an older one is hidden (F1, once).
+    followUp: inlineFollowUp(closing, [
+      { label: `Can I offer less on ${r.listing.address || `MLS# ${r.listing.displayId}`}?`, message: "can I offer less?", once: true },
+      { label: "How match scoring works", message: "why?", once: true },
+    ]),
+    referencedId: r.listing.listingId,
+    referencedCity: r.listing.city,
+  };
 }

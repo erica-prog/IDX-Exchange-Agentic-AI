@@ -97,6 +97,15 @@ const termSource: SourceCard = {
     "Days on market generally describes how long a home is marketed before a defined status change. MLS rules differ on when the clock starts, stops, or resets. This sample is not a retrieved quotation from the project’s indexed documents.",
 };
 
+function sampleHome(selected: Home): Omit<ChatMessage, "id" | "role"> {
+  return {
+    text: `${selected.name}\n\n${selected.description}\n\nThe sample asking price is $${selected.askingPrice.toLocaleString("en-US")}. It has ${selected.beds} bedrooms, ${selected.baths} bathrooms, and ${(selected.sqft ?? 0).toLocaleString("en-US")} square feet.\n\nThis is a fictional home. A verified address, photos, sale history, and viewing arrangements are unavailable.`,
+    sources: [listingSource],
+    homes: [selected],
+    suggestions: ["How is the market in Pasadena?", "What does days on market mean?"],
+  };
+}
+
 export function createDemoReply(
   message: string,
   history: readonly ChatMessage[],
@@ -148,25 +157,19 @@ export function createDemoReply(
       homes: result,
       sources: [listingSource],
       suggestions: result.length
-        ? ["Tell me about #1", "How is the market in Pasadena?"]
+        ? [`Tell me about ${result[0]!.name.toLowerCase()}`, "How is the market in Pasadena?"]
         : [scenarios[0]!.prompt],
     };
   }
+  // A home by name ("tell me about the garden bungalow") or, as a typed shortcut, by its number in the latest list.
+  const byName = homes.find((h) => text.includes(h.name.toLowerCase()));
   const number = text.match(/#(\d+)|(?:about|home|number)\s+(\d+)/);
-  if (number) {
-    const selected = previous?.[Number(number[1] ?? number[2]) - 1];
+  if (byName || number) {
+    const selected = byName ?? previous?.[Number(number![1] ?? number![2]) - 1];
     return selected
-      ? {
-          text: `${selected.name}\n\n${selected.description}\n\nThe sample asking price is $${selected.askingPrice.toLocaleString("en-US")}. It has ${selected.beds} bedrooms, ${selected.baths} bathrooms, and ${(selected.sqft ?? 0).toLocaleString("en-US")} square feet.\n\nThis is a fictional home. A verified address, photos, sale history, and viewing arrangements are unavailable.`,
-          sources: [listingSource],
-          homes: [selected],
-          suggestions: [
-            "How is the market in Pasadena?",
-            "What does days on market mean?",
-          ],
-        }
+      ? sampleHome(selected)
       : {
-          text: "I don’t have that home in the current sample results. Start a search, then choose a number from the latest list.",
+          text: "I don’t have that home in the current sample results. Start a search, then open a card from the latest list.",
           suggestions: [scenarios[0]!.prompt],
         };
   }
@@ -175,11 +178,11 @@ export function createDemoReply(
     /home|house|find|property|properties|under/.test(text)
   )
     return {
-      text: "A few places to start in Pasadena\n\nHere are three sample homes with asking prices below $1M. These are fictional examples, not verified listings.\n\nYou can ask about a home by number, narrow the budget, or explore the local market.",
+      text: "A few places to start in Pasadena\n\nHere are three sample homes with asking prices below $1M. These are fictional examples, not verified listings.\n\nYou can open a home's card, narrow the budget, or explore the local market.",
       homes,
       sources: [listingSource],
       suggestions: [
-        "Tell me about #2",
+        "Tell me about the garden bungalow",
         "Show me cheaper options",
         "How is the market in Pasadena?",
       ],
@@ -209,7 +212,7 @@ const DEMO_CATALOG = Array.from({ length: 9 }, (_, i) => {
       beds: 2 + (n % 2),
       baths: 2,
       sqft: 1_100 + n * 40,
-      description: `Sample ${type} home #${n}.`,
+      description: `A sample ${type} home on Olive Walk.`,
       priceLabel: "asking price",
       kind: type === "Condominium" ? ("condo" as const) : type === "Townhouse" ? ("townhouse" as const) : ("house" as const),
       lat: 34.14 + n * 0.001,
@@ -233,12 +236,37 @@ function parseDemoPage(id: string): { type: ResultType; page: number } | null {
 }
 
 function demoResultAction(action: ResultAction): Omit<ChatMessage, "id" | "role"> {
+  if (action.kind === "openHome") {
+    // A Saved Homes button (D170), or a sample card opened by its ID (D173). The sample has no email service: it says
+    // what the live chat does instead.
+    const sample = homes.find((h) => h.id === action.home);
+    if (sample && !action.email) return sampleHome(sample);
+    const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
+    if (!entry) return { text: "That home is no longer in the active listings. It may have sold or been taken off the market.", live: true };
+    if (action.email) return { text: `To email the listing for ${entry.home.name}, ${entry.home.city}, the live chat asks for your email address and shows a preview first. Nothing is sent until you say "send".`, live: true };
+    return { text: `*${entry.home.name}, ${entry.home.city}*\n\n${entry.home.description}`, live: true };
+  }
+  if (action.kind === "homeAsk") {
+    // Issues-3 D198: a details button names its home. The sample has no sales data: it says what the live chat does.
+    const entry = DEMO_CATALOG.find((item) => item.home.id === action.home) ?? null;
+    const sample = entry?.home ?? homes.find((h) => h.id === action.home);
+    if (!sample) return { text: "That home is no longer in the active listings. It may have sold or been taken off the market.", live: true };
+    const does = action.ask === "similar" ? "finds homes for sale like it" : action.ask === "negotiate" ? "compares its asking price with recent sales" : action.ask === "sales" ? "finds recent sales like it" : `summarizes the ${sample.city} market from closed sales`;
+    return { text: `${sample.name}, ${sample.city}: the live chat ${does}. This sample has no sales data.`, live: true };
+  }
   const parsed = parseDemoPage(action.page);
   if (!parsed) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
   if (action.kind === "open") {
     const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
     if (!entry) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
     return { text: `*${entry.home.name}, ${entry.home.city}*\n\n${entry.home.description}`, live: true };
+  }
+  if (action.kind === "hide" || action.kind === "why" || action.kind === "negotiate") {
+    // The sample ranks nothing, so it names the home it was given and says what the live chat does with it (D173).
+    const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);
+    if (!entry) return { text: "This set of results has expired. Run the search again to refresh it.", live: true };
+    const does = action.kind === "hide" ? "drops it from the recommendations and re-ranks the rest" : action.kind === "why" ? "explains its match score and comp check" : "compares its asking price with recent sales";
+    return { text: `${entry.home.name}, ${entry.home.city}: the live chat ${does}. This sample has no recommendation engine.`, live: true };
   }
   if (action.kind === "similar") {
     const entry = DEMO_CATALOG.find((item) => item.home.id === action.home);

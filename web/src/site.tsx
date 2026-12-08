@@ -5,6 +5,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Menu, MessageCircle, X } from "lucide-react";
 import { BrandMark } from "./brand.js";
 import "./landing.css";
+import "./lesson-blocks.css";
 import "./guides.css";
 
 // Public business contact supplied for the landing page. This link opens a

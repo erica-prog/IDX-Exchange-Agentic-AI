@@ -187,6 +187,30 @@ describe("live MySQL (skipped when the database is unreachable)", async () => {
     assert.ok(comps.length > 0);
     assert.ok(comps.every((c) => c.city === "Los Angeles" && c.closeDate <= today));
   });
+
+  test("IDX-DATA-025 AC-D1/D2, D171: an active listing's details read the new facts from its row: a recorded yes is true, the feed's blank is not a no, a placeholder district is no value, and agents are names only", async (t) => {
+    if (!available) return t.skip("MySQL unavailable");
+    const { getListingDetails } = await import("../../src/data/listings.js");
+    const [[raw]] = await getPool().query<any[]>(
+      "SELECT L_ListingID, NewConstructionYN, FireplaceYN, HighSchoolDistrict, LotSizeSquareFeet, MainLevelBedrooms, LO1_OrganizationName FROM rets_property WHERE L_Status = 'Active' AND NewConstructionYN = ? AND HighSchoolDistrict IS NOT NULL AND HighSchoolDistrict <> ? LIMIT 1",
+      ["1", "Other"],
+    );
+    if (!raw) return t.skip("no new-construction listing with a school district in this dump");
+    const details = (await getListingDetails(String(raw.L_ListingID)))!;
+    assert.equal(details.newConstruction, true);
+    assert.equal(details.fireplace, raw.FireplaceYN === "1");
+    assert.equal(details.highSchoolDistrict, String(raw.HighSchoolDistrict).trim());
+    assert.equal(details.lotSqft, raw.LotSizeSquareFeet ? Number(raw.LotSizeSquareFeet) : null);
+    assert.equal(details.mainLevelBedrooms, raw.MainLevelBedrooms || null);
+    assert.equal(details.listOffice, raw.LO1_OrganizationName ? String(raw.LO1_OrganizationName).trim() : null);
+    assert.doesNotMatch(JSON.stringify({ ...details, remarks: null, photoUrl: null, photoUrls: [] }), /"[^"]*@[^"]*\.[a-z]{2,}"|\(\d{3}\) ?\d{3}-\d{4}/i, "no email address or phone number is read");
+    const [[blank]] = await getPool().query<any[]>("SELECT L_ListingID FROM rets_property WHERE L_Status = 'Active' AND (FireplaceYN = ? OR FireplaceYN IS NULL) AND (NewConstructionYN = ? OR NewConstructionYN IS NULL) LIMIT 1", ["", ""]);
+    if (blank) {
+      const plain = (await getListingDetails(String(blank.L_ListingID)))!;
+      assert.equal(plain.fireplace, false, "a blank flag is not a recorded yes");
+      assert.equal(plain.newConstruction, false);
+    }
+  });
 });
 
 test("details card shows the first https photo URL with the expiry caveat, else points to the listing agent (D9-A)", () => {
@@ -253,3 +277,18 @@ test("IDX-DATA-023 D154: the result queries return map coordinates as columns on
   }
 });
 
+test("IDX-DATA-024 AC-D1, D171: the active details query adds the lot, subdivision, district, main-level bedrooms, fireplace, new-construction and agent-name columns, still one parameter and one row, and no contact column", async () => {
+  const { buildListingDetailsQuery } = await import("../../src/data/listings.js");
+  const id = "1118353438' OR '1'='1";
+  const built = buildListingDetailsQuery(id);
+  for (const col of ["LotSizeSquareFeet", "LotSizeAcres", "SubdivisionName", "HighSchoolDistrict", "MainLevelBedrooms", "FireplaceYN", "NewConstructionYN", "ListAgentFullName", "LA1_UserFirstName", "LA1_UserLastName", "LO1_OrganizationName", "PreviousListPrice"]) {
+    assert.match(built.sql, new RegExp(`\\b${col}\\b`), `${col} is selected`);
+  }
+  assert.deepEqual(built.params, [id], "the ID is the only parameter");
+  assert.equal(placeholderCount(built.sql), 1);
+  assert.ok(!built.sql.includes("OR '1'"), "the ID is never glued into the SQL");
+  assert.match(built.sql, /WHERE L_Status = 'Active' AND L_ListingID = \? LIMIT 1$/);
+  assert.doesNotMatch(built.sql, /Email|Phone/i, "contact details are read only by the agent-contact query");
+  const cols = built.sql.slice(6, built.sql.indexOf("FROM")).split(",").map((c) => c.trim());
+  assert.equal(new Set(cols).size, cols.length, "no column twice");
+});

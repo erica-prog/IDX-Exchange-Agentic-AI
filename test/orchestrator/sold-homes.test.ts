@@ -331,7 +331,7 @@ describe("sold homes: the review's fixes", () => {
     assert.ok(!rec.reply.includes("up to $900,000"), rec.reply.split("\n")[0]);
     assert.match(rec.reply, /say "same city only" to stay in Pasadena \(if anything is for sale there\)/);
     const liked = await orchestrate("u", "more like #1", h);
-    assert.match(liked.reply, /Likes do not change a ranking built from a sale's facts; "not #3" still removes one\./);
+    assert.match(liked.reply, /Likes do not change a ranking built from a sale's facts; dropping a home still does\./);
     assert.ok(!liked.reply.includes("(re-ranked)"));
   });
 
@@ -389,3 +389,65 @@ describe("sold homes: back to homes for sale", () => {
   });
 });
 
+
+describe("adding a city to a comparison (D193)", () => {
+  test("IDX-MKT-047 D193: 'and Glendale' after 'compare Irvine and Pasadena' answers a three-city comparison, not a Glendale snapshot; adding past five names the city left out; a snapshot's 'and Glendale' is still a snapshot", async () => {
+    const h = harness();
+    await orchestrate("u", "compare Irvine and Pasadena", h);
+    const three = await orchestrate("u", "and Glendale", h);
+    assert.match(three.reply, /^\*Glendale vs Irvine vs Pasadena\*/, three.reply);
+    assert.doesNotMatch(three.reply, /market snapshot/);
+    const six = await orchestrate("u", "add Hemet, Walnut and La Jolla", h);
+    assert.match(six.reply, /^\*Glendale vs Hemet vs Irvine vs Pasadena vs Walnut\*/, six.reply);
+    assert.match(six.reply, /ask about La Jolla separately\./);
+
+    useSessionStore(new MemorySessionStore());
+    await orchestrate("u", "how's the market in Irvine", h);
+    const snapshot = await orchestrate("u", "and Glendale", h);
+    assert.match(snapshot.reply, /^\*Glendale market snapshot\*/, snapshot.reply);
+  });
+});
+
+describe("spelling confirmation (Issues-3 R2, D201)", () => {
+  test("IDX-CNV-039 D201: 'yes' to 'Did you mean Hemet?' runs the corrected listing search (other filters kept), recent sales or market question; the web gets a Yes button, the text is unchanged; no asks for the city; several suggestions get a button each and a plain yes asks which", async () => {
+    const h = harness();
+    const ask = await orchestrate("u", "3 bed homes in Hermet under $600k", h);
+    assert.match(ask.reply, /^I don't have listings for "Hermet"\. Did you mean Hemet\?$/, ask.reply);
+    assert.deepEqual(ask.followUp?.actions.map((a) => [a.label, a.message, a.once]), [["Yes, search Hemet", "yes", true]]);
+    const yes = await orchestrate("u", "YES", h);
+    assert.equal(yes.interpretation.intent, "search", yes.interpretation.reasoning);
+    const searched = h.activeSearches.at(-1)!;
+    assert.deepEqual([searched.city, searched.beds, searched.maxPrice], ["Hemet", 3, 600_000]);
+    assert.match(yes.reply, /Hemet/);
+
+    const sales = await orchestrate("v", "what sold recently in Hermet", h);
+    assert.match(sales.reply, /Did you mean Hemet\?$/, sales.reply);
+    assert.deepEqual(sales.followUp?.actions.map((a) => a.label), ["Yes, Hemet"]);
+    const salesYes = await orchestrate("v", "yes", h);
+    assert.equal(salesYes.interpretation.intent, "comps", salesYes.interpretation.reasoning);
+    assert.doesNotMatch(salesYes.reply, /not sure how to help/);
+    assert.match(salesYes.reply, /Hemet/);
+
+    await orchestrate("w", "how's the market in Hermet", h);
+    const market = await orchestrate("w", "yes please", h);
+    assert.match(market.reply, /^\*Hemet market snapshot\*/, market.reply);
+
+    await orchestrate("x", "find homes in Hermet", h);
+    const no = await orchestrate("x", "no", h);
+    assert.match(no.reply, /^Which California city should I look at\?/, no.reply);
+
+    // A different question in between: the old suggestion no longer answers a yes.
+    await orchestrate("y", "find homes in Hermet", h);
+    await orchestrate("y", "how's the market in Irvine", h);
+    const late = await orchestrate("y", "yes", h);
+    assert.notEqual(late.interpretation.reasoning, "confirmed the pending question");
+
+    const wider = { ...h, knownCities: async () => [...CITIES, "Glendora"] };
+    const several = await orchestrate("z", "homes in Glendae", wider);
+    assert.match(several.reply, /Did you mean one of: Glendale, Glendora\?$/, several.reply);
+    assert.deepEqual(several.followUp?.actions.map((a) => [a.label, a.message]), [["Glendale", "homes in Glendale"], ["Glendora", "homes in Glendora"]]);
+    const which = await orchestrate("z", "yes", wider);
+    assert.match(which.reply, /^Which one did you mean: Glendale or Glendora\?/, which.reply);
+    assert.deepEqual(which.followUp?.actions.map((a) => a.label), ["Glendale", "Glendora"]);
+  });
+});

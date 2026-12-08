@@ -29,7 +29,22 @@ function Rows({ rows }: { rows: Array<{ label: string; value: string }> }) {
   );
 }
 
-export function HomeDetail({ view, onSend, busy, map }: { view: HomeDetailView; onSend: (message: string) => void; busy: boolean; map?: ReactNode }) {
+export function HomeDetail({
+  view,
+  onSend,
+  busy,
+  map,
+  mapRemoved,
+  onMapRemoved,
+}: {
+  view: HomeDetailView;
+  onSend: (message: string) => void;
+  busy: boolean;
+  map?: ReactNode;
+  /** F7: the map card is removable; the choice is saved with the chat, and a small button brings it back. */
+  mapRemoved?: boolean;
+  onMapRemoved?: (removed: boolean) => void;
+}) {
   const titleId = useId();
   return (
     <section className="answer-view home-detail" aria-labelledby={titleId}>
@@ -71,7 +86,7 @@ export function HomeDetail({ view, onSend, busy, map }: { view: HomeDetailView; 
           <article className="detail-card">
             <h4>Representation</h4>
             <Rows rows={view.representation} />
-            <p className="answer-fine">From the closed MLS record. Contact details are not shown here.</p>
+            <p className="answer-fine">{view.status === "Sold" ? "From the closed MLS record." : "From the active MLS listing."} Contact details are not shown here.</p>
           </article>
         ) : null}
       </div>
@@ -79,11 +94,26 @@ export function HomeDetail({ view, onSend, busy, map }: { view: HomeDetailView; 
       {view.source ? <p className="answer-fine detail-source">Source: {view.source}</p> : null}
       {map ??
         (view.location ? (
-          <MapCard
-            pins={[{ id: view.id, lat: view.location.lat, lng: view.location.lng, label: detailPinLabel(view), title: `${view.address}, ${view.place}` }]}
-            total={1}
-            title="Where this home is"
-          />
+          // A removed card stays mounted but hidden: Google keeps references to the map box and may still touch it.
+          <>
+            {mapRemoved && onMapRemoved ? (
+              <p className="hidden-homes">
+                Map removed.{" "}
+                <button type="button" className="text-button" onClick={() => onMapRemoved(false)}>
+                  Show the map card again
+                </button>
+              </p>
+            ) : null}
+            <div className="detail-map" hidden={Boolean(mapRemoved && onMapRemoved)}>
+              <MapCard
+                pins={[{ id: view.id, lat: view.location.lat, lng: view.location.lng, label: detailPinLabel(view), title: `${view.address}, ${view.place}` }]}
+                total={1}
+                title="Where this home is"
+                onRemove={onMapRemoved ? () => onMapRemoved(true) : undefined}
+                facts={view.locationFacts}
+              />
+            </div>
+          </>
         ) : null)}
       {view.status === "Active" ? (
         // D157: an easy way to email the selected home. It asks the assistant, which takes the address, shows a

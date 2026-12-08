@@ -21,7 +21,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const CARD_HEADING = /^#(\d+)\s+\*(.+?)\*(.*)$/;
 // Follow-up hints ("Say "more" ...") are for the eyes; the spoken closing covers them.
 const HINT_LINE = /^(?:Say|Reply|Ask|Ask for|Try|Tell me)\s+["“]/;
-const DROPPED_LINE = /^(?:MLS#|\*?Map:|\*Representation:\*)/;
+// An agent is named in the text but never spoken (IDX-VOICE-018), on a sale ("Representation") or a listing ("Listed by").
+const DROPPED_LINE = /^(?:MLS#|\*?Map:|\*Representation:\*|Listed by )/;
 const SOURCE_LINE = /^Source:/;
 
 /** Inline cleanup: markup, units, symbols, links, ids. Digits are never changed. */

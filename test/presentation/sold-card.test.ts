@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SoldHomeDetails } from "../../src/data/sold-homes.js";
-import { formatSoldHomeDetails, SOLD_DETAIL_FOLLOW_UP } from "../../src/presentation/property-cards.js";
+import { formatListingDetails, formatSoldHomeDetails, SOLD_DETAIL_FOLLOW_UP } from "../../src/presentation/property-cards.js";
 import { toSpoken } from "../../src/presentation/spoken.js";
 import { activeDetailView, soldDetailView } from "../../src/presentation/home-detail.js";
 import type { ListingDetails } from "../../src/data/listings.js";
@@ -67,7 +67,91 @@ test("IDX-SOLD-034 D156: the sold detail view states the same facts as the detai
   assert.equal(active.kpis.find((k) => k.label === "HOA fee")?.value, "Fee not reported");
   assert.equal(active.homeKind, "condo");
   assert.equal(active.hasPhoto, false);
+  // Issues-2 D171 (2026-12-03): an active listing with no agent on the record shows no representation; the price
+  // change is now the previous list price plus the change (IDX-SOLD-035 covers both).
   assert.deepEqual(active.representation, []);
-  assert.match(active.timeline.find((r) => r.label === "Price change")!.value, /^Reduced from \$420,000 on Apr 1, 2026$/);
+  assert.equal(active.timeline.find((r) => r.label === "Previous list price")?.value, "$420,000");
+  assert.equal(active.timeline.find((r) => r.label === "Price change")?.value, "Reduced by $20,000 on Apr 1, 2026");
 });
 
+const richListing = {
+  listingId: "1118353438", displayId: "1118353438", address: "22058 Manarola", city: "Walnut", zip: "91789", type: "SingleFamilyResidence",
+  price: 1_995_930, beds: 5, baths: 4, sqft: 2_979, hoa: 415, hasHoa: true, pool: false, view: false, garage: true, stories: 3, daysOnMarket: 80,
+  previousPrice: 1_995_100, priceChangedAt: "2025-08-11", onMarketDate: "2025-06-23", updatedAt: "2025-10-09", photoCount: 0, remarks: null, yearBuilt: 2025,
+  lotSqft: 3_195, lotAcres: 0.0733, subdivision: null, highSchoolDistrict: "Walnut Valley Unified", mainLevelBedrooms: 1,
+  fireplace: true, newConstruction: true, listAgent: "Agent Example", listOffice: "Example Office",
+} as unknown as ListingDetails;
+
+const rowsOf = (view: ReturnType<typeof activeDetailView>, title: string) => Object.fromEntries((view.groups.find((g) => g.title === title)?.rows ?? []).map((r) => [r.label, r.value]));
+
+test("IDX-SOLD-035 AC-D1 to AC-D4, D171: an active detail shows the sale's groups wherever the listing has the value, never turns a blank into No, states a previous list price only when it differs, and the details text states the same facts", () => {
+  const view = activeDetailView(richListing, null);
+  assert.deepEqual(view.groups.map((g) => g.title), ["Structure", "Layout and interior", "Features and fees", "Location and schools"]);
+  assert.deepEqual(rowsOf(view, "Structure"), { Type: "Single family", Built: "2025", Levels: "3 stories" });
+  assert.deepEqual(rowsOf(view, "Layout and interior"), { Bedrooms: "5 (1 on the main level)", Bathrooms: "4", "Living area": "2,979 sq ft", Fireplace: "Yes" });
+  assert.deepEqual(rowsOf(view, "Features and fees"), { Garage: "Yes", Pool: "Not listed", View: "Not listed", "New construction": "Yes", "HOA fee": "$415/mo" });
+  assert.deepEqual(rowsOf(view, "Location and schools"), { "ZIP code": "91789", "Lot size": "3,195 sq ft (0.07 acres)", "School district": "Walnut Valley Unified", "MLS number": "1118353438" });
+  assert.deepEqual(view.representation, [{ label: "Listing agent", value: "Agent Example (Example Office)" }]);
+  assert.deepEqual(view.timeline.map((r) => [r.label, r.value]), [["On market", "Jun 23, 2025"], ["Previous list price", "$1,995,100"], ["Price change", "Raised by $830 on Aug 11, 2025"], ["Feed updated", "Oct 9, 2025"]]);
+  assert.doesNotMatch(JSON.stringify(view), /Original list/, "the active feed has no original list price");
+
+  // AC-D2: blanks are left out or "Not listed", never "No".
+  const sparse = activeDetailView({ ...richListing, fireplace: false, newConstruction: false, mainLevelBedrooms: null, lotSqft: null, lotAcres: null, highSchoolDistrict: null, listAgent: null, listOffice: null }, null);
+  assert.deepEqual(rowsOf(sparse, "Layout and interior"), { Bedrooms: "5", Bathrooms: "4", "Living area": "2,979 sq ft", Fireplace: "Not listed" });
+  assert.equal(rowsOf(sparse, "Features and fees")["New construction"], undefined, "a blank new-construction flag is left out");
+  assert.deepEqual(rowsOf(sparse, "Location and schools"), { "ZIP code": "91789", "MLS number": "1118353438" });
+  assert.equal(rowsOf(sparse, "Layout and interior").Bedrooms, "5");
+  assert.deepEqual(sparse.representation, []);
+  for (const g of sparse.groups) for (const r of g.rows) if (["Pool", "View", "Fireplace", "New construction"].includes(r.label)) assert.notEqual(r.value, "No", `${r.label} is never No`);
+  // A listing built from a search row (no details read) still draws.
+  const fromSearch = activeDetailView({ ...richListing, lotSqft: undefined, fireplace: undefined, newConstruction: undefined, listAgent: undefined, listOffice: undefined, highSchoolDistrict: undefined, mainLevelBedrooms: undefined } as ListingDetails, null);
+  assert.equal(rowsOf(fromSearch, "Layout and interior").Fireplace, "Not listed");
+
+  // AC-D3: an equal previous price is no change.
+  const same = activeDetailView({ ...richListing, previousPrice: richListing.price }, null);
+  assert.deepEqual(same.timeline.map((r) => r.label), ["On market", "Feed updated"]);
+  const undated = activeDetailView({ ...richListing, previousPrice: 2_100_000, priceChangedAt: null }, null);
+  assert.equal(undated.timeline.find((r) => r.label === "Price change")?.value, "Reduced by $104,070");
+
+  // AC-D4: the WhatsApp text states the same new facts; voice never speaks the agent.
+  const text = formatListingDetails(richListing);
+  for (const fact of ["New construction", "1 of 5 bedrooms on the main level", "Fireplace: yes", "Lot: 3,195 sqft (0.07 acres)", "School district: Walnut Valley Unified", "Price raised from $1,995,100 (up $830) on Aug 11, 2025", "Listed by Agent Example (Example Office)"]) {
+    assert.ok(text.includes(fact), `the text says "${fact}"`);
+  }
+  const plainText = formatListingDetails({ ...richListing, fireplace: false, newConstruction: false, previousPrice: richListing.price });
+  assert.doesNotMatch(plainText, /Fireplace|New construction|construction: no|Price raised/);
+  assert.match(plainText, /No price change recorded/);
+  assert.doesNotMatch(toSpoken(text, { max: 2000 }), /Agent Example|Example Office/);
+  assert.doesNotMatch(toSpoken(formatListingDetails(richListing, 2), { max: 2000 }), /Agent Example|Example Office/);
+});
+
+test("IDX-SOLD-036 D171: a lot over one square mile is a feed entry error (acreage keyed as square feet) and is left out of both statuses' views and texts; a large real lot stays", () => {
+  const huge = { lotSqft: 805_424_400, lotAcres: 18_490 };
+  const active = activeDetailView({ ...richListing, ...huge }, null);
+  assert.equal(rowsOf(active, "Location and schools")["Lot size"], undefined);
+  assert.doesNotMatch(formatListingDetails({ ...richListing, ...huge }), /Lot:|18490|805,424,400/);
+  const sale = { ...home, listingId: "sold:7", ...huge } as unknown as SoldHomeDetails;
+  assert.equal(rowsOf(soldDetailView(sale) as ReturnType<typeof activeDetailView>, "Location and schools")["Lot size"], undefined);
+  assert.doesNotMatch(formatSoldHomeDetails(sale), /lot|18490/);
+  const ranch = { lotSqft: 1_253_221, lotAcres: 28.77 };
+  assert.equal(rowsOf(activeDetailView({ ...richListing, ...ranch }, null), "Location and schools")["Lot size"], "1,253,221 sq ft (29 acres)");
+  assert.match(formatSoldHomeDetails({ ...sale, ...ranch } as SoldHomeDetails), /on a 1,253,221 sqft lot \(29 acres\)/);
+});
+
+
+test("IDX-UI-083 F7, Intent E: the active and sold detail views share the spec's groups (Structure, Layout and interior, Features and fees, Location and schools) between a timeline card and Representation, with no separate Layout, Interior or Parking card; parking rows sit under Features and fees", () => {
+  const sold = soldDetailView({ ...home, garageSpaces: 2, parkingTotal: 3 } as unknown as SoldHomeDetails);
+  const active = activeDetailView(richListing, null);
+  const titles = (v: ReturnType<typeof activeDetailView>) => v.groups.map((g) => g.title);
+  assert.deepEqual(titles(active), ["Structure", "Layout and interior", "Features and fees", "Location and schools"]);
+  assert.deepEqual(titles(sold).filter((t) => t !== "Structure"), ["Layout and interior", "Features and fees", "Location and schools"].filter((t) => titles(sold).includes(t)));
+  for (const v of [sold, active]) {
+    assert.ok(!titles(v).some((t) => ["Layout", "Interior", "Parking"].includes(t)), titles(v).join(", "));
+    assert.ok(v.timeline.length > 0, "a timeline card");
+  }
+  const soldFeatures = Object.fromEntries((sold.groups.find((g) => g.title === "Features and fees")?.rows ?? []).map((r) => [r.label, r.value]));
+  assert.equal(soldFeatures["Parking spaces"], "3");
+  assert.ok("Garage" in soldFeatures, "the garage sits with the features");
+  assert.equal(Object.fromEntries(active.groups.find((g) => g.title === "Features and fees")!.rows.map((r) => [r.label, r.value])).Garage, "Yes");
+  assert.ok(active.representation.length > 0 && sold.representation.length > 0, "Representation on both");
+});

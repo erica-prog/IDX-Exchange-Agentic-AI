@@ -335,6 +335,36 @@ describe("follow-up language", () => {
     assert.match(why.reply, /Closed residential sales for Pasadena/);
   });
 
+  test("IDX-UI-094 'why?' draws a brief on the web (data and definitions as rows, the longer method rules in the source drawer), while WhatsApp keeps the bullets; nothing to explain stays a plain sentence", async () => {
+    const { toView } = await import("../../web/src/view-check.js");
+    const h = harness();
+    await orchestrate("u", "how's the market in Pasadena?", h);
+    const why = await orchestrate("u", "why?", h);
+    assert.match(why.reply, /^\*Where that came from\*\n• Closed residential sales for Pasadena/, "WhatsApp: the bullets as before");
+    assert.equal(why.view?.kind, "brief", "the web draws a brief");
+    if (why.view?.kind !== "brief") return;
+    assert.equal(why.view.title, "Where that came from");
+    assert.equal(why.view.cards.length, 1, "one full-width card, data first, then the rules");
+    const rows = why.view.cards[0]!.rows;
+    assert.equal(rows[0]!.label, "Data");
+    assert.ok(rows.some((r) => r.items?.some((i) => i.startsWith("Closed residential sales for Pasadena"))), "the data lines");
+    assert.ok(rows.some((r) => r.label === "Window"), "a labelled line is a row");
+    assert.ok(rows.every((r) => r.value.length <= 300 && (r.items ?? []).every((i) => i.length <= 200)), "nothing is cut: a line too long for a row stays in the drawer");
+    assert.match(why.view.source, /^Source: /);
+    assert.deepEqual(toView(why.view), why.view, "the web accepts it");
+    assert.ok((why.provenance?.length ?? 0) > 0, "every line is still in the drawer");
+    const nothing = await orchestrate("fresh", "why?", h);
+    assert.equal(nothing.view, undefined, "nothing to explain: a plain sentence");
+    // Review F4: lines past the caps are counted as lines, not "rules", and a "Label: value" line never becomes a data item.
+    const { provenanceBrief } = await import("../../src/presentation/provenance-brief.js");
+    const many = provenanceBrief([...Array.from({ length: 10 }, (_, i) => `Source ${i + 1}: sales in City${i}.`.replace(/: /, " for ")), ...Array.from({ length: 13 }, (_, i) => `Rule ${"abcdefghijklm"[i]}: value.`)])!;
+    const items = many.cards[0]!.rows[0]!.items!;
+    assert.equal(items.length, 8);
+    assert.ok(items.every((i) => !/^Rule /.test(i)), "labelled lines stay rows");
+    assert.equal(many.cards[0]!.rows.length, 12);
+    assert.deepEqual(many.notes, ['4 more lines are under "Where this came from" below, word for word.']);
+  });
+
   test("IDX-CNV-026 'no' to the suggested city asks which city; a city reply answers", async () => {
     const h = harness();
     await orchestrate("u", "homes in Pasadena under 1m", h);
@@ -358,7 +388,7 @@ describe("follow-up language", () => {
     assert.match(turn.reply, /No price history is recorded/);
     assert.match(turn.reply, /5 comparable sales closed Jul 1, 2026 to Jul 5, 2026 for \$900,001 to \$900,005 \(sale prices\), matched on same property type, beds and baths within one, size within 20% of 1,520 sq ft, built within 20 years of 1978, in Pasadena, since the listing has no map location\./);
     assert.match(turn.reply, /At their \$643 per sq ft, this home's 1,520 sq ft implies about \$977,000 \(an estimate, not an appraisal\)/);
-    assert.match(turn.reply, /sellers got 99\.5% of list price on average \(500 sales closed Mar 31, 2026 to Aug 13, 2026\)/);
+    assert.match(turn.reply, /sellers got 99\.5% of the final list price on average \(500 sales closed Mar 31, 2026 to Aug 13, 2026\)/);
     assert.ok(!/last 12 months/.test(turn.reply), "the real dates, not 'the last 12 months' (D62)");
     assert.match(turn.reply, /The asking price is above what the comparable homes sold for, which could support an offer below asking\./);
     assert.match(turn.reply, /Condition, the seller's situation, and competing offers matter/);

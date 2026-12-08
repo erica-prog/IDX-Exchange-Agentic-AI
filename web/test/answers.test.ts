@@ -244,6 +244,44 @@ test("IDX-UI-050 AC-W17: the home detail draws the illustration, KPI tiles, time
   await expect(page.locator(".user-bubble").last()).toHaveText("email me this listing");
 });
 
+// The active view as activeDetailView builds it for a new-construction Walnut listing (the root sold-card tests hold the same rows).
+const ACTIVE_DETAIL = {
+  kind: "homeDetail",
+  id: "1118353438",
+  status: "Active",
+  address: "22058 Manarola",
+  place: "Walnut, CA 91789",
+  summary: "Single family · built 2025 · 3 stories",
+  homeKind: "house",
+  hasPhoto: false,
+  kpis: [{ label: "Asking price", value: "$1,995,930", detail: "Asking price, not a sale price" }, { label: "HOA fee", value: "$415/mo" }],
+  timeline: [{ label: "On market", value: "Jun 23, 2025" }, { label: "Previous list price", value: "$1,995,100" }, { label: "Price change", value: "Raised by $830 on Aug 11, 2025" }],
+  groups: [
+    { title: "Structure", rows: [{ label: "Type", value: "Single family" }, { label: "Built", value: "2025" }, { label: "Levels", value: "3 stories" }] },
+    { title: "Layout and interior", rows: [{ label: "Bedrooms", value: "5 (1 on the main level)" }, { label: "Bathrooms", value: "4" }, { label: "Living area", value: "2,979 sq ft" }, { label: "Fireplace", value: "Not listed" }] },
+    { title: "Features and fees", rows: [{ label: "Garage", value: "Yes" }, { label: "Pool", value: "Not listed" }, { label: "View", value: "Not listed" }, { label: "New construction", value: "Yes" }, { label: "HOA fee", value: "$415/mo" }] },
+    { title: "Location and schools", rows: [{ label: "ZIP code", value: "91789" }, { label: "Lot size", value: "3,195 sq ft (0.07 acres)" }, { label: "School district", value: "Walnut Valley Unified" }, { label: "MLS number", value: "1118353438" }] },
+  ],
+  representation: [{ label: "Listing agent", value: "Grace Zhang (CBC Sales Corporation)" }],
+};
+
+test("IDX-UI-065 AC-D1/D3, D171: an active home's detail draws the same groups as a sale, the previous list price in its history, and the listing agent by name from the active listing", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openSaved(page, [reply("active", "*22058 Manarola, Walnut*", { view: ACTIVE_DETAIL })]);
+  const detail = page.locator(".home-detail").first();
+  await expect(detail.locator(".detail-card h4")).toHaveText(["Listing history", "Structure", "Layout and interior", "Features and fees", "Location and schools", "Representation"]);
+  const history = detail.locator(".detail-card").filter({ hasText: "Listing history" });
+  await expect(history).toContainText("Previous list price");
+  await expect(history).toContainText("Raised by $830 on Aug 11, 2025");
+  await expect(history).not.toContainText("Original");
+  await expect(detail.locator(".detail-card").filter({ hasText: "Location and schools" })).toContainText("Walnut Valley Unified");
+  await expect(detail.locator(".detail-card").filter({ hasText: "Features and fees" })).toContainText("New construction");
+  const rep = detail.locator(".detail-card").filter({ hasText: "Representation" });
+  await expect(rep).toContainText("Grace Zhang (CBC Sales Corporation)");
+  await expect(rep.locator(".answer-fine")).toHaveText("From the active MLS listing. Contact details are not shown here.");
+  await expect(detail.locator(".spec-rows dd").filter({ hasText: /^No$/ })).toHaveCount(0);
+});
+
 // A stand-in for the Maps JavaScript API under loading=async: resolves libraries through importLibrary and dispatches real gmp-click events.
 const MAPS_STUB = `
   window.__markers = [];
@@ -386,14 +424,14 @@ test("IDX-UI-053 D162: inline search pages twice without duplicates or extra bub
   });
   expect(insideCard, "More like this sits inside the home card").toBe(true);
   await tiles.nth(1).getByRole("button", { name: "More like 102 Olive Walk" }).click();
-  await expect(page.locator(".user-bubble").last()).toHaveText("More like 102 Olive Walk");
+  await expect(page.locator(".user-bubble.with-home").last()).toHaveText("More like this102 Olive Walk, Pasadena");
   await expect(page.locator(".message.assistant").last()).toContainText("Homes like 102 Olive Walk, Pasadena:");
 
   // Now scroll back to the first search and open a home from the first batch: the exact home opens.
   await tiles.nth(2).locator(".home-card").click();
-  await expect(page.locator(".user-bubble").last()).toHaveText("View details for 103 Olive Walk");
+  await expect(page.locator(".user-bubble.with-home").last()).toHaveText("View details103 Olive Walk, Pasadena");
   await expect(page.locator(".message.assistant").last()).toContainText("103 Olive Walk, Pasadena");
-  await expect(page.locator(".message.assistant").last()).toContainText("Sample Townhouse home #3.");
+  await expect(page.locator(".message.assistant").last()).toContainText("A sample Townhouse home on Olive Walk.");
 });
 
 // Google rejecting the key after the map is drawn, as RefererNotAllowedMapError does: the auth-failure hook fires, and a

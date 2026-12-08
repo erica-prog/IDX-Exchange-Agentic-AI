@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const CSS_FILES = ["web/src/style.css", "web/src/guides.css", "web/src/landing.css"];
+const CSS_FILES = ["web/src/style.css", "web/src/guides.css", "web/src/landing.css", "web/src/lesson-blocks.css"];
 
 function luminance(hex: string): number {
   const h = hex.replace("#", "");
@@ -61,5 +61,66 @@ test("IDX-UI-043 AC-W1: every text token meets 4.5:1 on every surface, control b
       if (/^#f{3}(?:f{3})?$/i.test(hex)) continue; // white text sits on a filled control
       assert.ok(contrast(hex, "#ffffff") >= 4.5, `${file}: text colour ${hex} is ${contrast(hex, "#ffffff").toFixed(2)}:1 on white`);
     }
+  }
+});
+
+// Issues-2 R3: the lesson card's call-outs. Each tone's label and body colour, read from the stylesheet's own rules
+// and resolved through the theme tokens, against that tone's background.
+test("IDX-UI-057 the lesson card's call-outs (assistant, note, document) meet 4.5:1 for their label and their text", () => {
+  const t = rootTokens();
+  const css = readFileSync("web/src/style.css", "utf8");
+  const rule = (selector: string, prop: string): string | undefined => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&").replace(/\s+/g, "\\s*");
+    const body = new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(css)?.[1];
+    const value = body ? new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+);`).exec(body)?.[1]?.trim() : undefined;
+    const token = value && /^var\(--([a-z0-9-]+)\)$/.exec(value)?.[1];
+    return token ? t[token] : value;
+  };
+  for (const tone of ["assistant", "note", "document"]) {
+    const sel = `.ref-callout.tone-${tone}`;
+    const bg = rule(sel, "background");
+    const text = rule(sel, "color");
+    const label = rule(`${sel} > span`, "color");
+    assert.ok(bg && text && label, `${sel} sets a background, a text colour and a label colour from the tokens`);
+    assert.ok(contrast(text, bg) >= 4.5, `${tone} text: ${contrast(text, bg).toFixed(2)}:1`);
+    assert.ok(contrast(label, bg) >= 4.5, `${tone} label: ${contrast(label, bg).toFixed(2)}:1`);
+  }
+  // The marked stage on the stepper is drawn on the stepper's own background.
+  assert.ok(contrast(t["accent-text"]!, t["canvas-2"]!) >= 4.5, "the current stage's colour on the stepper");
+});
+
+test("IDX-UI-068 UI formatting D185, AC-U14: the brief's tinted cards, status pills and indentation rail use the tokens, and every text on a tint meets 4.5:1", () => {
+  const t = rootTokens();
+  const css = readFileSync("web/src/style.css", "utf8");
+  const body = (selector: string): string => {
+    const esc = selector.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&").replace(/\s+/g, "\\s*");
+    return new RegExp(`(?:^|\\n)${esc}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+  };
+  const token = (selector: string, prop: string): string | undefined => {
+    const value = new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+);`).exec(body(selector))?.[1]?.trim();
+    const name = value && /^var\(--([a-z0-9-]+)\)$/.exec(value)?.[1];
+    return name ? t[name] : undefined;
+  };
+  // Tinted cards: the spec's emerald and coral tints are the existing tokens, with ink text on them.
+  for (const [tone, tint] of [["strength", "positive-tint"], ["alert", "danger-tint"]] as const) {
+    assert.equal(token(`.brief-card.${tone}`, "background"), t[tint], `.brief-card.${tone} is tinted with --${tint}`);
+    for (const ink of ["ink", "ink-2", "ink-3"]) assert.ok(contrast(t[ink]!, t[tint]!) >= 4.5, `--${ink} on --${tint}`);
+  }
+  // Status pills: their text colour on their own tint.
+  for (const [tone, text, tint] of [["positive", "positive-text", "positive-tint"], ["alert", "danger", "danger-tint"]] as const) {
+    assert.equal(token(`.brief-status.${tone}`, "color"), t[text]);
+    assert.equal(token(`.brief-status.${tone}`, "background"), t[tint]);
+    assert.ok(contrast(t[text]!, t[tint]!) >= 4.5, `${tone} status text on its tint`);
+  }
+  // The spec's indentation token: 14px padding and a 2px rail in the subtle border colour, values in ink-2.
+  const rail = body(".spec-indented-group");
+  assert.match(rail, /padding-left:\s*14px;/);
+  assert.match(rail, /border-left:\s*2px solid var\(--border-subtle\);/);
+  assert.match(rail, /color:\s*var\(--ink-2\);/);
+  // Labels are bold display type in ink (the spec's bold colon prefix).
+  for (const sel of [".brief-rows dt", ".text-rows dt"]) {
+    assert.match(body(sel), /font-family:\s*var\(--font-display\);/, `${sel} uses the display face`);
+    assert.match(body(sel), /font-weight:\s*700;/, `${sel} is bold`);
+    assert.equal(token(sel, "color"), t["ink"], `${sel} is ink`);
   }
 });

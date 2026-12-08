@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import type { KnowledgeHit } from "./python-bridge.js";
 
 const CHUNK_DIR = fileURLToPath(new URL("../../../knowledge/chunks/", import.meta.url));
-const FILES = ["primer.jsonl", "trestle.jsonl"];
+const FILES = ["primer.jsonl", "trestle.jsonl", "schema.jsonl", "method.jsonl"];
 
 let cache: KnowledgeHit[] | null = null;
 
@@ -59,6 +59,31 @@ export function sectionPassages(section: string): KnowledgeHit[] {
 /** A field's row in the Trestle field list ("PropertyType"), if the file is present. */
 export function fieldPassage(field: string): KnowledgeHit | undefined {
   return load().find((h) => h.source === "trestle" && h.term === field);
+}
+
+/** Issues-3 D194: this assistant's schema notes on one table's columns ("schema:rets_property:…"), in file order. */
+export function tableNotes(table: string): KnowledgeHit[] {
+  return load().filter((h) => h.chunkId.startsWith(`schema:${table}:`));
+}
+
+/** The schema notes about the data as a whole ("schema:notes:…"), in file order. */
+export function generalNotes(): KnowledgeHit[] {
+  return load().filter((h) => h.chunkId.startsWith("schema:notes:"));
+}
+
+/** This assistant's rules for its numbers ("method:…"), in file order. */
+export function methodPassages(): KnowledgeHit[] {
+  return load().filter((h) => h.source === "method");
+}
+
+/**
+ * UI formatting F4: a table's column list from the schema notes, its passages ("columns of <table>": the intro, and the
+ * list when it is a chunk of its own) joined in file order into one passage, as the california_sold notes already are.
+ */
+export function columnsPassage(table: string): KnowledgeHit | undefined {
+  const parts = load().filter((h) => h.chunkId === `schema:columns:${table}` || h.chunkId.startsWith(`schema:columns:${table}-`));
+  if (!parts.length) return undefined;
+  return { ...parts[0]!, text: parts.map((p) => p.text.trim()).join(" ") };
 }
 
 /** For tests: read the files again. */

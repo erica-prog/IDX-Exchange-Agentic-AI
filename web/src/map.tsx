@@ -5,6 +5,7 @@
 // highlight with their cards. Without a key, or if Google fails to load or rejects the key, the page says the map is
 // unavailable and lists "Open in Google Maps" links instead; it never suggests there are no homes nearby.
 
+import { X } from "lucide-react";
 import { Component, useEffect, useId, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 
 export interface MapPin {
@@ -140,11 +141,38 @@ function MapLinks({ pins }: { pins: MapPin[] }) {
   );
 }
 
+type Fact = { label: string; value: string };
+
+/**
+ * Issues-3 D199 (AC-I6): one home's map that cannot load becomes a location card: what the record says about where the
+ * home is, and one secondary link so the visitor still has a map.
+ */
+function LocationFacts({ facts, pin }: { facts: Fact[]; pin: MapPin }) {
+  return (
+    <div className="location-card">
+      <p className="map-note" role="status">
+        The map is unavailable right now. Here is where this home is, from its record.
+      </p>
+      <dl className="location-facts">
+        {facts.map((f) => (
+          <div key={f.label}>
+            <dt>{f.label}</dt>
+            <dd>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <a className="map-link-secondary" href={mapsLink(pin)} target="_blank" rel="noopener noreferrer">
+        Open in Google Maps<span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </div>
+  );
+}
+
 /**
  * A map failure stays inside the map card (AC-W16): any error thrown while drawing or tearing down the map is caught
  * here, and the card shows "unavailable" with the Google Maps links instead of taking the whole chat down.
  */
-class MapBoundary extends Component<{ pins: MapPin[]; title: string; children: ReactNode }, { failed: boolean }> {
+class MapBoundary extends Component<{ pins: MapPin[]; title: string; facts?: Fact[]; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true };
@@ -154,6 +182,14 @@ class MapBoundary extends Component<{ pins: MapPin[]; title: string; children: R
   }
   render() {
     if (!this.state.failed) return this.props.children;
+    const { facts, pins } = this.props;
+    if (facts?.length && pins.length === 1) {
+      return (
+        <section className="map-card" aria-label={this.props.title}>
+          <LocationFacts facts={facts} pin={pins[0]!} />
+        </section>
+      );
+    }
     return (
       <section className="map-card" aria-label={this.props.title}>
         <p className="map-note" role="status">
@@ -167,7 +203,7 @@ class MapBoundary extends Component<{ pins: MapPin[]; title: string; children: R
 
 export function MapCard(props: Parameters<typeof MapCardInner>[0]) {
   return (
-    <MapBoundary pins={props.pins} title={props.title}>
+    <MapBoundary pins={props.pins} title={props.title} facts={props.facts}>
       <MapCardInner {...props} />
     </MapBoundary>
   );
@@ -180,6 +216,8 @@ function MapCardInner({
   onActivate,
   onOpen,
   title,
+  onRemove,
+  facts,
 }: {
   pins: MapPin[];
   /** Homes in the reply, with or without coordinates. */
@@ -188,6 +226,10 @@ function MapCardInner({
   onActivate?: (id: string | null) => void;
   onOpen?: (id: string) => void;
   title: string;
+  /** F7: a detail view's map card can be removed from the reply. */
+  onRemove?: () => void;
+  /** Issues-3 D199: one home's location from its record, shown in place of the map when it cannot load. */
+  facts?: Fact[];
 }) {
   const [state, setState] = useState<"off" | "loading" | "ready" | "unavailable">(() => (readOptIn() ? "loading" : "off"));
   const box = useRef<HTMLDivElement>(null);
@@ -302,6 +344,7 @@ function MapCardInner({
   }, [activeId, state, pinsKey]);
 
   const missing = total - pins.length;
+  const located = Boolean(facts?.length) && pins.length === 1;
   return (
     <section className="map-card" aria-labelledby={headingId}>
       <header className="map-head">
@@ -335,6 +378,11 @@ function MapCardInner({
             Hide map
           </button>
         )}
+        {onRemove ? (
+          <button type="button" className="map-remove" onClick={onRemove} aria-label="Remove the map card" title="Remove the map card">
+            <X size={18} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        ) : null}
       </header>
       {state === "off" ? (
         <p className="answer-fine map-note">Showing the map loads Google Maps, which then sees your IP address and these homes' public locations.</p>
@@ -342,12 +390,13 @@ function MapCardInner({
       {/* The box stays mounted once used: Google keeps references to it and may still touch it after an error. */}
       <div ref={box} className="map-box" role="region" aria-label={`Map: ${title}`} hidden={state !== "loading" && state !== "ready"} />
       {state === "loading" ? <p className="answer-fine">Loading Google Maps…</p> : null}
-      {state === "unavailable" ? (
+      {state === "unavailable" && located ? <LocationFacts facts={facts!} pin={pins[0]!} /> : null}
+      {state === "unavailable" && !located ? (
         <p className="map-note" role="status">
           The map is unavailable right now. Each home can still be opened in Google Maps below.
         </p>
       ) : null}
-      {state !== "ready" ? <MapLinks pins={pins} /> : null}
+      {state !== "ready" && !(state === "unavailable" && located) ? <MapLinks pins={pins} /> : null}
     </section>
   );
 }

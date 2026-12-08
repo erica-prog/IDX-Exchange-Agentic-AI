@@ -4,7 +4,7 @@
 // chat's id and the message. Building with VITE_IDX_CLIENT=demo swaps in the
 // scripted demo, which needs no server (the browser tests use it).
 
-import { isResultPage } from "../../src/presentation/result-page.js";
+import { isResultAction, isResultPage } from "../../src/presentation/result-page.js";
 import { demoClient } from "./demo.js";
 import type { ChatClient, ChatMessage, Home, ReplyAction } from "./types.js";
 import { toView } from "./view-check.js";
@@ -29,6 +29,7 @@ interface ServerHome {
   closeDate?: unknown;
   lat?: unknown;
   lng?: unknown;
+  note?: unknown;
 }
 
 const KINDS = ["condo", "townhouse", "house", "other"] as const;
@@ -53,12 +54,21 @@ const MAX_ACTIONS = 4;
 /** Only well-formed buttons with short text; anything else from the server is ignored. */
 function toActions(value: unknown): ReplyAction[] {
   if (!Array.isArray(value)) return [];
-  return (value as Array<{ label?: unknown; message?: unknown } | null>)
+  return (value as Array<{ label?: unknown; message?: unknown; resultAction?: unknown; once?: unknown } | null>)
     .filter((a): a is ReplyAction => a !== null && typeof a === "object" && typeof a.label === "string" && typeof a.message === "string")
-    .map((a) => ({ label: a.label.trim().slice(0, 60), message: a.message.trim().slice(0, 200) }))
+    .map((a) => ({
+      label: a.label.trim().slice(0, 60),
+      message: a.message.trim().slice(0, 200),
+      // D173: a button bound to one card's listing; dropped when malformed, so the button sends its words only.
+      ...(isResultAction(a.resultAction) ? { resultAction: a.resultAction } : {}),
+      ...((a as { once?: unknown }).once === true ? { once: true as const } : {}),
+    }))
     .filter((a) => a.label && a.message)
     .slice(0, MAX_ACTIONS);
 }
+
+/** A matched sale's difference note: short plain text (D173). */
+export const validNote = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 120;
 
 const UNREACHABLE =
   "I couldn't reach the IDX Exchange assistant. Check that it is running (npm run web), then try again.";
@@ -84,6 +94,7 @@ function toHome(h: ServerHome): Home {
     ...(count(h.daysOnMarket, 10_000) ? { daysOnMarket: h.daysOnMarket } : {}),
     ...(typeof h.closeDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(h.closeDate) ? { closeDate: h.closeDate.slice(0, 10) } : {}),
     ...(typeof h.lat === "number" && typeof h.lng === "number" && Math.abs(h.lat) <= 90 && Math.abs(h.lng) <= 180 ? { lat: h.lat, lng: h.lng } : {}),
+    ...(validNote(h.note) ? { note: h.note } : {}),
   };
 }
 

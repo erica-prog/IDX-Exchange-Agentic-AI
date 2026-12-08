@@ -20,9 +20,13 @@ export interface SavedHome {
   sqft: number | null;
   /** ISO date the home was saved. */
   savedAt: string;
-  /** Which illustration the drawer shows (D150); saved homes keep no photo. */
+  /** Which illustration the drawer shows when there is no photo, or it no longer loads (D150). */
   kind?: "condo" | "townhouse" | "house" | "other";
+  /** The card's first MLS photo (Issues-2 D170). Feed links expire, so the drawer falls back to the illustration. */
+  photo?: string;
 }
+
+const httpsUrl = (v: unknown): v is string => typeof v === "string" && v.length <= 2048 && /^https:\/\/[^\s"'<>]+$/.test(v);
 
 export function homeStatus(home: Pick<Home, "priceLabel">): "Active" | "Sold" {
   return home.priceLabel === "sale price" ? "Sold" : "Active";
@@ -40,6 +44,7 @@ export function toSaved(home: Home, now = new Date()): SavedHome {
     baths: home.baths,
     sqft: home.sqft,
     ...(home.kind ? { kind: home.kind } : {}),
+    ...(httpsUrl(home.photoUrl) ? { photo: home.photoUrl } : {}),
     // The visitor's own calendar day, not UTC (a California evening is already tomorrow in UTC).
     savedAt: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
   };
@@ -54,7 +59,9 @@ function valid(v: unknown): v is SavedHome {
     typeof h.price === "number" && Number.isFinite(h.price) && typeof h.priceLabel === "string" &&
     (h.status === "Active" || h.status === "Sold") && n(h.beds) && n(h.baths) && n(h.sqft) &&
     typeof h.savedAt === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.savedAt) &&
-    (h.kind === undefined || ["condo", "townhouse", "house", "other"].includes(String(h.kind)))
+    (h.kind === undefined || ["condo", "townhouse", "house", "other"].includes(String(h.kind))) &&
+    // Entries saved before D170 have no photo and still load.
+    (h.photo === undefined || httpsUrl(h.photo))
   );
 }
 

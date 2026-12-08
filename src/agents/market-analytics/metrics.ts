@@ -64,11 +64,11 @@ export const METRICS: Record<MetricId, MetricDef> = {
   },
   dom: {
     id: "dom",
-    plain: "Days on market (DOM) measures how long a home is on the market. In this assistant's market statistics, it means the days from listing to an accepted contract; the market snapshot gives the median first, and comparison and trend lines use the average.",
+    plain: "Days on market (DOM) measures how long a home is on the market. In this assistant's market statistics, it means the days from listing to an accepted contract; the market snapshot gives the median first, a city comparison uses the median when every city has one, and trend lines use the average.",
     label: "days on market",
     unit: "days",
     minSales: 5,
-    definition: "Days from listing to an accepted contract. The market snapshot gives the median (half the homes went under contract within that many days) first; comparison and trend lines use the average. Shorter means homes are going under contract faster.",
+    definition: "Days from listing to an accepted contract. The market snapshot gives the median (half the homes went under contract within that many days) first; a city comparison uses the median when every city has one, and trend lines use the average. Shorter means homes are going under contract faster.",
     higherMeans: "homes sit longer, so buyers have more time",
     column: "avg_dom",
   },

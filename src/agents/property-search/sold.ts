@@ -2,7 +2,7 @@
 // active search, a time window the data can honour, numbered cards that "#2",
 // "more", and "more like #2" follow. Sale prices only: one list, one kind of price.
 
-import { followUp } from "../../presentation/follow-up.js";
+import { followUp, withInlineHint } from "../../presentation/follow-up.js";
 import { WHATSAPP_MAX_CARDS } from "../../channels/whatsapp/format.js";
 import type { ActiveListing } from "../../data/listings.js";
 import { getSoldHomeDetails, getSoldHomesByIds, searchSoldHomes, type LastSale, type SoldHome, type SoldHomeDetails, type SoldSearchFn } from "../../data/sold-homes.js";
@@ -100,6 +100,8 @@ function describeSimilar(filters: Partial<PropertyFilters>, similar: NonNullable
   return parts.join(", ");
 }
 
+const NO_SALES_HINT = 'Try a nearby city or say "how\'s the market there" for the citywide numbers.';
+
 export async function soldHomesAgent(session: UserSession, interp: Interpretation, options: SoldHomesOptions = {}): Promise<AgentReply> {
   const deps = options.sold ?? {};
   const search = deps.search ?? searchSoldHomes;
@@ -183,7 +185,7 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
         ? `That's every sale I have for ${summary} (${windowText}).`
         : options.webGrid && options.exact
           ? `I found no sales matching ${summary} (${windowText}) with these filters. Choose another property type below, or ask for the citywide numbers.`
-          : `I found no sales matching ${summary} (${windowText}), ${options.exact ? "with these filters" : "even after loosening the requirements"}.${options.pivot ? "" : ' Try a nearby city or say "how\'s the market there" for the citywide numbers.'}`;
+          : `I found no sales matching ${summary} (${windowText}), ${options.exact ? "with these filters" : "even after loosening the requirements"}.${options.pivot ? "" : ` ${NO_SALES_HINT}`}`;
     return {
       // The notes (how a price was read, what was dropped) apply to an empty answer too.
       reply: [`${prefix}${[pivotLine, none].filter(Boolean).join(" ")}`, options.webGrid ? soldSourceLine(dataThrough, windowText) : null].filter(Boolean).join("\n\n"),
@@ -192,6 +194,8 @@ export async function soldHomesAgent(session: UserSession, interp: Interpretatio
       provenance,
       pendingQuestion: null,
       sessionChanges: { ...changes, page, lastResults: [] },
+      // F5 (D179): on the web the citywide numbers are a button.
+      ...(none.endsWith(NO_SALES_HINT) ? { followUp: withInlineHint(undefined, { text: NO_SALES_HINT, web: "Try a nearby city, or see the citywide numbers." }, [{ label: "Market summary", message: "how's the market there" }]) } : {}),
     };
   }
 

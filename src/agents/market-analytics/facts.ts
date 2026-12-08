@@ -109,6 +109,8 @@ export interface MarketFacts {
   combined?: CityFacts;
   /** The active-listing feed, for saying why supply can't be measured (D60). */
   listingSample?: ListingSample | null;
+  /** D192: cities the user named past the comparison limit. */
+  leftOutCities?: string[];
   flags: string[];
 }
 

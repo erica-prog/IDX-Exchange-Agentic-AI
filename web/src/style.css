@@ -344,6 +344,9 @@ button {
   color: var(--ink-3);
 }
 .conversation-scroll {
+  /* Positioned, so hidden helper text inside it (the map links' "opens in a new tab") stays in the scroll area
+     instead of stretching the page and shifting it (IDX-UI-064). */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -457,6 +460,50 @@ button {
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* D173: a message sent from a card shows the home, by photo and address. */
+.user-bubble.with-home {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  white-space: normal;
+}
+.bubble-thumb {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 42px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--canvas);
+}
+.bubble-thumb .card-photo {
+  width: 100%;
+  height: 100%;
+  flex: none;
+  border-radius: 0;
+}
+.bubble-thumb .home-art {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.bubble-thumb .home-art svg {
+  width: 100%;
+  height: 100%;
+}
+.bubble-home {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.bubble-home small {
+  color: var(--ink-2);
+  font-size: 11px;
+}
+.bubble-home strong {
+  font-size: 13px;
+  font-weight: 600;
 }
 .assistant-label {
   display: flex;
@@ -1982,6 +2029,57 @@ details.sources > summary {
   top: 22px;
   right: 22px;
 }
+/* F7 (D182): what a visitor hid or removed, said in a line with a way back. */
+.hidden-homes {
+  margin: 12px 0 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.text-button {
+  min-height: var(--target);
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.map-remove {
+  width: var(--target);
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink-2);
+}
+.map-remove:hover {
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+/* D173: a recommendation card's Hide button, beside the save heart. */
+.hide-home {
+  position: absolute;
+  top: 10px;
+  right: calc(18px + var(--target));
+  width: var(--target);
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.95);
+  color: var(--ink-2);
+}
+.hide-home:hover:not(:disabled) {
+  border-color: var(--ink-2);
+  color: var(--ink);
+}
+.home-note {
+  color: var(--ink-2);
+}
 .save-toggle.is-saved {
   color: var(--danger);
   border-color: var(--danger);
@@ -2020,11 +2118,13 @@ details.sources > summary {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(420px, 100vw);
+  /* Issues-2 D170: 100vw counts the page's scrollbar, which cut the card's right edge off; 100% is the visible width.
+     Top and bottom 0 keep it inside the visible area, and the bottom padding clears a phone's home indicator. */
+  width: min(420px, 100%);
   background: var(--canvas);
   border-left: 1px solid var(--border-subtle);
   z-index: 41;
-  padding: 24px;
+  padding: 24px 24px calc(24px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -2057,8 +2157,11 @@ details.sources > summary {
 }
 .saved-foot {
   font-size: 0.875rem;
+  line-height: 1.5;
   color: var(--ink-3);
   margin-top: auto;
+  padding-bottom: 20px;
+  flex-shrink: 0;
 }
 .saved-list {
   list-style: none;
@@ -2091,6 +2194,8 @@ details.sources > summary {
 }
 .saved-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 10px;
 }
@@ -2101,6 +2206,54 @@ details.sources > summary {
   border-radius: 8px;
   font-weight: 600;
   background: var(--canvas);
+  color: var(--ink);
+}
+/* D170: View details is the main action, Email me listing the second, Remove a quiet text action. */
+.saved-actions .saved-open {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #ffffff;
+}
+.saved-actions .saved-open:hover:not(:disabled) {
+  background: var(--brand-hover);
+}
+.saved-actions .saved-email:hover:not(:disabled) {
+  background: var(--canvas-3);
+}
+.saved-actions .saved-remove {
+  border-color: transparent;
+  color: var(--danger);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0 8px;
+}
+.saved-actions button:disabled {
+  opacity: 0.6;
+}
+.saved-thumb {
+  flex: 0 0 128px;
+  align-self: flex-start;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--canvas-3);
+}
+.saved-thumb img,
+.saved-thumb .home-art.compact {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  object-fit: cover;
+}
+@media (max-width: 420px) {
+  .saved-item {
+    flex-direction: column;
+  }
+  .saved-thumb {
+    flex-basis: auto;
+    width: 100%;
+  }
 }
 .saved-empty {
   border: 1px dashed var(--border-control);
@@ -2249,6 +2402,244 @@ details.sources > summary {
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px;
 }
+/* UI formatting plan F0 (D175-D176, D185): the spec's indentation token and the generic brief. */
+.spec-indented-group {
+  margin: 4px 0 0 3px;
+  padding-left: 14px;
+  border-left: 2px solid var(--border-subtle);
+  color: var(--ink-2);
+  font-weight: 400;
+  line-height: 1.55;
+}
+.brief-lead {
+  color: var(--ink-2);
+}
+.brief-status {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  background: var(--canvas-3);
+}
+.brief-status.positive {
+  color: var(--positive-text);
+  background: var(--positive-tint);
+}
+.brief-status.alert {
+  color: var(--danger);
+  background: var(--danger-tint);
+}
+.brief-cards,
+.brief-chip-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+/* F1: four KPIs never leave an orphan. A strip of four when the answer is wide, two by two otherwise (AC-U1). */
+.brief-view {
+  container-type: inline-size;
+}
+.brief-kpis:has(> .kpi:nth-child(4):last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* On a phone the two-by-two cards are narrow: the figure scales with the answer's width so "$2,791,161" fits. */
+@container (max-width: 480px) {
+  .brief-kpis .kpi {
+    padding: 12px;
+  }
+  .brief-kpis .kpi-value {
+    font-size: clamp(1.125rem, 6cqi, 1.625rem);
+  }
+}
+@container (min-width: 720px) {
+  .brief-kpis:has(> .kpi:nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.brief-card {
+  background: var(--canvas);
+}
+.brief-card.strength {
+  background: var(--positive-tint);
+}
+.brief-card.alert {
+  background: var(--danger-tint);
+}
+.brief-rows {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.brief-rows dt {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+}
+.brief-rows dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.brief-value {
+  color: var(--ink-2);
+}
+.brief-subnote {
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+.brief-card.strength .brief-value,
+.brief-card.alert .brief-value,
+.brief-card.strength .brief-subnote,
+.brief-card.alert .brief-subnote {
+  color: var(--ink);
+}
+.brief-chip-groups {
+  grid-column: 1 / -1;
+}
+.brief-count {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.brief-chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.brief-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--target);
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--canvas-2);
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+.brief-chip code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.brief-chip-type {
+  color: var(--ink-2);
+}
+.brief-chip:hover {
+  border-color: var(--border-control);
+}
+.brief-copied {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-height: 1em;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.brief-source {
+  margin-top: 14px;
+}
+/* Issues-3 D196: the schema explorer's filter, above the groups, and each long group's "Show all" toggle. */
+.brief-filter {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+.brief-filter label {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+}
+.brief-filter input {
+  min-height: var(--target);
+  max-width: 420px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+}
+.brief-filter-status {
+  margin: 0;
+  min-height: 1em;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.brief-chip-toggle {
+  margin-top: 10px;
+  min-height: var(--target);
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.ref-copy-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.ref-copy-name button {
+  min-height: var(--target);
+  padding: 4px 14px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ref-copy-name span {
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+/* Issues-3 D197: the named city's figure under a definition card: its own heading, period, KPIs and source. */
+.ref-figure {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.ref-figure h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.ref-figure-period {
+  margin: 4px 0 10px;
+  color: var(--ink-2);
+}
+.ref-figure .kpi-grid {
+  margin: 0;
+}
+/* RichReply's label rows (D175): a "Label: value" line in a text answer. */
+.text-rows {
+  margin: 0 0 12px;
+  display: grid;
+  gap: 8px;
+}
+.text-rows dt {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--ink);
+}
+.text-rows dd {
+  margin-top: 2px;
+}
+.answer-text ul.spec-indented-group {
+  list-style: none;
+  margin: 4px 0 12px 3px;
+}
+.answer-text ul.spec-indented-group li + li {
+  margin-top: 4px;
+}
 .detail-card {
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
@@ -2329,6 +2720,36 @@ details.sources > summary {
   min-height: var(--target);
   display: inline-flex;
   align-items: center;
+}
+/* Issues-3 D199: the map that could not load becomes the home's location from its record, label over value, with one
+   secondary link to Google Maps. */
+.location-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+  margin: 12px 0 0;
+}
+.location-facts div {
+  min-width: 0;
+}
+.location-facts dt {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.location-facts dd {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.map-link-secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  margin-top: 8px;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .map-pin {
   background: var(--brand);
@@ -2423,4 +2844,169 @@ details.sources > summary {
 }
 .email-card-button:hover:not(:disabled) {
   background: var(--brand-hover);
+}
+
+/* The lesson card (Issues-2 D163-D168, R3): every reference answer in one frame. The stepper, table and list are the
+   lesson page's own blocks (lesson-blocks.css), tightened for a chat bubble. Callout colours are theme tokens,
+   checked by IDX-UI-057. */
+.reference-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.ref-head {
+  margin-bottom: 4px;
+}
+.ref-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+.ref-continued {
+  font-weight: 600;
+  color: var(--ink-2);
+  background: var(--canvas-3);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.reference-answer .compare-grid {
+  margin-bottom: 0;
+}
+.ref-visual {
+  margin-top: 16px;
+}
+.ref-visual .lesson-flow,
+.ref-visual .lesson-list,
+.ref-visual .lesson-table {
+  margin: 0 0 16px;
+}
+.lesson-flow-step.is-current {
+  border-radius: 8px;
+  outline: 2px solid var(--accent-text);
+  outline-offset: 6px;
+}
+.lesson-flow-step.is-current small,
+.lesson-flow-step.is-current strong {
+  color: var(--accent-text);
+}
+.ref-passage {
+  margin: 0 0 14px;
+  max-width: 68ch;
+}
+.ref-passage p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.ref-items {
+  margin: 0 0 10px;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.ref-items li + li {
+  margin-top: 6px;
+}
+.ref-items strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.reference-answer .type-grid {
+  margin-bottom: 12px;
+}
+.ref-callout {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+.ref-callout > span {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.ref-callout p {
+  margin: 6px 0 0;
+}
+.ref-callout.tone-assistant {
+  background: var(--canvas);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink);
+}
+.ref-callout.tone-assistant > span {
+  color: var(--accent-text);
+}
+.ref-callout.tone-note {
+  background: var(--accent-tint);
+  color: var(--ink);
+}
+.ref-callout.tone-note > span {
+  color: var(--accent-text);
+}
+.ref-callout.tone-document {
+  background: var(--canvas-3);
+  color: var(--ink);
+}
+.ref-callout.tone-document > span {
+  color: var(--ink-2);
+}
+.ref-takeaway {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  max-width: 68ch;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.ref-takeaway strong {
+  display: block;
+  color: var(--ink);
+  margin-bottom: 2px;
+}
+.ref-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.ref-pills button,
+.ref-pills a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0 16px;
+  border: 1px solid var(--border-control);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+.ref-pills button:hover:not(:disabled),
+.ref-pills a:hover {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--canvas);
+}
+.reference-answer.is-notice {
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--canvas-2);
+}
+.reference-answer.is-notice h3 {
+  font-size: 1.125rem;
+}
+.reference-answer.is-notice .answer-lead {
+  margin: 0;
 }
